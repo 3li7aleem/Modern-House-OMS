@@ -251,11 +251,15 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
         const prod = productMap.get(item.productId);
         const name = prod?.name || item.name || ('صنف #' + (idx + 1));
         const sku = prod?.sku || '';
+        const imgUrl = prod?.imageUrl || item.imageUrl || '';
         const price = Number(item.price || 0).toFixed(2);
         const qty = item.quantity || 1;
         const total = (price * qty).toFixed(2);
         return '<tr>' +
           '<td style="padding:12px;border-bottom:1px solid #e2e8f0;text-align:center;color:#64748b;">' + (idx + 1) + '</td>' +
+          '<td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">' +
+            (imgUrl ? '<img src="' + String(imgUrl).replace(/"/g, '&quot;') + '" alt="" style="width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #e2e8f0;" />' : '—') +
+          '</td>' +
           '<td style="padding:12px;border-bottom:1px solid #e2e8f0;">' +
             '<div style="font-weight:bold;color:#0f172a;">' + name + '</div>' +
             (sku ? '<div style="font-size:11px;color:#94a3b8;font-family:monospace;">SKU: ' + sku + '</div>' : '') +
@@ -333,6 +337,7 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
               '<thead>' +
                 '<tr>' +
                   '<th style="width:40px;text-align:center;">#</th>' +
+                  '<th style="width:64px;text-align:center;">الصورة</th>' +
                   '<th style="text-align:right;">الصنف / البيان</th>' +
                   '<th style="width:60px;text-align:center;">الكمية</th>' +
                   '<th style="width:100px;text-align:left;">السعر</th>' +

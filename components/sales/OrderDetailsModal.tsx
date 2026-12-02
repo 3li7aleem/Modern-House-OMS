@@ -2,7 +2,8 @@ import React from 'react';
 import { Order } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
-import { X, Calendar, User, Phone, MapPin, CreditCard, Receipt, Printer, Trash2, Edit } from 'lucide-react';
+import { X, Calendar, User, Phone, MapPin, CreditCard, Receipt, Printer, Trash2, Edit, MessageSquare } from 'lucide-react';
+import { StorageImage } from '../StorageImage';
 
 interface OrderDetailsModalProps {
   order: Order;
@@ -10,6 +11,7 @@ interface OrderDetailsModalProps {
   onPrint?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  onWhatsAppReady?: () => void;
   isAdminUser: boolean;
 }
 
@@ -19,6 +21,7 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   onPrint, 
   onEdit, 
   onDelete,
+  onWhatsAppReady,
   isAdminUser
 }) => {
   const { t, formatCurrency, formatDate, formatTime } = useTranslation();
@@ -143,8 +146,18 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
 
                   return (
                     <tr key={index} className="hover:bg-gray-50/40 dark:hover:bg-gray-700/20">
-                      <td className="px-4 py-3.5 font-medium text-gray-900 dark:text-white">
-                        {product?.name || item.name || 'Unknown Product'}
+                      <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">
+                        <div className="flex items-center gap-3">
+                          <StorageImage
+                            src={product?.imageUrl || (item as any).imageUrl}
+                            alt={product?.name || item.name || 'Product'}
+                            className="w-10 h-10 rounded-lg object-cover border border-gray-200 dark:border-gray-700 shrink-0 bg-gray-50 dark:bg-gray-800"
+                          />
+                          <div>
+                            <div>{product?.name || item.name || 'Unknown Product'}</div>
+                            {product?.sku && <div className="text-[11px] font-mono text-gray-400">SKU: {product.sku}</div>}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-center text-gray-900 dark:text-white">
                         {item.quantity}
@@ -240,6 +253,15 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {onWhatsAppReady && (
+              <button 
+                onClick={onWhatsAppReady}
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-500 rounded-lg transition-colors"
+              >
+                <MessageSquare className="w-4 h-4" />
+                <span>{t('general.whatsapp_alert') === 'general.whatsapp_alert' ? 'تنبيه واتساب' : t('general.whatsapp_alert')}</span>
+              </button>
+            )}
             {onPrint && (
               <button 
                 onClick={onPrint}

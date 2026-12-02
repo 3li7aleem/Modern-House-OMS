@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
-import { Mail, Lock, User, Eye, EyeOff, X, ArrowRight, ArrowLeft, LogIn, UserPlus, KeyRound } from 'lucide-react';
-import Logo from '../layout/Logo';
+import { Mail, Lock, Eye, EyeOff, X, ArrowRight, ArrowLeft, LogIn, KeyRound } from 'lucide-react';
 import PinLoginView from './PinLoginView';
 
 interface LoginModalProps {
@@ -13,7 +12,7 @@ interface LoginModalProps {
 
 const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSuccess = () => {}, isStandalone = false }) => {
     const { t, language } = useTranslation();
-    const { login, register } = useAppContext();
+    const { login } = useAppContext();
     
     // Login method tab: 'pin' or 'password'
     const [authMode, setAuthMode] = useState<'pin' | 'password'>('pin');
@@ -22,66 +21,27 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-
-    const [isRegistering, setIsRegistering] = useState(false);
-    const [name, setName] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
-        setSuccessMessage('');
 
         if (!email.trim() || !password) {
             setError(language === 'ar' ? 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' : 'Please enter both email and password.');
             return;
         }
 
-        if (isRegistering && !name.trim()) {
-            setError(language === 'ar' ? 'يرجى إدخال الاسم الكامل.' : 'Please enter your full name.');
-            return;
-        }
-
         setIsLoading(true);
 
         try {
-            if (isRegistering) {
-                if (password !== confirmPassword) {
-                    setError(language === 'ar' ? 'كلمات المرور غير متطابقة.' : "Passwords do not match.");
-                    setIsLoading(false);
-                    return;
-                }
-                const cred = await register(name, email, password);
-                
-                if (!cred.user) {
-                    setError(language === 'ar' ? 'تعذر إنشاء الحساب.' : "Could not create user.");
-                } else {
-                    onLoginSuccess();
-                }
-            } else {
-                await login(email, password);
-                onLoginSuccess();
-            }
+            await login(email, password);
+            onLoginSuccess();
         } catch (err: any) {
             setError(err.message || (language === 'ar' ? 'حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى.' : 'An unexpected error occurred. Please try again.'));
         } finally {
             setIsLoading(false);
         }
-    };
-
-    const handleGoogleLogin = async () => {
-        setError(language === 'ar' ? 'تسجيل الدخول عبر Google قيد الإعداد حالياً. يرجى استخدام البريد الإلكتروني وكلمة المرور أو رمز الـ PIN.' : "Google Login is currently being reconfigured. Please use Email/Password or PIN.");
-    };
-
-    const toggleView = () => {
-        setIsRegistering(!isRegistering);
-        setError('');
-        setSuccessMessage('');
-        setName('');
-        setPassword('');
-        setConfirmPassword('');
     };
 
     const isRtl = language === 'ar';
@@ -100,20 +60,18 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
             <div className="relative px-7 pt-6 pb-4 bg-gradient-to-b from-slate-50 to-white dark:from-slate-800/40 dark:to-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-2xl text-primary flex items-center justify-center">
-                        {authMode === 'pin' ? <KeyRound className="w-5 h-5" /> : (isRegistering ? <UserPlus className="w-5 h-5" /> : <LogIn className="w-5 h-5" />)}
+                        {authMode === 'pin' ? <KeyRound className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
                     </div>
                     <div>
                         <h3 className="text-xl font-black tracking-tight text-slate-900 dark:text-white">
                             {authMode === 'pin'
                                 ? (language === 'ar' ? 'الدخول السريع (PIN)' : 'Quick PIN Login')
-                                : (isRegistering ? t('auth.register_title') : t('auth.login_title'))}
+                                : t('auth.login_title')}
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                             {authMode === 'pin' 
                                 ? (language === 'ar' ? 'أدخل الرمز المكوّن من 4 أرقام' : 'Fast terminal access via 4-digit code')
-                                : (isRegistering 
-                                    ? (language === 'ar' ? 'أدخل بياناتك للبدء معنا' : 'Create an account to continue') 
-                                    : (language === 'ar' ? 'مرحباً بعودتك! يرجى تسجيل الدخول' : 'Welcome back! Please enter your details'))}
+                                : (language === 'ar' ? 'مرحباً بعودتك! يرجى تسجيل الدخول' : 'Welcome back! Please enter your details')}
                         </p>
                     </div>
                 </div>
@@ -133,7 +91,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                     <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl">
                         <button
                             type="button"
-                            onClick={() => { setAuthMode('pin'); setIsRegistering(false); setError(''); }}
+                            onClick={() => { setAuthMode('pin'); setError(''); }}
                             className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
                                 authMode === 'pin'
                                     ? 'bg-white dark:bg-slate-700 text-primary shadow-sm'
@@ -169,12 +127,6 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                     </div>
                 ) : (
                     <div>
-                        {successMessage && (
-                            <div className="mx-7 mt-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-700 dark:text-emerald-300 text-center font-medium">
-                                {successMessage}
-                            </div>
-                        )}
-
                         {error && (
                             <div className="mx-7 mt-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 text-center font-medium">
                                 {error}
@@ -183,28 +135,6 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                         
                         <form onSubmit={handleSubmit} className="p-7 pt-4">
                             <div className="space-y-4">
-                                {isRegistering && (
-                                    <div>
-                                        <label htmlFor="name-register" className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                            {language === 'ar' ? 'الاسم الكامل' : 'Full Name'}
-                                        </label>
-                                        <div className="relative">
-                                            <div className="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-slate-400">
-                                                <User className="w-4 h-4" />
-                                            </div>
-                                            <input
-                                                id="name-register"
-                                                type="text"
-                                                value={name}
-                                                onChange={e => setName(e.target.value)}
-                                                placeholder={language === 'ar' ? 'محمد علي' : 'John Doe'}
-                                                className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm rounded-xl focus:ring-2 focus:ring-primary focus:border-primary block w-full ps-10 p-3 transition shadow-sm placeholder:text-slate-400"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-
                                 <div>
                                     <label htmlFor="email-login" className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                                         {language === 'ar' ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or Email'}
@@ -252,28 +182,6 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                                     </div>
                                 </div>
 
-                                {isRegistering && (
-                                    <div>
-                                        <label htmlFor="confirm-password-register" className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                            {language === 'ar' ? 'تأكيد كلمة المرور' : 'Confirm Password'}
-                                        </label>
-                                        <div className="relative">
-                                            <div className="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-slate-400">
-                                                <Lock className="w-4 h-4" />
-                                            </div>
-                                            <input
-                                                id="confirm-password-register"
-                                                type="password"
-                                                value={confirmPassword}
-                                                onChange={e => setConfirmPassword(e.target.value)}
-                                                placeholder="••••••••"
-                                                className="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-sm rounded-xl focus:ring-2 focus:ring-primary focus:border-primary block w-full ps-10 p-3 transition shadow-sm placeholder:text-slate-400"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
-                                )}
-
                                 <div className="pt-2">
                                     <button 
                                         type="submit" 
@@ -290,50 +198,11 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                                             </span>
                                         ) : (
                                             <>
-                                                <span>{isRegistering ? t('auth.register_button') : t('auth.login_button')}</span>
+                                                <span>{t('auth.login_button')}</span>
                                                 {isRtl ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
                                             </>
                                         )}
                                     </button>
-                                </div>
-                                
-                                <div className="text-center pt-1">
-                                    <button 
-                                        type="button" 
-                                        onClick={toggleView} 
-                                        className="text-xs font-semibold text-primary hover:text-primary-hover transition"
-                                    >
-                                        {isRegistering ? t('auth.switch_to_login') : t('auth.switch_to_register')}
-                                    </button>
-                                </div>
-                                
-                                <div className="pt-2">
-                                    <div className="relative">
-                                        <div className="absolute inset-0 flex items-center">
-                                            <div className="w-full border-t border-slate-200 dark:border-slate-800"></div>
-                                        </div>
-                                        <div className="relative flex justify-center text-xs">
-                                            <span className="px-3 bg-white dark:bg-slate-900 text-slate-400 font-medium">
-                                                {language === 'ar' ? 'أو المتابعة باستخدام' : 'Or continue with'}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <div className="mt-4">
-                                        <button
-                                            onClick={handleGoogleLogin}
-                                            type="button"
-                                            className="w-full flex items-center justify-center py-2.5 px-4 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm bg-white dark:bg-slate-800/70 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition"
-                                        >
-                                            <svg className="w-4 h-4 me-2" viewBox="0 0 24 24" fill="currentColor">
-                                                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-                                                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                                                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                                                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-                                            </svg>
-                                            Google
-                                        </button>
-                                    </div>
                                 </div>
                             </div>
                         </form>

@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useAppContext } from '../contexts/AppContext';
+import { useSettings } from '../contexts/SettingsContext';
+import { sendOverduePaymentWhatsApp } from '../lib/whatsappService';
 import { Customer } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
 import AddCustomerModal from '../components/customers/AddCustomerModal';
@@ -9,7 +11,7 @@ import {
   Users, UserPlus, Download, Upload, Search, Phone, MessageSquare, 
   MapPin, Calendar, ShoppingBag, DollarSign, Edit, Trash2, Eye, 
   LayoutGrid, List, CheckSquare, Square, ArrowUpDown, X, Star, 
-  FileSpreadsheet, ShieldCheck, Tag, ExternalLink, Award, RefreshCw
+  FileSpreadsheet, ShieldCheck, Tag, ExternalLink, Award, RefreshCw, Bell
 } from 'lucide-react';
 
 declare const XLSX: any;
@@ -102,6 +104,8 @@ const CustomersScreen: React.FC = () => {
   const { 
     customers, 
     orders, 
+    repairs,
+    contracts,
     addCustomer, 
     updateCustomer, 
     importCustomers, 
@@ -109,6 +113,7 @@ const CustomersScreen: React.FC = () => {
     currentUser, 
     globalSearchQuery 
   } = useAppContext();
+  const { whatsAppSettings } = useSettings();
   
   const { t, formatDate, formatCurrency, language } = useTranslation();
 
@@ -121,7 +126,7 @@ const CustomersScreen: React.FC = () => {
   // Filter & Search states
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
-  const [activityFilter, setActivityFilter] = useState<'ALL' | 'WITH_ORDERS' | 'NO_ORDERS' | 'TOP_SPENDERS'>('ALL');
+  const [activityFilter, setActivityFilter] = useState<'ALL' | 'WITH_ORDERS' | 'NO_ORDERS' | 'TOP_SPENDERS' | 'DUE_OVERDUE'>('ALL');
   const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'SPEND_DESC' | 'ORDERS_DESC' | 'NAME_ASC'>('NEWEST');
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
 
@@ -159,6 +164,66 @@ const CustomersScreen: React.FC = () => {
 
     return map;
   }, [orders]);
+
+  // Compute Pending / Overdue Payment Dues per Customer (balance + repairs + contracts + pending orders)
+  const customerDueMap = useMemo(() => {
+    const map = new Map<string, { totalDue: number; refs: string[]; earliestDueDate?: string }>();
+    const addDue = (custId: string, amount: number, ref: string, dueDate?: string) => {
+      if (!custId || amount <= 0) return;
+      const entry = map.get(custId) || { totalDue: 0, refs: [] };
+      entry.totalDue += amount;
+      if (ref) entry.refs.push(ref);
+      if (dueDate && (!entry.earliestDueDate || dueDate < entry.earliestDueDate)) {
+        entry.earliestDueDate = dueDate;
+      }
+      map.set(custId, entry);
+    };
+
+    const nowMs = Date.now();
+    customers.forEach(c => {
+      if (Number(c.balance) > 0) {
+        addDue(c.id, Number(c.balance), language === 'ar' ? 'رصيد ذمم سابق' : 'Account Balance');
+      }
+    });
+    repairs.forEach(r => {
+      if (r.paymentStatus !== 'Paid' && r.status !== 'Cancelled') {
+        const rem = Math.max(0, Number(r.totalAmount || 0) - Number(r.paidAmount || 0));
+        if (rem > 0) addDue(r.customerId, rem, `${language === 'ar' ? 'صيانة' : 'Repair'} ${r.repairNumber}`, r.expectedReturnDate);
+      }
+    });
+    contracts.forEach(ct => {
+      if (ct.status === 'Cancelled') return;
+      (ct.milestones || []).forEach(ms => {
+        if (ms.status === 'Overdue' || (ms.status !== 'Paid' && ms.dueDate && Date.parse(ms.dueDate) <= nowMs)) {
+          addDue(ct.customerId, Number(ms.amount || 0), `${language === 'ar' ? 'دفعة عقد' : 'Contract'} ${ct.contractNumber}`, ms.dueDate);
+        }
+      });
+    });
+    orders.forEach(o => {
+      if (o.status === 'Pending' && o.customerId && o.customerId !== 'Walk-in') {
+        addDue(o.customerId, Number(o.total || 0), `${language === 'ar' ? 'طلب معلق' : 'Pending Order'} ${o.orderNumber}`, o.date);
+      }
+    });
+    return map;
+  }, [customers, repairs, contracts, orders, language]);
+
+  const handleSendPaymentReminder = (customer: Customer) => {
+    const due = customerDueMap.get(customer.id);
+    if (!due || due.totalDue <= 0) return;
+    if (!customer.phone) {
+      alert(language === 'ar' ? 'لا يوجد رقم هاتف للعميل.' : 'No phone number for customer.');
+      return;
+    }
+    void sendOverduePaymentWhatsApp({
+      phone: customer.phone,
+      customerName: customer.name,
+      referenceNumber: due.refs.slice(0, 2).join(' / ') || (language === 'ar' ? 'حساب العميل' : 'Customer Account'),
+      amountDueFormatted: formatCurrency(due.totalDue),
+      dueDate: due.earliestDueDate ? formatDate(due.earliestDueDate) : undefined,
+      language: language === 'ar' ? 'ar' : 'en',
+      config: whatsAppSettings
+    });
+  };
 
   // KPI calculations
   const kpis = useMemo(() => {
@@ -215,6 +280,7 @@ const CustomersScreen: React.FC = () => {
       if (activityFilter === 'WITH_ORDERS' && stats.orderCount === 0) return false;
       if (activityFilter === 'NO_ORDERS' && stats.orderCount > 0) return false;
       if (activityFilter === 'TOP_SPENDERS' && stats.totalSpent < 500) return false;
+      if (activityFilter === 'DUE_OVERDUE' && !(customerDueMap.get(customer.id)?.totalDue > 0)) return false;
 
       return true;
     }).sort((a, b) => {
@@ -236,7 +302,7 @@ const CustomersScreen: React.FC = () => {
           return 0;
       }
     });
-  }, [customers, customerStatsMap, searchQuery, selectedCategory, activityFilter, sortBy]);
+  }, [customers, customerStatsMap, customerDueMap, searchQuery, selectedCategory, activityFilter, sortBy]);
 
   // Clean phone for WhatsApp
   const cleanPhoneForWhatsApp = (rawPhone: string) => {
@@ -595,6 +661,7 @@ const CustomersScreen: React.FC = () => {
               className="py-2.5 px-3 bg-background dark:bg-dark-background border border-border dark:border-dark-border rounded-xl text-xs sm:text-sm font-medium text-text-primary dark:text-white outline-none focus:ring-2 focus:ring-primary"
             >
               <option value="ALL">{language === 'ar' ? 'كافة النشاطات' : 'All Activity'}</option>
+              <option value="DUE_OVERDUE">{language === 'ar' ? 'عليهم دفعات متأخرة / مستحقة' : 'Overdue / Due Payments'}</option>
               <option value="WITH_ORDERS">{language === 'ar' ? 'لديهم طلبات سابقة' : 'With Orders'}</option>
               <option value="NO_ORDERS">{language === 'ar' ? 'عملاء جدد (بدون طلبات)' : 'No Orders Yet'}</option>
               <option value="TOP_SPENDERS">{language === 'ar' ? 'الأكثر شراءً (>500 د.ب)' : 'Top Spenders (>500 BHD)'}</option>
@@ -829,6 +896,11 @@ const CustomersScreen: React.FC = () => {
                                 {customer.name}
                               </span>
                               {getCategoryBadge(customer.category)}
+                              {(customerDueMap.get(customer.id)?.totalDue || 0) > 0 && (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                  {language === 'ar' ? 'مستحق:' : 'Due:'} {formatCurrency(customerDueMap.get(customer.id)!.totalDue)}
+                                </span>
+                              )}
                             </div>
                             <div className="flex items-center gap-2 mt-0.5">
                               {customer.commercialRegister && (
@@ -861,6 +933,16 @@ const CustomersScreen: React.FC = () => {
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
                           </a>
+                          {/* Send Overdue Payment WhatsApp Reminder */}
+                          {(customerDueMap.get(customer.id)?.totalDue || 0) > 0 && (
+                            <button
+                              onClick={() => handleSendPaymentReminder(customer)}
+                              className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 transition cursor-pointer"
+                              title={language === 'ar' ? 'تذكير بالدفعة المتأخرة عبر واتساب' : 'WhatsApp Overdue Payment Reminder'}
+                            >
+                              <Bell className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           <a
                             href={`tel:${customer.phone}`}
                             className="p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 dark:text-blue-300 transition"
@@ -1007,8 +1089,13 @@ const CustomersScreen: React.FC = () => {
                         >
                           {customer.name}
                         </h4>
-                        <div className="flex items-center gap-1.5 mt-1">
+                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           {getCategoryBadge(customer.category)}
+                          {(customerDueMap.get(customer.id)?.totalDue || 0) > 0 && (
+                            <span className="text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 px-1.5 py-0.5 rounded-full">
+                              {language === 'ar' ? 'مستحق:' : 'Due:'} {formatCurrency(customerDueMap.get(customer.id)!.totalDue)}
+                            </span>
+                          )}
                           {customer.commercialRegister && (
                             <span className="text-[10px] font-mono text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-1 py-0.5 rounded">
                               CR: {customer.commercialRegister}
@@ -1034,6 +1121,15 @@ const CustomersScreen: React.FC = () => {
                         <span dir="ltr">{customer.phone}</span>
                       </span>
                       <div className="flex items-center gap-1">
+                        {(customerDueMap.get(customer.id)?.totalDue || 0) > 0 && (
+                          <button
+                            onClick={() => handleSendPaymentReminder(customer)}
+                            className="p-1 rounded bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 hover:bg-amber-100 transition cursor-pointer"
+                            title={language === 'ar' ? 'تذكير بالدفعة المتأخرة واتساب' : 'Payment Reminder'}
+                          >
+                            <Bell className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <a
                           href={whatsAppUrl}
                           target="_blank"

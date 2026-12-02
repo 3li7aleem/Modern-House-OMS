@@ -4,6 +4,7 @@ import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import QRCode from 'qrcode';
+import { StorageImage } from '../StorageImage';
 
 interface InvoiceTemplateProps {
   order: Order;
@@ -27,6 +28,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
     vatNumber = '',
     phone = '35965477 - 77905477',
     address = 'سوق واقف - مدينة حمد - مملكة البحرين',
+    showProductImage = true,
     showWarranty = true,
     showSalesperson = true,
     showDiscount = true,
@@ -58,15 +60,21 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
       const compact = {
         orderNumber: invoiceNum,
         date: order.date,
-        customerName: customer?.name || order.customerName || 'عميل نقدي',
-        customerPhone: customer?.phone || order.customerPhone || '',
+        customerId: order.customerId,
+        customerName: customer?.name || (order as any).customerName || 'عميل نقدي',
+        customerPhone: customer?.phone || (order as any).customerPhone || '',
         items: (order.items || []).map(it => {
           const prod = products.find(p => p.id === it.productId);
+          const safeHttpImg = prod?.imageUrl && /^https?:\/\//i.test(prod.imageUrl) && prod.imageUrl.length < 220
+            ? prod.imageUrl
+            : undefined;
           return {
+            productId: it.productId,
             name: prod?.name || it.name || 'صنف',
             sku: prod?.sku || '',
             price: it.price,
-            quantity: it.quantity
+            quantity: it.quantity,
+            ...(safeHttpImg ? { imageUrl: safeHttpImg } : {})
           };
         }),
         subtotal: order.subtotal || order.total,
@@ -166,6 +174,9 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
               <thead>
                 <tr style={{ backgroundColor: accentColor, color: 'white' }}>
                   <th className="px-3 py-3.5 w-10 text-center">#</th>
+                  {showProductImage !== false && (
+                    <th className="px-3 py-3.5 w-16 text-center">{isAr ? 'الصورة' : 'Image'}</th>
+                  )}
                   <th className="px-3 py-3.5">{isAr ? 'الصنف / الوصف' : 'Item Description'}</th>
                   {invoiceSettings?.showWarranty && (
                     <th className="px-3 py-3.5 text-center w-24">{isAr ? 'الضمان' : 'Warranty'}</th>
@@ -178,9 +189,20 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
               <tbody className="divide-y divide-slate-200">
                 {order.items.map((item, index) => {
                   const product = products.find(p => p.id === item.productId);
+                  const productImgUrl = product?.imageUrl || (item as any).imageUrl;
                   return (
                     <tr key={index} className="hover:bg-slate-50/50">
                       <td className="px-3 py-3.5 text-center text-slate-400 font-semibold tabular-nums">{formatNumber(index + 1)}</td>
+                      {showProductImage !== false && (
+                        <td className="px-3 py-2 text-center">
+                          <StorageImage
+                            src={productImgUrl}
+                            alt={product?.name || item.name || 'Product'}
+                            className="w-11 h-11 rounded-lg object-cover mx-auto border border-slate-200 bg-slate-50"
+                            crossOrigin="anonymous"
+                          />
+                        </td>
+                      )}
                       <td className="px-3 py-3.5 font-semibold text-slate-900">
                         <div>{product?.name || item.name || 'N/A'}</div>
                         {product?.sku && <div className="text-[10px] text-slate-400 font-mono mt-0.5">SKU: {product.sku}</div>}

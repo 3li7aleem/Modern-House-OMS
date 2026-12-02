@@ -4,20 +4,26 @@ import React, { useState, useMemo } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { Order, OrderItem } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
+import { useSettings } from '../contexts/SettingsContext';
+import { sendOrderReadyWhatsApp, sendOverduePaymentWhatsApp } from '../lib/whatsappService';
 import NewOrderModal from '../components/sales/NewInvoiceModal';
 import PrintOrderModal from '../components/sales/PrintInvoiceModal';
 import OrderDetailsModal from '../components/sales/OrderDetailsModal';
-import { DollarSign, CalendarDays, Edit, Printer, Trash2, Eye, Download } from 'lucide-react';
+import { DollarSign, CalendarDays, Edit, Printer, Trash2, Eye, Download, MessageSquare, Bell, CheckCircle2, X } from 'lucide-react';
 
 const OrdersScreen: React.FC = () => {
-  const { orders, customers, employees, addOrder, updateOrder, products, deleteOrder, isAdmin, globalSearchQuery } = useAppContext();
+  const { orders, customers, employees, addOrder, updateOrder, updateOrderStatus, products, deleteOrder, isAdmin, globalSearchQuery } = useAppContext();
   const { t, formatCurrency, formatDate, formatTime } = useTranslation();
+  const { settings, whatsAppSettings } = useSettings();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [orderToEdit, setOrderToEdit] = useState<Order | null>(null);
   const [orderToPrint, setOrderToPrint] = useState<Order | null>(null);
   const [orderToView, setOrderToView] = useState<Order | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | Order['status']>('ALL');
+  const [whatsAppToast, setWhatsAppToast] = useState<string>('');
+  const [readyPromptOrder, setReadyPromptOrder] = useState<Order | null>(null);
 
   React.useEffect(() => {
         if (globalSearchQuery !== undefined) {
@@ -58,16 +64,89 @@ const OrdersScreen: React.FC = () => {
   };
 
   const filteredOrders = useMemo(() => {
-    if (!searchQuery) {
-        return orders;
-    }
     const lowercasedQuery = searchQuery.toLowerCase();
-    return orders.filter(order =>
-        order.id.toLowerCase().includes(lowercasedQuery) ||
-        order.orderNumber.toLowerCase().includes(lowercasedQuery) ||
-        getCustomerName(order.customerId).toLowerCase().includes(lowercasedQuery)
+    return orders.filter(order => {
+        if (statusFilter !== 'ALL' && order.status !== statusFilter) return false;
+        if (!searchQuery) return true;
+        return (
+            order.id.toLowerCase().includes(lowercasedQuery) ||
+            order.orderNumber.toLowerCase().includes(lowercasedQuery) ||
+            getCustomerName(order.customerId).toLowerCase().includes(lowercasedQuery)
+        );
+    });
+  }, [orders, searchQuery, statusFilter, customers, getCustomerName]);
+
+  const showToast = (msg: string) => {
+    setWhatsAppToast(msg);
+    setTimeout(() => setWhatsAppToast(''), 4000);
+  };
+
+  const handleSendOrderReadyAlert = async (order: Order) => {
+    const customer = customers.find(c => c.id === order.customerId);
+    if (!customer?.phone) {
+      alert(isAr ? 'لا يوجد رقم هاتف مسجل لهذا العميل لإرسال تنبيه الواتساب.' : 'No customer phone number available.');
+      return;
+    }
+    const res = await sendOrderReadyWhatsApp({
+      phone: customer.phone,
+      customerName: customer.name || (isAr ? 'عزيزنا العميل' : 'Valued Customer'),
+      orderNumber: order.orderNumber || order.id,
+      totalFormatted: formatCurrency(order.total),
+      language: isAr ? 'ar' : 'en',
+      publicServerUrl: settings.invoiceSettings?.publicServerUrl,
+      config: whatsAppSettings
+    });
+    setReadyPromptOrder(null);
+    showToast(
+      res.method === 'api'
+        ? (isAr ? `تم إرسال تنبيه جاهزية الطلب ${order.orderNumber} تلقائياً للعميل ${customer.name}` : `Order ${order.orderNumber} ready alert sent via API`)
+        : (isAr ? `تم فتح واتساب لتنبيه العميل ${customer.name} بجاهزية الطلب ${order.orderNumber}` : `Opened WhatsApp for ${customer.name}`)
     );
-  }, [orders, searchQuery, customers, getCustomerName]);
+  };
+
+  const handleSendOrderPaymentReminder = async (order: Order) => {
+    const customer = customers.find(c => c.id === order.customerId);
+    if (!customer?.phone) {
+      alert(isAr ? 'لا يوجد رقم هاتف مسجل لهذا العميل.' : 'No customer phone number available.');
+      return;
+    }
+    const res = await sendOverduePaymentWhatsApp({
+      phone: customer.phone,
+      customerName: customer.name || (isAr ? 'عزيزنا العميل' : 'Valued Customer'),
+      referenceNumber: isAr ? `الطلب رقم ${order.orderNumber}` : `Order #${order.orderNumber}`,
+      amountDueFormatted: formatCurrency(order.total),
+      dueDate: formatDate(order.date),
+      language: isAr ? 'ar' : 'en',
+      config: whatsAppSettings
+    });
+    showToast(
+      res.method === 'api'
+        ? (isAr ? `تم إرسال تذكير الدفع للعميل ${customer.name} بنجاح` : `Payment reminder sent to ${customer.name}`)
+        : (isAr ? `تم فتح واتساب لتذكير العميل ${customer.name} بدفعة الطلب ${order.orderNumber}` : `Opened payment reminder for ${customer.name}`)
+    );
+  };
+
+  const handleOrderStatusChange = async (order: Order, nextStatus: Order['status']) => {
+    await updateOrderStatus(order.id, nextStatus);
+    const customer = customers.find(c => c.id === order.customerId);
+    if ((nextStatus === 'Completed' || nextStatus === 'Shipped') && customer?.phone && whatsAppSettings.autoSendOrderReady !== false) {
+      if (whatsAppSettings.provider !== 'direct') {
+        await sendOrderReadyWhatsApp({
+          phone: customer.phone,
+          customerName: customer.name,
+          orderNumber: order.orderNumber || order.id,
+          totalFormatted: formatCurrency(order.total),
+          language: isAr ? 'ar' : 'en',
+          publicServerUrl: settings.invoiceSettings?.publicServerUrl,
+          config: whatsAppSettings,
+          fallbackToWaMe: false
+        });
+        showToast(isAr ? `تم إرسال إشعار جاهزية الطلب ${order.orderNumber} آلياً للعميل ${customer.name}` : `Auto WhatsApp ready alert sent for ${order.orderNumber}`);
+      } else {
+        setReadyPromptOrder({ ...order, status: nextStatus });
+      }
+    }
+  };
 
   const handleSaveOrUpdate = async (orderData: Omit<Order, 'id' | 'orderNumber' | 'status'>, deliveryOption: 'none' | 'charge' | 'free') => {
     try {
@@ -226,7 +305,7 @@ const OrdersScreen: React.FC = () => {
         </div>
       </div>
       
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <input
             type="text"
             value={searchQuery}
@@ -234,7 +313,62 @@ const OrdersScreen: React.FC = () => {
             placeholder={t('orders.search_placeholder')}
             className="w-full sm:w-64 md:w-96 ps-4 pe-4 py-2 text-sm text-foreground placeholder-text-secondary bg-background border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent dark:bg-dark-background dark:border-dark-border dark:text-dark-foreground dark:placeholder-dark-text-secondary"
         />
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(['ALL', 'Pending', 'Shipped', 'Completed', 'Cancelled'] as const).map(st => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setStatusFilter(st)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                statusFilter === st
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'bg-card dark:bg-dark-card border border-border dark:border-dark-border text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              {st === 'ALL' ? (isAr ? 'الكل' : 'All') :
+               st === 'Pending' ? (isAr ? 'قيد التجهيز / معلق' : 'Pending') :
+               st === 'Shipped' ? (isAr ? 'جاهز للشحن' : 'Shipped') :
+               st === 'Completed' ? (isAr ? 'جاهز / مكتمل' : 'Completed') :
+               (isAr ? 'ملغي' : 'Cancelled')}
+            </button>
+          ))}
+        </div>
       </div>
+
+      {whatsAppToast && (
+        <div className="mt-3 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{whatsAppToast}</span>
+        </div>
+      )}
+
+      {readyPromptOrder && (
+        <div className="mt-3 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
+            {isAr
+              ? `تم تحديث حالة الطلب ${readyPromptOrder.orderNumber} — هل ترغب بإرسال تنبيه جاهزية للعميل عبر واتساب الآن؟`
+              : `Order ${readyPromptOrder.orderNumber} updated — send WhatsApp ready alert now?`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSendOrderReadyAlert(readyPromptOrder)}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إرسال تنبيه الجاهزية عبر واتساب' : 'Send Ready Alert'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setReadyPromptOrder(null)}
+              className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 bg-card shadow-lg rounded-lg overflow-hidden dark:bg-dark-card">
          <div className="overflow-x-auto">
@@ -249,6 +383,7 @@ const OrdersScreen: React.FC = () => {
                         <th scope="col" className="px-6 py-3">{t('orders.table.discount')}</th>
                         <th scope="col" className="px-6 py-3">{t('orders.table.net_profit')}</th>
                         <th scope="col" className="px-6 py-3">{t('orders.table.payment')}</th>
+                        <th scope="col" className="px-4 py-3 text-center">{isAr ? 'الحالة' : 'Status'}</th>
                         <th scope="col" className="px-6 py-3 text-center">{t('orders.table.actions')}</th>
                     </tr>
                 </thead>
@@ -275,8 +410,44 @@ const OrdersScreen: React.FC = () => {
                                 </span>
                                 {order.benefitPayRef && <div className="text-xs text-gray-500 mt-1">Ref: {order.benefitPayRef}</div>}
                             </td>
+                            <td className="px-4 py-4 text-center whitespace-nowrap">
+                                <select
+                                  value={order.status || 'Completed'}
+                                  onChange={(e) => handleOrderStatusChange(order, e.target.value as Order['status'])}
+                                  className={`px-2.5 py-1 rounded-full text-xs font-bold border outline-none cursor-pointer ${
+                                    order.status === 'Completed'
+                                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                                      : order.status === 'Shipped'
+                                      ? 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800'
+                                      : order.status === 'Cancelled'
+                                      ? 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                                      : 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                                  }`}
+                                >
+                                  <option value="Pending">{isAr ? 'قيد التجهيز' : 'Pending'}</option>
+                                  <option value="Shipped">{isAr ? 'جاهز للشحن' : 'Shipped'}</option>
+                                  <option value="Completed">{isAr ? 'جاهز / مكتمل' : 'Completed'}</option>
+                                  <option value="Cancelled">{isAr ? 'ملغي' : 'Cancelled'}</option>
+                                </select>
+                            </td>
                             <td className="px-6 py-4 whitespace-nowrap text-center">
-                                <div className="flex items-center justify-center gap-2">
+                                <div className="flex items-center justify-center gap-1.5">
+                                    <button 
+                                        onClick={() => handleSendOrderReadyAlert(order)} 
+                                        className="p-1 px-1.5 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 rounded-lg transition-colors cursor-pointer"
+                                        title={isAr ? 'تنبيه جاهزية الطلب عبر واتساب' : 'WhatsApp Order Ready Alert'}
+                                    >
+                                        <MessageSquare className="w-4 h-4" />
+                                    </button>
+                                    {order.status === 'Pending' && (
+                                      <button
+                                        onClick={() => handleSendOrderPaymentReminder(order)}
+                                        className="p-1 px-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition-colors cursor-pointer"
+                                        title={isAr ? 'تذكير بالدفعة عبر واتساب' : 'WhatsApp Payment Reminder'}
+                                      >
+                                        <Bell className="w-4 h-4" />
+                                      </button>
+                                    )}
                                     <button 
                                         onClick={() => handleDetailsClick(order)} 
                                         className="p-1 px-1.5 text-gray-500 hover:text-primary hover:bg-gray-100 dark:hover:bg-gray-750/50 rounded-lg transition-colors"
@@ -341,6 +512,9 @@ const OrdersScreen: React.FC = () => {
           onDelete={() => {
             handleDeleteOrder(orderToView);
             setOrderToView(null);
+          }}
+          onWhatsAppReady={() => {
+            handleSendOrderReadyAlert(orderToView);
           }}
           isAdminUser={isAdmin()}
         />

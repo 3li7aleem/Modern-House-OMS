@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { KitchenContract, ContractMilestone, KitchenContractStatus } from '../types';
+import { sendOverduePaymentWhatsApp } from '../lib/whatsappService';
 import { AddEditContractModal } from '../components/contracts/AddEditContractModal';
 import { MilestonePaymentModal } from '../components/contracts/MilestonePaymentModal';
 import { ContractPrintModal } from '../components/contracts/ContractPrintModal';
@@ -97,12 +98,14 @@ export const KitchenContractsScreen: React.FC = () => {
   };
 
   const handleSendMilestoneReminderWhatsApp = (contract: KitchenContract, milestone: ContractMilestone) => {
-    const phone = contract.customerPhone.replace(/[^0-9]/g, '');
-    const text = isAr
-      ? `السلام عليكم عزيزي العميل ${contract.customerName} ✨\nنود تذكيركم بموعد استحقاق الدفعة التالية لمطبخكم عقد رقم (${contract.contractNumber}):\n\n📌 الدفعة: ${milestone.title}\n💰 المبلغ المستحق: ${formatCurrency(milestone.amount)}\n📅 موعد الاستحقاق: ${milestone.dueDate || 'قريباً'}\n\nيمكنكم السداد عبر بنفت بي (BenefitPay) أو في المعرض.\nمودرن هاوس تشكركم ويسعدنا خدمتكم دائماً.`
-      : `Hello ${contract.customerName} ✨\nFriendly reminder regarding your kitchen contract (${contract.contractNumber}):\n\nMilestone: ${milestone.title}\nDue Amount: ${formatCurrency(milestone.amount)}\nDue Date: ${milestone.dueDate || 'Soon'}\n\nThank you for choosing Modern House.`;
-
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
+    void sendOverduePaymentWhatsApp({
+      phone: contract.customerPhone || '',
+      customerName: contract.customerName,
+      referenceNumber: isAr ? `عقد المطبخ ${contract.contractNumber} — ${milestone.title}` : `Kitchen Contract #${contract.contractNumber} (${milestone.title})`,
+      amountDueFormatted: formatCurrency(milestone.amount),
+      dueDate: milestone.dueDate,
+      language: isAr ? 'ar' : 'en'
+    });
   };
 
   const getStatusBadge = (status: KitchenContractStatus) => {

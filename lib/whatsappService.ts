@@ -13,6 +13,8 @@ export interface WhatsAppConfig {
   senderPhone: string;
   autoSendInvoice: boolean;
   autoSendTracking: boolean;
+  autoSendOrderReady?: boolean;
+  autoSendPaymentReminder?: boolean;
   instanceId?: string;
   token?: string;
   greenIdInstance?: string;
@@ -21,6 +23,8 @@ export interface WhatsAppConfig {
   metaAccessToken?: string;
   invoiceMessageTemplate?: string;
   trackingMessageTemplate?: string;
+  orderReadyTemplate?: string;
+  paymentReminderTemplate?: string;
 }
 
 export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
@@ -28,6 +32,8 @@ export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
   senderPhone: '35965477',
   autoSendInvoice: true,
   autoSendTracking: true,
+  autoSendOrderReady: true,
+  autoSendPaymentReminder: true,
   instanceId: '',
   token: '',
   greenIdInstance: '',
@@ -35,8 +41,42 @@ export const DEFAULT_WHATSAPP_CONFIG: WhatsAppConfig = {
   metaPhoneNumberId: '',
   metaAccessToken: '',
   invoiceMessageTemplate: 'مرحباً {{customerName}}،\nشكراً لتسوقك من مودرن هاوس للتجارة!\n🧾 فاتورة رقم: {{orderNumber}}\n💰 الإجمالي: {{total}} د.ب\n🔗 رابط الفاتورة الرقمية: {{invoiceUrl}}\n\nيسعدنا خدمتكم دائماً! ✨',
-  trackingMessageTemplate: 'عزيزنا العميل {{customerName}}،\nتم تجهيز وتوجيه طلبك رقم {{orderNumber}} مع مندوب التوصيل ({{driverName}}).\n🚚 تتبع طلبك مباشرة: {{trackingUrl}}\n\nمودرن هاوس للتجارة 🤍'
+  trackingMessageTemplate: 'عزيزنا العميل {{customerName}}،\nتم تجهيز وتوجيه طلبك رقم {{orderNumber}} مع مندوب التوصيل ({{driverName}}).\n🚚 تتبع طلبك مباشرة: {{trackingUrl}}\n📄 الفاتورة الرقمية: {{invoiceUrl}}\n\nمودرن هاوس للتجارة 🤍',
+  orderReadyTemplate: 'مرحباً {{customerName}}،\nيسعدنا إعلامكم بأن طلبكم رقم *{{orderNumber}}* بقيمة *{{total}}* جاهز الآن لدى مودرن هاوس للتجارة! ✨📦\nيمكنكم الاستلام من المعرض أو التنسيق للتوصيل.\n🔗 الفاتورة الرقمية: {{invoiceUrl}}\n📞 للاستفسار: 35965477 - 77905477',
+  paymentReminderTemplate: 'السلام عليكم {{customerName}}،\nنود تذكيركم بلطف بوجود دفعة مستحقة / متأخرة بمبلغ *{{amountDue}}* خاصة بـ ({{referenceNumber}}){{dueDateText}}.\n💳 يمكنكم السداد بسهولة عبر بنفت بي (BenefitPay) أو في معرض مودرن هاوس.\n📞 للاستفسار: 35965477 - 77905477'
 };
+
+export function renderWhatsAppTemplate(
+  template: string,
+  vars: Record<string, string | number | undefined | null>
+): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, key) => {
+    const val = vars[key];
+    return val !== undefined && val !== null ? String(val) : '';
+  });
+}
+
+export function buildPublicOrderUrl(
+  type: 'invoice' | 'track',
+  orderNumber: string,
+  publicServerUrl?: string
+): string {
+  let base = publicServerUrl?.trim() || '';
+  if (!base || base.includes('trycloudflare.com')) {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.origin &&
+      !window.location.origin.includes('localhost') &&
+      !window.location.origin.startsWith('file:')
+    ) {
+      base = window.location.origin;
+    } else {
+      base = 'https://modern-house-oms.vercel.app';
+    }
+  }
+  base = base.replace(/\/+$/, '');
+  return `${base}/?${type}=${encodeURIComponent(orderNumber)}`;
+}
 
 /**
  * Normalizes phone numbers to international format.
@@ -194,4 +234,121 @@ export async function sendWhatsAppMessage(options: {
     window.open(waUrl, '_blank');
   }
   return { success: true, method: 'wa.me', url: waUrl, provider: 'direct' };
+}
+
+export async function sendOrderReadyWhatsApp(options: {
+  phone: string;
+  customerName: string;
+  orderNumber: string;
+  totalFormatted: string;
+  language?: 'ar' | 'en';
+  publicServerUrl?: string;
+  config?: WhatsAppConfig;
+  fallbackToWaMe?: boolean;
+}): Promise<SendWhatsAppResult> {
+  const cfg = options.config || getStoredWhatsAppConfig();
+  const invoiceUrl = buildPublicOrderUrl('invoice', options.orderNumber, options.publicServerUrl);
+  const isAr = options.language !== 'en';
+  const message = isAr
+    ? renderWhatsAppTemplate(cfg.orderReadyTemplate || DEFAULT_WHATSAPP_CONFIG.orderReadyTemplate!, {
+        customerName: options.customerName,
+        orderNumber: options.orderNumber,
+        total: options.totalFormatted,
+        invoiceUrl
+      })
+    : `Hello ${options.customerName},\nYour order *#${options.orderNumber}* (${options.totalFormatted}) at *Modern House for Trading* is now ready! ✨📦\nDigital Invoice: ${invoiceUrl}\nContact: 35965477 - 77905477`;
+
+  return sendWhatsAppMessage({
+    phone: options.phone,
+    message,
+    config: cfg,
+    fallbackToWaMe: options.fallbackToWaMe
+  });
+}
+
+export async function sendDeliveryAlertWhatsApp(options: {
+  phone: string;
+  customerName: string;
+  orderNumber: string;
+  status: 'Pending' | 'Out for Delivery' | 'Delivered';
+  address: string;
+  driverName?: string;
+  driverPhone?: string;
+  language?: 'ar' | 'en';
+  publicServerUrl?: string;
+  config?: WhatsAppConfig;
+  fallbackToWaMe?: boolean;
+}): Promise<SendWhatsAppResult> {
+  const cfg = options.config || getStoredWhatsAppConfig();
+  const isAr = options.language !== 'en';
+  const invoiceUrl = buildPublicOrderUrl('invoice', options.orderNumber, options.publicServerUrl);
+  const trackingUrl = buildPublicOrderUrl('track', options.orderNumber, options.publicServerUrl);
+  const driverLabel = options.driverName
+    ? `${options.driverName}${options.driverPhone ? ` - ${options.driverPhone}` : ''}`
+    : (isAr ? 'سائق التوصيل' : 'Delivery Courier');
+
+  let message = '';
+  if (options.status === 'Delivered') {
+    message = isAr
+      ? `مرحباً ${options.customerName}،\nيسر إدارة *مودرن هاوس للتجارة* إعلامك بأنه تم تسليم طلبك رقم *${options.orderNumber}* بنجاح! 📦✨\n\n📄 *رابط الفاتورة المعتمدة:* ${invoiceUrl}\n\nنتمنى لك تجربة متميزة ويسعدنا دائماً خدمتك.\nمودرن هاوس للتجارة — هاتف: 35965477 - 77905477`
+      : `Hello ${options.customerName},\n*Modern House for Trading* confirms your order *#${options.orderNumber}* has been delivered! 📦✨\n📄 Invoice: ${invoiceUrl}`;
+  } else if (options.status === 'Out for Delivery') {
+    if (isAr && cfg.trackingMessageTemplate) {
+      message = renderWhatsAppTemplate(cfg.trackingMessageTemplate, {
+        customerName: options.customerName,
+        orderNumber: options.orderNumber,
+        driverName: driverLabel,
+        trackingUrl,
+        invoiceUrl
+      });
+    } else {
+      message = isAr
+        ? `مرحباً ${options.customerName}،\nطلبك رقم *${options.orderNumber}* جاهز وفي الطريق إليك مع المندوب (${driverLabel}). 🚚\nالعنوان: ${options.address}\n\n📍 *تتبع مسار الشحنة:* ${trackingUrl}\n📄 *الفاتورة الرقمية:* ${invoiceUrl}\n\nمودرن هاوس للتجارة — هاتف: 35965477 - 77905477`
+        : `Hello ${options.customerName},\nYour order *#${options.orderNumber}* is out for delivery with (${driverLabel}). 🚚\nAddress: ${options.address}\n📍 Track: ${trackingUrl}\n📄 Invoice: ${invoiceUrl}`;
+    }
+  } else {
+    message = isAr
+      ? `مرحباً ${options.customerName}،\nتم تجهيز وتأكيد طلبك رقم *${options.orderNumber}* للتوصيل إلى: ${options.address}. 📦🚚\n\n📍 *تتبع الطلب:* ${trackingUrl}\n📄 *رابط الفاتورة المعتمدة:* ${invoiceUrl}\n\nمودرن هاوس للتجارة — هاتف: 35965477 - 77905477`
+      : `Hello ${options.customerName},\nYour order *#${options.orderNumber}* is ready and scheduled for delivery to: ${options.address}.\n📍 Track: ${trackingUrl}\n📄 Invoice: ${invoiceUrl}`;
+  }
+
+  return sendWhatsAppMessage({
+    phone: options.phone,
+    message,
+    config: cfg,
+    fallbackToWaMe: options.fallbackToWaMe
+  });
+}
+
+export async function sendOverduePaymentWhatsApp(options: {
+  phone: string;
+  customerName: string;
+  referenceNumber: string;
+  amountDueFormatted: string;
+  dueDate?: string;
+  language?: 'ar' | 'en';
+  config?: WhatsAppConfig;
+  fallbackToWaMe?: boolean;
+}): Promise<SendWhatsAppResult> {
+  const cfg = options.config || getStoredWhatsAppConfig();
+  const isAr = options.language !== 'en';
+  const dueDateText = options.dueDate
+    ? (isAr ? ` (تاريخ الاستحقاق: ${options.dueDate})` : ` (Due Date: ${options.dueDate})`)
+    : '';
+
+  const message = isAr
+    ? renderWhatsAppTemplate(cfg.paymentReminderTemplate || DEFAULT_WHATSAPP_CONFIG.paymentReminderTemplate!, {
+        customerName: options.customerName,
+        referenceNumber: options.referenceNumber,
+        amountDue: options.amountDueFormatted,
+        dueDateText
+      })
+    : `Hello ${options.customerName},\nFriendly payment reminder regarding (${options.referenceNumber}) with an overdue/outstanding balance of *${options.amountDueFormatted}*${dueDateText}.\nYou may settle conveniently via BenefitPay or at Modern House showroom.\nContact: 35965477 - 77905477`;
+
+  return sendWhatsAppMessage({
+    phone: options.phone,
+    message,
+    config: cfg,
+    fallbackToWaMe: options.fallbackToWaMe
+  });
 }

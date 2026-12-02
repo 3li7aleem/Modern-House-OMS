@@ -11,6 +11,7 @@ import { Product } from '../types';
 import BarcodePrintPreviewModal from '../components/settings/BarcodePrintPreviewModal';
 import { compressAndResizeImage } from '../src/utils/imageUtils';
 import LocalDataPanel from '../components/settings/LocalDataPanel';
+import VoiceAudioSettingsTab from '../components/settings/VoiceAudioSettingsTab';
 import QRCode from 'qrcode';
 import { 
   Smartphone, 
@@ -30,11 +31,7 @@ import {
   Store,
   Layers,
   Volume2,
-  VolumeX,
-  Play,
-  Square,
   MessageSquareQuote,
-  Shield,
   Send,
   Bot,
   Zap,
@@ -42,9 +39,15 @@ import {
   Eye,
   EyeOff,
   AlertCircle,
-  MessageCircle
+  MessageCircle,
+  Truck,
+  Settings as SettingsIcon,
+  Plus,
+  Minus,
+  Trash2,
+  Printer
 } from 'lucide-react';
-import { sendWhatsAppMessage, cleanPhoneForWhatsApp, WhatsAppConfig, DEFAULT_WHATSAPP_CONFIG } from '../lib/whatsappService';
+import { sendWhatsAppMessage } from '../lib/whatsappService';
 import { getStoredAiConfig, saveStoredAiConfig, callGeminiApi, AiConfig } from '../lib/aiService';
 
 type PrintListItem = {
@@ -57,15 +60,14 @@ const SettingsScreen: React.FC = () => {
   const { 
       settings, updateLogoUrl, updateHeroImageUrl, updateFooterText, updateAccentColor, updateInvoiceSettings,
       updateDeliveryNoteNotice, updateDeliveryNoteContact, updateDeliveryNoteThankYou,
-      voiceGreetingEnabled, updateVoiceGreetingEnabled,
+      voiceGreetingEnabled,
       whatsAppSettings, updateWhatsAppSettings
   } = useSettings();
   const { orders, deliveries, drivers, products, customers, expenses, suppliers, users, purchaseOrders, notifications, requests } = useAppContext();
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const [activeTab, setActiveTab] = useState<'invoice' | 'delivery' | 'barcode_printing' | 'data_management' | 'app_download' | 'voice_audio' | 'whatsapp_mcp' | 'gemini_ai'>('whatsapp_mcp');
+  const [activeTab, setActiveTab] = useState<'invoice' | 'delivery' | 'barcode_printing' | 'data_management' | 'app_download' | 'voice_audio' | 'whatsapp_mcp' | 'gemini_ai'>('invoice');
   const [isDeletingData, setIsDeletingData] = useState(false);
-  const [isPlayingVoiceTest, setIsPlayingVoiceTest] = useState(false);
 
   // Gemini AI Engine States
   const [aiConfig, setAiConfig] = useState<AiConfig>(() => getStoredAiConfig());
@@ -113,26 +115,6 @@ const SettingsScreen: React.FC = () => {
   const [testStatus, setTestStatus] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [showApiToken, setShowApiToken] = useState(false);
   const [copiedMcpConfig, setCopiedMcpConfig] = useState(false);
-
-  const handlePlayVoiceTest = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const testMsg = new SpeechSynthesisUtterance('أهلاً بك يا المدير العام، تم تسجيل الدخول بنجاح. بارك الله في تجارتكم ومبيعاتكم في مودرن هاوس.');
-      testMsg.lang = 'ar-SA';
-      testMsg.rate = 0.95;
-      testMsg.onstart = () => setIsPlayingVoiceTest(true);
-      testMsg.onend = () => setIsPlayingVoiceTest(false);
-      testMsg.onerror = () => setIsPlayingVoiceTest(false);
-      window.speechSynthesis.speak(testMsg);
-    }
-  };
-
-  const handleStopVoiceTest = () => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      setIsPlayingVoiceTest(false);
-    }
-  };
 
   const handleSendTestMessage = async () => {
     if (!testPhone.trim()) {
@@ -197,8 +179,8 @@ const SettingsScreen: React.FC = () => {
       setUpdateSuccess(true);
       setUpdateMessage(
         isAr 
-          ? 'النظام يعمل بأحدث إصدار مثبت (v1.1.0). لا توجد تحديثات معلقة.'
-          : 'System is running the latest installed version (v1.1.0). No pending updates.'
+          ? 'النظام يعمل بأحدث إصدار مثبت (v1.3.0). لا توجد تحديثات معلقة.'
+          : 'System is running the latest installed version (v1.3.0). No pending updates.'
       );
     } finally {
       setIsCheckingUpdate(false);
@@ -211,12 +193,13 @@ const SettingsScreen: React.FC = () => {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
 
   // Sample data for previews
+  const sampleProduct = products[0];
   const sampleOrder = orders[0] || {
     id: 'sample-1',
     orderNumber: 'INV-2024-PREVIEW',
     date: new Date().toISOString(),
     customerId: 'c1',
-    items: [{ productId: 'p-g414', quantity: 2, price: 53.00 }],
+    items: [{ productId: sampleProduct?.id || 'p-g414', quantity: 2, price: sampleProduct?.salePrice || 53.00 }],
     subtotal: 106,
     discount: 10,
     total: 95.40,
@@ -341,58 +324,162 @@ const SettingsScreen: React.FC = () => {
       }
   };
 
+  const totalPrintLabels = useMemo(
+    () => printList.reduce((sum, item) => sum + (item.quantity || 0), 0),
+    [printList]
+  );
+
+  const navigationTabs: Array<{
+    id: typeof activeTab;
+    title: string;
+    subtitle: string;
+    icon: React.ReactElement;
+    activeAccent: string;
+    iconBg: string;
+  }> = [
+    {
+      id: 'invoice',
+      title: t('settings.invoice_customization'),
+      subtitle: isAr ? 'بيانات المعرض، QR والضمان' : 'Showroom, QR & Warranty',
+      icon: <FileText className="w-5 h-5" />,
+      activeAccent: 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/20',
+      iconBg: 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+    },
+    {
+      id: 'delivery',
+      title: t('settings.delivery_note_customization'),
+      subtitle: isAr ? 'التنبيهات، التواصل والتذييل' : 'Notices, Contact & Footer',
+      icon: <Truck className="w-5 h-5" />,
+      activeAccent: 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/20',
+      iconBg: 'bg-sky-500/15 text-sky-600 dark:text-sky-400'
+    },
+    {
+      id: 'barcode_printing',
+      title: t('settings.qr_code_printing'),
+      subtitle: isAr ? 'ملصقات المنتجات والأسعار' : 'Product Labels & QR Tags',
+      icon: <QrCode className="w-5 h-5" />,
+      activeAccent: 'border-teal-500 bg-teal-500/10 ring-2 ring-teal-500/20',
+      iconBg: 'bg-teal-500/15 text-teal-600 dark:text-teal-400'
+    },
+    {
+      id: 'whatsapp_mcp',
+      title: isAr ? 'الواتساب و MCP' : 'WhatsApp & MCP',
+      subtitle: `${isAr ? 'البوابة:' : 'Gateway:'} ${whatsAppSettings.provider.toUpperCase()}`,
+      icon: <MessageSquareQuote className="w-5 h-5" />,
+      activeAccent: 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/20',
+      iconBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+    },
+    {
+      id: 'gemini_ai',
+      title: isAr ? 'محرك الذكاء الاصطناعي' : 'Gemini AI Engine',
+      subtitle: isAr ? 'مساعد المبيعات والـ OCR' : 'Google Gemini Integration',
+      icon: <Sparkles className="w-5 h-5" />,
+      activeAccent: 'border-purple-500 bg-purple-500/10 ring-2 ring-purple-500/20',
+      iconBg: 'bg-purple-500/15 text-purple-600 dark:text-purple-400'
+    },
+    {
+      id: 'voice_audio',
+      title: isAr ? 'الصوتيات والترحيب' : 'Voice & Audio',
+      subtitle: voiceGreetingEnabled ? (isAr ? 'مفعّل • تخصيص النغمة' : 'Active • Custom Sound') : (isAr ? 'متوقف حالياً' : 'Currently Muted'),
+      icon: <Volume2 className="w-5 h-5" />,
+      activeAccent: 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/20',
+      iconBg: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+    },
+    {
+      id: 'app_download',
+      title: isAr ? 'التطبيقات والتحديثات' : 'Apps & Updates',
+      subtitle: 'EXE · APK · v1.3.0',
+      icon: <Download className="w-5 h-5" />,
+      activeAccent: 'border-indigo-500 bg-indigo-500/10 ring-2 ring-indigo-500/20',
+      iconBg: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
+    },
+    {
+      id: 'data_management',
+      title: t('settings.data_management'),
+      subtitle: typeof window !== 'undefined' && window.omsDesktop ? 'SQLite · Drive · Sync' : (isAr ? 'النسخ الاحتياطي السحابي' : 'JSON Backup & Storage'),
+      icon: <HardDrive className="w-5 h-5" />,
+      activeAccent: 'border-slate-500 bg-slate-500/10 ring-2 ring-slate-500/20',
+      iconBg: 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+    }
+  ];
+
   return (
-    <div>
-      <h3 className="text-3xl font-medium text-text-primary dark:text-dark-text-primary">{t('settings.title')}</h3>
-      <LocalDataPanel />
-      
-      <div className="my-4 border-b border-border dark:border-dark-border">
-          <nav className="-mb-px flex space-x-4 rtl:space-x-reverse" aria-label="Tabs">
-              <button onClick={() => setActiveTab('invoice')} className={`${activeTab === 'invoice' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}>
-                  {t('settings.invoice_customization')}
-              </button>
-              <button onClick={() => setActiveTab('delivery')} className={`${activeTab === 'delivery' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}>
-                  {t('settings.delivery_note_customization')}
-              </button>
-              <button onClick={() => setActiveTab('barcode_printing')} className={`${activeTab === 'barcode_printing' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}>
-                  {t('settings.qr_code_printing')}
-              </button>
-              <button 
-                onClick={() => setActiveTab('gemini_ai')} 
-                className={`${activeTab === 'gemini_ai' ? 'border-primary text-primary font-bold' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-1.5`}
-              >
-                <Sparkles className="w-4 h-4 text-purple-500 animate-pulse" />
-                <span>{isAr ? 'محرك الذكاء الاصطناعي (Google Gemini)' : 'Gemini AI Engine'}</span>
-              </button>
-              <button 
-                onClick={() => setActiveTab('whatsapp_mcp')} 
-                className={`${activeTab === 'whatsapp_mcp' ? 'border-primary text-primary font-bold' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-1.5`}
-              >
-                <MessageSquareQuote className="w-4 h-4 text-emerald-500" />
-                <span>{isAr ? 'واتساب وربط الذكاء الاصطناعي (MCP & API)' : 'WhatsApp & MCP Settings'}</span>
-              </button>
-              <button 
-                onClick={() => setActiveTab('app_download')} 
-                className={`${activeTab === 'app_download' ? 'border-primary text-primary font-bold' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-1.5`}
-              >
-                <Download className="w-4 h-4 text-amber-500" />
-                <span>{isAr ? 'تحميل التطبيقات والتحديثات (APK / EXE)' : 'App Downloads & Updates'}</span>
-              </button>
-              <button 
-                onClick={() => setActiveTab('voice_audio')} 
-                className={`${activeTab === 'voice_audio' ? 'border-primary text-primary font-bold' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-1.5`}
-              >
-                <Volume2 className="w-4 h-4 text-emerald-500" />
-                <span>{isAr ? 'الصوتيات والترحيب بالمدير' : 'Voice & Audio'}</span>
-              </button>
-              <button onClick={() => setActiveTab('data_management')} className={`${activeTab === 'data_management' ? 'border-primary text-primary' : 'border-transparent text-text-secondary hover:text-gray-700 hover:border-gray-300 dark:hover:text-gray-300'} whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm`}>
-                  {t('settings.data_management')}
-              </button>
-          </nav>
+    <div className="space-y-6 pb-10">
+      {/* Coordinated Settings Page Header */}
+      <div className="bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-5 sm:p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="p-3 rounded-2xl bg-primary/10 text-primary border border-primary/20 shrink-0">
+            <SettingsIcon className="w-7 h-7" />
+          </div>
+          <div>
+            <h3 className="text-2xl font-black text-text-primary dark:text-dark-text-primary tracking-tight">
+              {t('settings.title')}
+            </h3>
+            <p className="text-xs sm:text-sm text-text-secondary dark:text-dark-text-secondary mt-0.5">
+              {isAr
+                ? 'مركز التحكم الموحد للفواتير، التوصيل، طباعة الباركود، الواتساب، الذكاء الاصطناعي، والصوتيات'
+                : 'Unified configuration hub for invoices, delivery notes, QR labels, WhatsApp, Gemini AI, and audio'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>{isAr ? 'حفظ تلقائي فوري' : 'Auto-Saved Live'}</span>
+          </span>
+          {typeof window !== 'undefined' && window.omsDesktop && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('data_management')}
+              className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-xl bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950 hover:opacity-90 transition cursor-pointer"
+            >
+              <HardDrive className="w-3.5 h-3.5" />
+              <span>{isAr ? 'قاعدة البيانات والنسخ الاحتياطي' : 'Local SQLite & Sync'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Categorized 4x2 Responsive Navigation Card Grid (Zero Overflow) */}
+      <div
+        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3"
+        role="tablist"
+        aria-label="Settings Sections"
+      >
+        {navigationTabs.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setActiveTab(tab.id)}
+              className={`group text-start p-3 sm:p-3.5 rounded-2xl border-2 transition-all duration-150 flex items-center gap-3 cursor-pointer ${
+                isActive
+                  ? `${tab.activeAccent} shadow-sm`
+                  : 'border-border dark:border-dark-border bg-card dark:bg-dark-card hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
+              }`}
+            >
+              <div className={`p-2.5 rounded-xl shrink-0 transition-transform group-hover:scale-105 ${tab.iconBg}`}>
+                {tab.icon}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className={`text-xs sm:text-[13px] truncate ${isActive ? 'font-black text-text-primary dark:text-white' : 'font-bold text-text-primary dark:text-dark-text-primary'}`}>
+                  {tab.title}
+                </div>
+                <div className="text-[11px] text-text-secondary dark:text-dark-text-secondary truncate mt-0.5">
+                  {tab.subtitle}
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {activeTab === 'invoice' && (
-        <div className="mt-8 grid grid-cols-1 xl:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Options Panel (7 columns on XL) */}
             <div className="xl:col-span-7 space-y-6">
                 <div className="flex items-center justify-between">
@@ -550,6 +637,18 @@ const SettingsScreen: React.FC = () => {
                     <label className="flex items-center space-x-3 rtl:space-x-reverse p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
                       <input 
                         type="checkbox" 
+                        checked={settings.invoiceSettings.showProductImage !== false} 
+                        onChange={e => updateInvoiceSettings({ showProductImage: e.target.checked })} 
+                        className="form-checkbox h-4 w-4 text-primary rounded"
+                      />
+                      <span className="text-xs font-semibold text-text-primary dark:text-dark-text-primary">
+                        {isAr ? 'إظهار صورة المنتج في الفاتورة' : 'Show Product Images'}
+                      </span>
+                    </label>
+
+                    <label className="flex items-center space-x-3 rtl:space-x-reverse p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800/60 transition">
+                      <input 
+                        type="checkbox" 
                         checked={settings.invoiceSettings.showWarranty} 
                         onChange={e => updateInvoiceSettings({ showWarranty: e.target.checked })} 
                         className="form-checkbox h-4 w-4 text-primary rounded"
@@ -663,8 +762,8 @@ const SettingsScreen: React.FC = () => {
                     {isAr ? 'معاينة بالحجم القياسي A4' : 'A4 Format'}
                   </span>
                 </div>
-                <div className="bg-white dark:bg-slate-950 shadow-xl rounded-2xl p-3 border border-border dark:border-dark-border max-h-[85vh] overflow-y-auto">
-                    <div className="transform scale-[0.62] origin-top-left" style={{ width: '161.29%'}}>
+                <div className="bg-white dark:bg-slate-950 shadow-xl rounded-2xl p-3 border border-border dark:border-dark-border max-h-[85vh] overflow-y-auto overflow-x-hidden">
+                    <div className="transform scale-[0.62] origin-top-left rtl:origin-top-right" style={{ width: '161.29%'}}>
                         <InvoiceTemplate order={sampleOrder} settings={settings} />
                     </div>
                 </div>
@@ -673,11 +772,77 @@ const SettingsScreen: React.FC = () => {
       )}
 
       {activeTab === 'delivery' && (
-        <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2">
-                <h4 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-4">{t('settings.live_preview')}</h4>
-                <div className="bg-white shadow-lg rounded-lg p-4 border border-border dark:border-dark-border max-h-[80vh] overflow-y-auto">
-                    <div className="transform scale-[0.6] origin-top-left" style={{ width: '166.66%'}}>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* Options Panel (6 cols on XL) */}
+            <div className="xl:col-span-6 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xl font-bold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
+                    <Truck className="w-5 h-5 text-sky-500" />
+                    <span>{t('settings.delivery_note_customization')}</span>
+                  </h4>
+                  <span className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    {isAr ? 'تحديث تلقائي فوري' : 'Live Auto-Saved'}
+                  </span>
+                </div>
+
+                <div className="bg-card dark:bg-dark-card shadow-sm rounded-2xl p-5 sm:p-6 border border-border dark:border-dark-border space-y-5">
+                    <div className="flex items-center gap-2.5 pb-3 border-b border-border dark:border-dark-border">
+                      <FileText className="w-4 h-4 text-sky-500" />
+                      <h5 className="font-bold text-sm text-text-primary dark:text-dark-text-primary">
+                        {isAr ? 'نصوص وتنبيهات مذكرة التوصيل' : 'Delivery Note Notices & Footer'}
+                      </h5>
+                    </div>
+
+                    <div>
+                        <label htmlFor="deliveryNotice" className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">{t('settings.notice_text')}</label>
+                        <textarea
+                          id="deliveryNotice"
+                          rows={5}
+                          value={settings.deliveryNoteNotice}
+                          onChange={e => updateDeliveryNoteNotice(e.target.value)}
+                          className="bg-background border border-border text-text-primary text-xs rounded-xl focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none block w-full p-3 dark:bg-dark-background dark:border-dark-border dark:text-white leading-relaxed"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="deliveryContact" className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">{t('settings.contact_text')}</label>
+                        <input
+                          id="deliveryContact"
+                          type="text"
+                          value={settings.deliveryNoteContact}
+                          onChange={e => updateDeliveryNoteContact(e.target.value)}
+                          className="bg-background border border-border text-text-primary text-xs rounded-xl focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white"
+                        />
+                    </div>
+                    <div>
+                        <label htmlFor="deliveryThankYou" className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">{t('settings.thank_you_message')}</label>
+                        <input
+                          id="deliveryThankYou"
+                          type="text"
+                          value={settings.deliveryNoteThankYou}
+                          onChange={e => updateDeliveryNoteThankYou(e.target.value)}
+                          className="bg-background border border-border text-text-primary text-xs rounded-xl focus:ring-2 focus:ring-primary/40 focus:border-primary outline-none block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white"
+                        />
+                    </div>
+                    <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5 pt-2 border-t border-border dark:border-dark-border">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{t('settings.changes_saved')}</span>
+                    </p>
+                </div>
+            </div>
+
+            {/* Live Preview (6 cols on XL, sticky) */}
+            <div className="xl:col-span-6 sticky top-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="text-base font-bold text-text-primary dark:text-dark-text-primary flex items-center gap-2">
+                    <Truck className="w-4 h-4 text-sky-500" />
+                    <span>{t('settings.live_preview')}</span>
+                  </h4>
+                  <span className="text-xs text-text-secondary dark:text-dark-text-secondary">
+                    {isAr ? 'مستند التسليم المطبوع' : 'Printable Delivery Note'}
+                  </span>
+                </div>
+                <div className="bg-white dark:bg-slate-950 shadow-xl rounded-2xl p-3 border border-border dark:border-dark-border max-h-[82vh] overflow-y-auto overflow-x-hidden">
+                    <div className="transform scale-[0.6] origin-top-left rtl:origin-top-right" style={{ width: '166.66%'}}>
                         <DeliveryNoteTemplate 
                             delivery={sampleDelivery} 
                             settings={settings} 
@@ -687,60 +852,194 @@ const SettingsScreen: React.FC = () => {
                     </div>
                 </div>
             </div>
-            <div className="lg:col-span-1">
-                <h4 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-4">{t('settings.options')}</h4>
-                <div className="bg-card dark:bg-dark-card shadow-lg rounded-lg p-6 space-y-6">
-                    <div>
-                        <label htmlFor="deliveryNotice" className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-2">{t('settings.notice_text')}</label>
-                        <textarea id="deliveryNotice" rows={5} value={settings.deliveryNoteNotice} onChange={e => updateDeliveryNoteNotice(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white" />
-                    </div>
-                     <div>
-                        <label htmlFor="deliveryContact" className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-2">{t('settings.contact_text')}</label>
-                        <input id="deliveryContact" type="text" value={settings.deliveryNoteContact} onChange={e => updateDeliveryNoteContact(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white" />
-                    </div>
-                     <div>
-                        <label htmlFor="deliveryThankYou" className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-2">{t('settings.thank_you_message')}</label>
-                        <input id="deliveryThankYou" type="text" value={settings.deliveryNoteThankYou} onChange={e => updateDeliveryNoteThankYou(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white" />
-                    </div>
-                    <p className="text-xs text-center text-text-secondary dark:text-dark-text-secondary pt-4">{t('settings.changes_saved')}</p>
-                </div>
-            </div>
         </div>
       )}
 
       {activeTab === 'barcode_printing' && (
-        <div className="mt-8 bg-card dark:bg-dark-card shadow-lg rounded-lg p-6">
-          <div className="max-w-xl mx-auto">
-            <div className="flex items-end gap-2 mb-6">
-              <div className="flex-grow">
-                <label className="block text-sm font-medium text-text-secondary dark:text-dark-text-secondary mb-2">{t('settings.qr_code_options.select_product')}</label>
-                <select value={selectedProductId} onChange={e => setSelectedProductId(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white">
-                    <option value="">--</option>
-                    {availableProductsForDropdown.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
+        <div className="space-y-6">
+          {/* Unified Banner */}
+          <div className="bg-gradient-to-r from-slate-900 via-teal-950 to-slate-900 rounded-2xl p-5 sm:p-6 border border-teal-500/30 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="p-3 bg-teal-500/20 text-teal-400 border border-teal-500/40 rounded-2xl shrink-0">
+                <QrCode className="w-7 h-7" />
               </div>
-              <button onClick={handleAddProductToPrintList} className="px-4 py-2.5 bg-secondary text-white rounded-md hover:bg-opacity-90 transition" disabled={!selectedProductId}>{t('settings.qr_code_options.add_to_list')}</button>
+              <div>
+                <h4 className="text-lg sm:text-xl font-black text-white">
+                  {t('settings.qr_code_printing')}
+                </h4>
+                <p className="text-xs text-slate-300 mt-1">
+                  {isAr
+                    ? 'اختر المنتجات وحدد عدد الملصقات المطلوبة لطباعة ملصقات QR والباركود الحرارية مباشرة'
+                    : 'Select inventory items and label quantities for instant thermal QR & barcode label printing'}
+                </p>
+              </div>
             </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="px-3.5 py-1.5 rounded-xl bg-teal-500/20 text-teal-200 border border-teal-500/30 text-xs font-bold">
+                {printList.length} {isAr ? 'أصناف' : 'Items'} • {totalPrintLabels} {isAr ? 'ملصق' : 'Labels'}
+              </span>
+            </div>
+          </div>
 
-            <div className="space-y-4">
-              {printList.map(item => (
-                <div key={item.product.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg">
-                  <span className="font-medium text-text-primary dark:text-dark-text-primary">{item.product.name}</span>
-                  <div className="flex items-center gap-2">
-                    <label className="text-sm text-text-secondary dark:text-dark-text-secondary">{t('settings.qr_code_options.quantity_of_labels')}:</label>
-                    <input type="number" min="1" value={item.quantity} onChange={e => handleUpdatePrintQuantity(item.product.id, parseInt(e.target.value))} className="w-20 p-1 text-center bg-background border border-border rounded-md dark:bg-dark-background dark:border-dark-border" />
-                    <button onClick={() => handleRemoveFromPrintList(item.product.id)} className="text-red-500 hover:text-red-700 text-xl font-bold">&times;</button>
-                  </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Queue Builder (7 cols) */}
+            <div className="lg:col-span-7 bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-5 sm:p-6 shadow-sm space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1">
+                  <label className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
+                    {t('settings.qr_code_options.select_product')}
+                  </label>
+                  <select
+                    value={selectedProductId}
+                    onChange={e => setSelectedProductId(e.target.value)}
+                    className="bg-background border border-border text-text-primary text-xs font-medium rounded-xl focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500 outline-none block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white"
+                  >
+                    <option value="">{isAr ? '-- اختر الصنف لإضافته للطباعة --' : '-- Select product to queue --'}</option>
+                    {availableProductsForDropdown.map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.sku || p.id})
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              ))}
-              {printList.length === 0 && <p className="text-center text-text-secondary py-4">{t('settings.qr_code_options.no_items')}</p>}
+                <button
+                  type="button"
+                  onClick={handleAddProductToPrintList}
+                  disabled={!selectedProductId}
+                  className="px-5 py-2.5 bg-teal-600 hover:bg-teal-500 disabled:opacity-40 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t('settings.qr_code_options.add_to_list')}</span>
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-border dark:border-dark-border space-y-3">
+                <div className="flex items-center justify-between">
+                  <h5 className="text-xs font-bold text-text-secondary dark:text-dark-text-secondary">
+                    {isAr ? 'قائمة الملصقات المحددة' : 'Queued Print Items'}
+                  </h5>
+                  {printList.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPrintList([])}
+                      className="text-xs font-bold text-rose-500 hover:text-rose-600 flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isAr ? 'تفريغ القائمة' : 'Clear List'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {printList.length === 0 ? (
+                  <div className="py-10 px-4 text-center rounded-2xl border-2 border-dashed border-border dark:border-dark-border bg-slate-50/50 dark:bg-slate-900/30">
+                    <QrCode className="w-10 h-10 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                    <p className="text-xs font-bold text-text-secondary dark:text-dark-text-secondary">
+                      {t('settings.qr_code_options.no_items')}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5 max-h-[380px] overflow-y-auto pe-1">
+                    {printList.map(item => (
+                      <div
+                        key={item.product.id}
+                        className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-50 dark:bg-slate-800/40 border border-border dark:border-dark-border rounded-xl"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-bold text-xs text-text-primary dark:text-dark-text-primary truncate">
+                            {item.product.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-text-secondary dark:text-dark-text-secondary mt-0.5">
+                            SKU: {item.product.sku || item.product.id}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center rounded-xl border border-border dark:border-dark-border bg-card dark:bg-dark-card overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={() => handleUpdatePrintQuantity(item.product.id, Math.max(1, item.quantity - 1))}
+                              className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-text-secondary cursor-pointer"
+                              aria-label="Decrease"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <input
+                              type="number"
+                              min="1"
+                              value={item.quantity}
+                              onChange={e => handleUpdatePrintQuantity(item.product.id, parseInt(e.target.value, 10) || 1)}
+                              className="w-14 py-1 text-center text-xs font-bold bg-transparent text-text-primary dark:text-white outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleUpdatePrintQuantity(item.product.id, item.quantity + 1)}
+                              className="p-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-text-secondary cursor-pointer"
+                              aria-label="Increase"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFromPrintList(item.product.id)}
+                            className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                            title={isAr ? 'حذف من القائمة' : 'Remove'}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
-            {printList.length > 0 && (
-              <div className="mt-6 text-center">
-                <button onClick={() => setIsPreviewOpen(true)} className="px-6 py-3 bg-primary text-white font-semibold rounded-md hover:bg-primary-hover transition">{t('settings.qr_code_options.generate_and_print')}</button>
+            {/* Print Summary & Action (5 cols) */}
+            <div className="lg:col-span-5 bg-card dark:bg-dark-card rounded-2xl border border-border dark:border-dark-border p-5 sm:p-6 shadow-sm space-y-5">
+              <div className="flex items-center gap-2.5 pb-3 border-b border-border dark:border-dark-border">
+                <Printer className="w-4 h-4 text-teal-500" />
+                <h5 className="font-bold text-sm text-text-primary dark:text-dark-text-primary">
+                  {isAr ? 'ملخص تجهيز وطباعة الملصقات' : 'Label Print Summary'}
+                </h5>
               </div>
-            )}
+
+              <div className="grid grid-cols-2 gap-3 text-center">
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-border dark:border-dark-border">
+                  <span className="block text-[11px] font-semibold text-text-secondary dark:text-dark-text-secondary">
+                    {isAr ? 'الأصناف المختارة' : 'Selected Products'}
+                  </span>
+                  <span className="text-2xl font-black text-text-primary dark:text-white font-mono mt-1 block">
+                    {printList.length}
+                  </span>
+                </div>
+                <div className="p-4 rounded-xl bg-teal-500/10 border border-teal-500/30">
+                  <span className="block text-[11px] font-semibold text-teal-700 dark:text-teal-300">
+                    {isAr ? 'إجمالي الملصقات' : 'Total Labels'}
+                  </span>
+                  <span className="text-2xl font-black text-teal-700 dark:text-teal-300 font-mono mt-1 block">
+                    {totalPrintLabels}
+                  </span>
+                </div>
+              </div>
+
+              <p className="text-xs text-text-secondary dark:text-dark-text-secondary leading-relaxed">
+                {isAr
+                  ? 'يتضمن كل ملصق رمز الاستجابة السريعة (QR Code)، اسم الصنف، كود الـ SKU، والسعر للطباعة الحرارية أو ورق A4.'
+                  : 'Each label renders product QR code, title, SKU, and pricing formatted for thermal or A4 label printers.'}
+              </p>
+
+              <button
+                type="button"
+                disabled={printList.length === 0}
+                onClick={() => setIsPreviewOpen(true)}
+                className="w-full py-3 px-5 bg-gradient-to-r from-teal-600 to-emerald-600 hover:from-teal-500 hover:to-emerald-500 disabled:opacity-40 text-white font-bold text-xs rounded-xl shadow-md shadow-teal-600/20 transition flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{t('settings.qr_code_options.generate_and_print')}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -753,9 +1052,9 @@ const SettingsScreen: React.FC = () => {
       )}
 
       {activeTab === 'app_download' && (
-        <div className="mt-8 space-y-8" dir={isAr ? 'rtl' : 'ltr'}>
+        <div className="space-y-6" dir={isAr ? 'rtl' : 'ltr'}>
           {/* Top Banner */}
-          <div className="p-6 rounded-3xl bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white border border-amber-500/30 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-xl">
+          <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-slate-900 via-slate-900 to-indigo-950 text-white border border-amber-500/30 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-lg">
             <div className="flex items-center gap-4">
               <div className="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
                 <Sparkles className="w-7 h-7" />
@@ -775,7 +1074,7 @@ const SettingsScreen: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Modern House OMS v1.1.0</span>
+                <span>Modern House OMS v1.3.0</span>
               </span>
             </div>
           </div>
@@ -884,7 +1183,7 @@ const SettingsScreen: React.FC = () => {
                       <h4 className="text-base font-bold text-slate-900 dark:text-white">
                         {isAr ? 'مثبت الويندوز المكتبي (Windows EXE)' : 'Windows Desktop Installer (EXE)'}
                       </h4>
-                      <span className="text-xs text-slate-400 font-mono">Modern-House-OMS-Setup-1.1.0.exe</span>
+                      <span className="text-xs text-slate-400 font-mono">Modern-House-OMS-Setup-1.3.0.exe</span>
                     </div>
                   </div>
                   <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -915,7 +1214,7 @@ const SettingsScreen: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 mb-6 text-center text-xs">
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'الإصدار' : 'Version'}</span>
-                    <span className="font-bold text-slate-800 dark:text-white font-mono">v1.1.0</span>
+                    <span className="font-bold text-slate-800 dark:text-white font-mono">v1.3.0</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'مسار الداتابيز' : 'Database'}</span>
@@ -931,7 +1230,7 @@ const SettingsScreen: React.FC = () => {
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-3">
                 <a
                   href="/download/Modern-House-OMS-Setup.exe"
-                  download="Modern-House-OMS-Setup-1.1.0.exe"
+                  download="Modern-House-OMS-Setup-1.3.0.exe"
                   className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition active:scale-95"
                 >
                   <Download className="w-4 h-4" />
@@ -1015,122 +1314,12 @@ const SettingsScreen: React.FC = () => {
       )}
 
       {/* 5. Voice & Audio Greeting Customization Screen */}
-      {activeTab === 'voice_audio' && (
-        <div className="mt-8 space-y-8 animate-fade-in">
-          {/* Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-6 md:p-8 border border-emerald-500/30 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="p-3.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-2xl">
-                <Volume2 className="w-8 h-8" />
-              </div>
-              <div>
-                <h4 className="text-xl font-black text-white">
-                  {isAr ? 'إدارة الصوتيات والترحيب الذكي بالمدير العام' : 'Voice Greeting & Smart Audio System'}
-                </h4>
-                <p className="text-xs text-slate-300 mt-1">
-                  {isAr 
-                    ? 'التحكم الكامل في رسائل الترحيب الصوتي للمدير وإمكانية تفعيلها أو إيقافها فوراً'
-                    : 'Configure voice greetings for manager login and in-app sound toggles'}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className={`px-4 py-1.5 rounded-full text-xs font-bold border flex items-center gap-2 ${
-                voiceGreetingEnabled 
-                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' 
-                  : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
-              }`}>
-                <span className={`w-2.5 h-2.5 rounded-full ${voiceGreetingEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`} />
-                <span>{voiceGreetingEnabled ? (isAr ? 'الصوت مفعّل' : 'Voice Active') : (isAr ? 'الصوت متوقف' : 'Voice Muted')}</span>
-              </span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-8">
-            {/* Card 1: Voice Greeting at Login */}
-            <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 md:p-8 shadow-sm flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                      <Volume2 className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="text-base font-bold text-slate-900 dark:text-white">
-                        {isAr ? 'الترحيب الصوتي عند تسجيل الدخول' : 'Voice Greeting on Login'}
-                      </h4>
-                      <span className="text-xs text-slate-400 font-mono">SpeechSynthesis (ar-SA)</span>
-                    </div>
-                  </div>
-                  <span className={`text-xs font-bold px-3 py-1 rounded-xl ${
-                    voiceGreetingEnabled 
-                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' 
-                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
-                  }`}>
-                    {voiceGreetingEnabled ? (isAr ? 'مفعل الآن' : 'Enabled') : (isAr ? 'معطل' : 'Disabled')}
-                  </span>
-                </div>
-
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-6">
-                  {isAr 
-                    ? 'عند تسجيل الدخول أو فتح التطبيق، يقوم النظام بنطق عبارة ترحيبية خاصة بالمدير العام: "أهلاً بك يا المدير العام، تم تسجيل الدخول بنجاح. بارك الله في تجارتكم". يمكنك تفعيلها أو كتمها بنقرة واحدة.' 
-                    : 'System plays an automatic audio greeting addressing the manager upon logging into the OMS platform.'}
-                </p>
-
-                {/* Quote Box */}
-                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 mb-6 space-y-2">
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                    <MessageSquareQuote className="w-4 h-4 text-emerald-500" />
-                    <span>{isAr ? 'نص الترحيب المسجل:' : 'Audio Speech Script:'}</span>
-                  </div>
-                  <p className="text-xs text-emerald-700 dark:text-emerald-400 font-medium italic">
-                    «أهلاً بك يا المدير العام، تم تسجيل الدخول بنجاح. بارك الله في تجارتكم ومبيعاتكم في مودرن هاوس»
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => updateVoiceGreetingEnabled(!voiceGreetingEnabled)}
-                  className={`w-full sm:flex-1 py-3 px-4 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-md transition active:scale-95 cursor-pointer ${
-                    voiceGreetingEnabled 
-                      ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/20' 
-                      : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
-                  }`}
-                >
-                  {voiceGreetingEnabled ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                  <span>{voiceGreetingEnabled ? (isAr ? 'إيقاف الترحيب الصوتي' : 'Disable Voice Greeting') : (isAr ? 'تفعيل الترحيب الصوتي' : 'Enable Voice Greeting')}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={isPlayingVoiceTest ? handleStopVoiceTest : handlePlayVoiceTest}
-                  className="w-full sm:w-auto py-3 px-5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs flex items-center justify-center gap-2 transition shrink-0 cursor-pointer"
-                >
-                  {isPlayingVoiceTest ? (
-                    <>
-                      <Square className="w-4 h-4 text-rose-500 fill-current" />
-                      <span className="text-rose-500">{isAr ? 'إيقاف الصوت' : 'Stop'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4 text-emerald-500 fill-current" />
-                      <span>{isAr ? 'تجربة الصوت الآن' : 'Test Voice'}</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {activeTab === 'voice_audio' && <VoiceAudioSettingsTab />}
 
       {activeTab === 'whatsapp_mcp' && (
-        <div className="mt-8 space-y-8 animate-fade-in">
+        <div className="space-y-6 animate-fade-in">
           {/* Header Banner */}
-          <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-3xl p-6 md:p-8 border border-emerald-500/30 shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
+          <div className="bg-gradient-to-r from-slate-900 via-emerald-950 to-slate-900 rounded-2xl p-5 sm:p-6 border border-emerald-500/30 shadow-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="p-3.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-2xl shadow-inner">
                 <MessageSquareQuote className="w-8 h-8" />
@@ -1382,14 +1571,81 @@ const SettingsScreen: React.FC = () => {
                     <label className="flex items-center gap-3 cursor-pointer select-none">
                       <input 
                         type="checkbox"
+                        checked={whatsAppSettings.autoSendOrderReady !== false}
+                        onChange={(e) => updateWhatsAppSettings({ autoSendOrderReady: e.target.checked })}
+                        className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span className="text-xs font-bold text-text-primary dark:text-dark-text-primary">
+                        {isAr ? 'تنبيه العميل عبر واتساب عند جاهزية الطلب للاستلام أو الشحن' : 'Alert customer via WhatsApp when order is ready'}
+                      </span>
+                    </label>
+
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input 
+                        type="checkbox"
                         checked={whatsAppSettings.autoSendTracking}
                         onChange={(e) => updateWhatsAppSettings({ autoSendTracking: e.target.checked })}
                         className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
                       />
                       <span className="text-xs font-bold text-text-primary dark:text-dark-text-primary">
-                        {isAr ? 'إرسال رابط التتبع المباشر تلقائياً للعميل عند خروج الشحنة مع المندوب' : 'Auto-send live order tracking link upon delivery dispatch'}
+                        {isAr ? 'إرسال تنبيه التوصيل ورابط التتبع للعميل عند جاهزية أو خروج الشحنة مع المندوب' : 'Auto-send delivery readiness & live tracking upon dispatch'}
                       </span>
                     </label>
+
+                    <label className="flex items-center gap-3 cursor-pointer select-none">
+                      <input 
+                        type="checkbox"
+                        checked={whatsAppSettings.autoSendPaymentReminder !== false}
+                        onChange={(e) => updateWhatsAppSettings({ autoSendPaymentReminder: e.target.checked })}
+                        className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
+                      />
+                      <span className="text-xs font-bold text-text-primary dark:text-dark-text-primary">
+                        {isAr ? 'تفعيل أزرار تذكير الدفعات المتأخرة والمستحقة للعملاء (العقود، الصيانة، الذمم)' : 'Enable overdue payment & balance WhatsApp reminders'}
+                      </span>
+                    </label>
+                  </div>
+
+                  {/* Customizable Notification Templates */}
+                  <div className="pt-4 border-t border-border dark:border-dark-border space-y-3">
+                    <h6 className="text-xs font-black text-text-primary dark:text-dark-text-primary">
+                      {isAr ? 'قوالب رسائل تنبيهات العملاء التلقائية:' : 'Automated Customer Alert Message Templates:'}
+                    </h6>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-text-secondary dark:text-dark-text-secondary mb-1">
+                        {isAr ? 'قالب تنبيه جاهزية الطلب ({{customerName}}, {{orderNumber}}, {{total}}, {{invoiceUrl}})' : 'Order Ready Template'}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={whatsAppSettings.orderReadyTemplate || ''}
+                        onChange={(e) => updateWhatsAppSettings({ orderReadyTemplate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-background dark:bg-dark-background text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-text-secondary dark:text-dark-text-secondary mb-1">
+                        {isAr ? 'قالب تنبيه التوصيل والتتبع ({{customerName}}, {{orderNumber}}, {{driverName}}, {{trackingUrl}})' : 'Delivery Alert Template'}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={whatsAppSettings.trackingMessageTemplate || ''}
+                        onChange={(e) => updateWhatsAppSettings({ trackingMessageTemplate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-background dark:bg-dark-background text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-text-secondary dark:text-dark-text-secondary mb-1">
+                        {isAr ? 'قالب تذكير الدفعات المتأخرة ({{customerName}}, {{amountDue}}, {{referenceNumber}}, {{dueDateText}})' : 'Overdue Payment Reminder Template'}
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={whatsAppSettings.paymentReminderTemplate || ''}
+                        onChange={(e) => updateWhatsAppSettings({ paymentReminderTemplate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-background dark:bg-dark-background text-xs outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1550,9 +1806,9 @@ const SettingsScreen: React.FC = () => {
       )}
 
       {activeTab === 'gemini_ai' && (
-        <div className="mt-8 space-y-8 animate-fadeIn">
+        <div className="space-y-6 animate-fadeIn">
           {/* Header Card */}
-          <div className="bg-gradient-to-r from-purple-950 via-indigo-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-xl border border-indigo-700/40 relative overflow-hidden">
+          <div className="bg-gradient-to-r from-purple-950 via-indigo-900 to-slate-900 text-white rounded-2xl p-5 sm:p-6 shadow-lg border border-indigo-700/40 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-96 h-96 bg-purple-500/10 rounded-full blur-3xl pointer-events-none" />
             <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
               <div className="flex items-center gap-4">
@@ -1610,12 +1866,13 @@ const SettingsScreen: React.FC = () => {
                     value={aiConfig.apiKey}
                     onChange={(e) => setAiConfig(prev => ({ ...prev, apiKey: e.target.value }))}
                     placeholder="AIzaSy..."
-                    className="w-full px-4 py-3 pr-11 rounded-2xl bg-background dark:bg-dark-background border border-border dark:border-dark-border text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary dark:text-dark-text-primary"
+                    dir="ltr"
+                    className="w-full px-4 py-3 pe-11 rounded-2xl bg-background dark:bg-dark-background border border-border dark:border-dark-border text-sm font-mono focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary dark:text-dark-text-primary"
                   />
                   <button
                     type="button"
                     onClick={() => setShowAiApiKey(prev => !prev)}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 p-1.5 text-text-secondary hover:text-text-primary"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 p-1.5 text-text-secondary hover:text-text-primary cursor-pointer"
                   >
                     {showAiApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -1813,53 +2070,59 @@ const SettingsScreen: React.FC = () => {
         </div>
       )}
 
-      {activeTab === 'data_management' && !window.omsDesktop && (
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-card dark:bg-dark-card shadow-lg rounded-lg p-6 flex flex-col items-center justify-center text-center">
-                <div className="h-16 w-16 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                </div>
-                <h4 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.backup_database')}</h4>
-                <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-sm">
-                    {t('settings.backup_database_desc')}
-                </p>
-                <button onClick={handleBackup} className="px-6 py-3 border border-blue-500 text-blue-600 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/30 font-semibold rounded-md transition duration-300 w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
-                    {t('settings.backup_database')}
-                </button>
-            </div>
+      {activeTab === 'data_management' && (
+        <div className="space-y-6">
+          {typeof window !== 'undefined' && window.omsDesktop && <LocalDataPanel />}
 
-            <div className="bg-card dark:bg-dark-card shadow-lg rounded-lg p-6 flex flex-col items-center justify-center text-center">
-                <div className="h-16 w-16 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+          {(!window.omsDesktop) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border shadow-sm rounded-2xl p-6 flex flex-col items-center justify-center text-center">
+                    <div className="h-14 w-14 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-2xl flex items-center justify-center mb-4">
+                        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    </div>
+                    <h4 className="text-base font-bold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.backup_database')}</h4>
+                    <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-xs leading-relaxed">
+                        {t('settings.backup_database_desc')}
+                    </p>
+                    <button onClick={handleBackup} className="px-5 py-2.5 border border-blue-500 text-blue-600 bg-transparent hover:bg-blue-50 dark:hover:bg-blue-900/30 font-bold text-xs rounded-xl transition duration-200 w-full max-w-xs cursor-pointer">
+                        {t('settings.backup_database')}
+                    </button>
                 </div>
-                <h4 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.import_database')}</h4>
-                <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-sm">
-                    {t('settings.import_database_desc')}
-                </p>
-                <input
-                    type="file"
-                    accept=".json"
-                    className="hidden"
-                    ref={importDatabaseInputRef}
-                    onChange={handleImportDatabase}
-                />
-                <button onClick={() => importDatabaseInputRef.current?.click()} disabled={isImportingData} className="px-6 py-3 border border-green-500 text-green-600 bg-transparent hover:bg-green-50 dark:hover:bg-green-900/30 font-semibold rounded-md transition duration-300 w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-green-500 disabled:opacity-50">
-                    {isImportingData ? '...' : t('settings.import_database')}
-                </button>
-            </div>
 
-            <div className="bg-card dark:bg-dark-card shadow-lg rounded-lg p-6 flex flex-col items-center justify-center text-center border-2 border-red-500/20">
-                <div className="h-16 w-16 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mb-4">
-                    <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                <div className="bg-card dark:bg-dark-card border border-border dark:border-dark-border shadow-sm rounded-2xl p-6 flex flex-col items-center justify-center text-center">
+                    <div className="h-14 w-14 bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400 rounded-2xl flex items-center justify-center mb-4">
+                        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    </div>
+                    <h4 className="text-base font-bold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.import_database')}</h4>
+                    <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-xs leading-relaxed">
+                        {t('settings.import_database_desc')}
+                    </p>
+                    <input
+                        type="file"
+                        accept=".json"
+                        className="hidden"
+                        ref={importDatabaseInputRef}
+                        onChange={handleImportDatabase}
+                    />
+                    <button onClick={() => importDatabaseInputRef.current?.click()} disabled={isImportingData} className="px-5 py-2.5 border border-green-500 text-green-600 bg-transparent hover:bg-green-50 dark:hover:bg-green-900/30 font-bold text-xs rounded-xl transition duration-200 w-full max-w-xs disabled:opacity-50 cursor-pointer">
+                        {isImportingData ? '...' : t('settings.import_database')}
+                    </button>
                 </div>
-                <h4 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.delete_all_data')}</h4>
-                <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-sm">
-                    {t('settings.delete_all_data_desc')}
-                </p>
-                <button onClick={handleClearDatabase} disabled={isDeletingData} className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-md transition duration-300 w-full max-w-xs disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-red-500">
-                    {isDeletingData ? '...' : t('settings.delete_all_data')}
-                </button>
+
+                <div className="bg-card dark:bg-dark-card shadow-sm rounded-2xl p-6 flex flex-col items-center justify-center text-center border-2 border-red-500/20">
+                    <div className="h-14 w-14 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-2xl flex items-center justify-center mb-4">
+                        <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </div>
+                    <h4 className="text-base font-bold text-text-primary dark:text-dark-text-primary mb-2">{t('settings.delete_all_data')}</h4>
+                    <p className="text-text-secondary dark:text-dark-text-secondary mb-6 text-xs leading-relaxed">
+                        {t('settings.delete_all_data_desc')}
+                    </p>
+                    <button onClick={handleClearDatabase} disabled={isDeletingData} className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition duration-200 w-full max-w-xs disabled:opacity-50 cursor-pointer">
+                        {isDeletingData ? '...' : t('settings.delete_all_data')}
+                    </button>
+                </div>
             </div>
+          )}
         </div>
       )}
     </div>

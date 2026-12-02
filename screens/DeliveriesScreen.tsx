@@ -3,6 +3,7 @@ import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { Delivery, Customer, Driver } from '../types';
+import { sendDeliveryAlertWhatsApp } from '../lib/whatsappService';
 import DeliveryTrackingModal from '../components/deliveries/DeliveryTrackingModal';
 import PrintDeliveryNoteModal from '../components/deliveries/PrintDeliveryModal';
 import CreateDeliveryModal from '../components/deliveries/CreateDeliveryModal';
@@ -65,8 +66,10 @@ const DeliveriesScreen: React.FC = () => {
   } = useAppContext();
 
   const { t, formatDate, formatCurrency, language } = useTranslation();
-  const { settings } = useSettings();
+  const { settings, whatsAppSettings } = useSettings();
   const isAr = language === 'ar';
+  const [deliveryWhatsAppPrompt, setDeliveryWhatsAppPrompt] = useState<Delivery | null>(null);
+  const [deliveryToast, setDeliveryToast] = useState('');
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -222,6 +225,33 @@ const DeliveriesScreen: React.FC = () => {
   // Quick 1-Click Status Update
   const handleQuickStatusChange = async (deliveryId: string, newStatus: Delivery['status']) => {
     await updateDeliveryStatus(deliveryId, newStatus);
+    const delivery = deliveries.find(d => d.id === deliveryId);
+    if (!delivery) return;
+    const updatedDelivery = { ...delivery, status: newStatus };
+    const customer = getCustomer(delivery.customerId);
+    if (customer?.phone && whatsAppSettings.autoSendTracking !== false) {
+      if (whatsAppSettings.provider !== 'direct') {
+        const orderNumber = getOrderNumber(delivery.orderId);
+        const driver = getDriver(delivery.driverId);
+        await sendDeliveryAlertWhatsApp({
+          phone: customer.phone,
+          customerName: customer.name,
+          orderNumber,
+          status: newStatus,
+          address: delivery.address,
+          driverName: driver?.name,
+          driverPhone: driver?.phone,
+          language: isAr ? 'ar' : 'en',
+          publicServerUrl: settings.invoiceSettings?.publicServerUrl,
+          config: whatsAppSettings,
+          fallbackToWaMe: false
+        });
+        setDeliveryToast(isAr ? `تم إرسال تنبيه التوصيل للعميل ${customer.name} تلقائياً` : `Delivery alert sent to ${customer.name}`);
+        setTimeout(() => setDeliveryToast(''), 4000);
+      } else {
+        setDeliveryWhatsAppPrompt(updatedDelivery);
+      }
+    }
   };
 
   // Batch Status Update
@@ -258,26 +288,27 @@ const DeliveriesScreen: React.FC = () => {
     }
     const orderNumber = getOrderNumber(delivery.orderId);
     const driver = getDriver(delivery.driverId);
-    const invoiceUrl = getInvoiceLink(orderNumber);
-    const trackingUrl = `https://modern-house-oms.vercel.app/?track=${encodeURIComponent(orderNumber)}`;
+    setDeliveryWhatsAppPrompt(null);
 
-    let msg = '';
-    if (delivery.status === 'Delivered') {
-      msg = isAr
-        ? `مرحباً ${customer.name}،\nيسر إدارة *مودرن هاوس للتجارة* إعلامك بأنه تم تسليم طلبك رقم *${orderNumber}* بنجاح! 📦✨\n\n📄 *رابط الفاتورة المعتمدة:* ${invoiceUrl}\n\nنتمنى لك تجربة متميزة ويسعدنا دائماً خدمتك.\nمودرن هاوس للتجارة — سوق واقف، مملكة البحرين\nهاتف: 35965477 - 77905477`
-        : `Hello ${customer.name},\n*Modern House for Trading* informs you that your order *#${orderNumber}* has been delivered successfully! 📦✨\n\n📄 *Verified Digital Invoice:* ${invoiceUrl}\n\nThank you for choosing Modern House!\nSouq Waqif, Bahrain | Tel: 35965477 - 77905477`;
-    } else if (delivery.status === 'Out for Delivery') {
-      msg = isAr
-        ? `مرحباً ${customer.name}،\nطلبك رقم *${orderNumber}* في الطريق إليك الآن مع المندوب (${driver?.name || 'سائق التوصيل'}${driver?.phone ? ` - ${driver.phone}` : ''}). 🚚\nالعنوان: ${delivery.address}\n\n📍 *تتبع مسار الشحنة مباشرة:* ${trackingUrl}\n📄 *رابط الفاتورة المعتمدة:* ${invoiceUrl}\n\nمودرن هاوس للتجارة — هاتف: 35965477 - 77905477`
-        : `Hello ${customer.name},\nYour order *#${orderNumber}* is out for delivery with courier (${driver?.name || 'Driver'}${driver?.phone ? ` - ${driver.phone}` : ''}). 🚚\nAddress: ${delivery.address}\n\n📍 *Live Order Tracking:* ${trackingUrl}\n📄 *Digital Invoice:* ${invoiceUrl}\n\nModern House for Trading | Tel: 35965477 - 77905477`;
-    } else {
-      msg = isAr
-        ? `مرحباً ${customer.name}،\nلقد تم تأكيد وتجهيز طلبك رقم *${orderNumber}* للتوصيل إلى: ${delivery.address}.\n\n📍 *تتبع حالة الطلب:* ${trackingUrl}\n📄 *رابط الفاتورة المعتمدة:* ${invoiceUrl}\n\nمودرن هاوس للتجارة — هاتف: 35965477 - 77905477`
-        : `Hello ${customer.name},\nYour order *#${orderNumber}* is scheduled for delivery to: ${delivery.address}.\n\n📍 *Order Tracking:* ${trackingUrl}\n📄 *Digital Invoice:* ${invoiceUrl}\n\nModern House for Trading | Tel: 35965477 - 77905477`;
-    }
-
-    const phone = customer.phone.replace(/\D/g, '');
-    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    void sendDeliveryAlertWhatsApp({
+      phone: customer.phone,
+      customerName: customer.name,
+      orderNumber,
+      status: delivery.status,
+      address: delivery.address,
+      driverName: driver?.name,
+      driverPhone: driver?.phone,
+      language: isAr ? 'ar' : 'en',
+      publicServerUrl: settings.invoiceSettings?.publicServerUrl,
+      config: whatsAppSettings
+    }).then((res) => {
+      setDeliveryToast(
+        res.method === 'api'
+          ? (isAr ? `تم إرسال تنبيه التوصيل للطلب ${orderNumber} بنجاح` : `Delivery notification sent for ${orderNumber}`)
+          : (isAr ? `تم فتح واتساب لإشعار العميل ${customer.name} بحالة توصيل ${orderNumber}` : `Opened WhatsApp for ${customer.name}`)
+      );
+      setTimeout(() => setDeliveryToast(''), 4000);
+    });
   };
 
   // WhatsApp Driver message (includes direct Waze & Google Maps link)
@@ -740,6 +771,40 @@ const DeliveriesScreen: React.FC = () => {
         </div>
       </div>
 
+      {deliveryToast && (
+        <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 shrink-0" />
+          <span>{deliveryToast}</span>
+        </div>
+      )}
+
+      {deliveryWhatsAppPrompt && (
+        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-300 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-bold text-emerald-800 dark:text-emerald-200">
+            {isAr
+              ? `تم تحديث حالة التوصيل للطلب (${getOrderNumber(deliveryWhatsAppPrompt.orderId)}) — هل تريد إرسال تنبيه واتساب للعميل الآن؟`
+              : `Delivery status updated for (${getOrderNumber(deliveryWhatsAppPrompt.orderId)}) — send WhatsApp alert now?`}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSendCustomerMsg(deliveryWhatsAppPrompt)}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>{isAr ? 'إرسال تنبيه التوصيل عبر واتساب' : 'Send Delivery Alert'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeliveryWhatsAppPrompt(null)}
+              className="p-1.5 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content: Table View */}
       {viewMode === 'table' ? (
         <div className="bg-card dark:bg-dark-card shadow-sm rounded-3xl overflow-hidden border border-border dark:border-dark-border">
@@ -910,7 +975,7 @@ const DeliveriesScreen: React.FC = () => {
                         <div className="flex flex-col items-center gap-1.5">
                           <select
                             value={delivery.status}
-                            onChange={e => updateDeliveryStatus(delivery.id, e.target.value as Delivery['status'])}
+                            onChange={e => handleQuickStatusChange(delivery.id, e.target.value as Delivery['status'])}
                             className={`px-3 py-1 rounded-xl text-[11px] font-bold outline-none cursor-pointer border-none shadow-2xs ${
                               delivery.status === 'Delivered'
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
@@ -1085,7 +1150,7 @@ const DeliveriesScreen: React.FC = () => {
 
                   <select
                     value={delivery.status}
-                    onChange={e => updateDeliveryStatus(delivery.id, e.target.value as Delivery['status'])}
+                    onChange={e => handleQuickStatusChange(delivery.id, e.target.value as Delivery['status'])}
                     className={`px-3 py-1 rounded-xl text-[11px] font-bold outline-none cursor-pointer border-none ${
                       delivery.status === 'Delivered'
                         ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'

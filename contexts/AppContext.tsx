@@ -70,6 +70,7 @@ interface AppContextType {
   addOrder: (newOrderData: Omit<Order, 'id' | 'orderNumber' | 'status'>, deliveryOption: 'none' | 'charge' | 'free', creatingFromRequestId?: string) => Promise<string | void>;
   getOrderById?: (orderId: string) => Promise<Order | null>;
   updateOrder: (orderId: string, updatedOrderData: Omit<Order, 'id' | 'orderNumber' | 'status'>, originalOrderItems: OrderItem[]) => Promise<void>;
+  updateOrderStatus: (orderId: string, status: Order['status']) => Promise<void>;
   deleteOrder: (orderId: string) => Promise<void>;
   addProduct: (newProductData: Omit<Product, 'id'>) => Promise<void>;
   updateProduct: (productId: string, updatedProductData: Partial<Omit<Product, 'id'>>) => Promise<void>;
@@ -745,6 +746,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
   };
 
+  const updateOrderStatus = async (orderId: string, status: Order['status']) => {
+      try {
+          await OrderService.update(orderId, { status });
+      } catch (e: any) {
+          console.error("Failed to update order status", e);
+          throw e;
+      }
+  };
+
   const deleteOrder = async (orderId: string) => {
       try {
           if (window.omsDesktop) {
@@ -1390,7 +1400,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isSidebarOpen, toggleSidebar, isMobileMenuOpen, toggleMobileMenu,
     products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, loginLogs, requests, repairs, quotations, contracts,
     login, loginWithPin, logout, register, sendPasswordResetEmail,
-    addOrder, getOrderById, updateOrder, deleteOrder, addProduct, updateProduct, deleteProduct, toggleProductStatus,
+    addOrder, getOrderById, updateOrder, updateOrderStatus, deleteOrder, addProduct, updateProduct, deleteProduct, toggleProductStatus,
     addCustomer, updateCustomer, deleteCustomer, addExpense, updateExpense, deleteExpense, addSupplier, updateSupplier, deleteSupplier, addDelivery, updateDelivery, updateDeliveryStatus, deleteDelivery, addDriver, deleteDriver,
     importCustomers, importProducts, addUser, updateUser, uploadProfilePicture, uploadProductImage, deleteUser,
     addPurchaseOrder, receivePurchaseOrder, addNotification, markNotificationAsRead,

@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useMemo } from 'react';
 import { WhatsAppConfig, DEFAULT_WHATSAPP_CONFIG, getStoredWhatsAppConfig, saveStoredWhatsAppConfig } from '../lib/whatsappService';
+import { VoiceConfig, DEFAULT_VOICE_CONFIG, loadVoiceConfig, saveVoiceConfig } from '../lib/voiceGreeting';
 
 const RAW_SVG_LOGO = `<svg viewBox="0 0 400 360" xmlns="http://www.w3.org/2000/svg">
   <polygon points="200,30 70,250 200,250" fill="#dfb175" stroke="#dfb175" stroke-width="1" />
@@ -31,6 +32,7 @@ export interface InvoiceSettings {
     vatNumber: string;
     phone: string;
     address: string;
+    showProductImage?: boolean;
     showWarranty: boolean;
     showSalesperson: boolean;
     showDiscount: boolean;
@@ -48,6 +50,7 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
     vatNumber: '',
     phone: '35965477 - 77905477',
     address: 'سوق واقف - مدينة حمد - مملكة البحرين',
+    showProductImage: true,
     showWarranty: true,
     showSalesperson: true,
     showDiscount: true,
@@ -77,6 +80,9 @@ interface SettingsContextType {
     updateHeroImageUrl: (url: string) => void;
     voiceGreetingEnabled: boolean;
     updateVoiceGreetingEnabled: (enabled: boolean) => void;
+    voiceConfig: VoiceConfig;
+    updateVoiceConfig: (partial: Partial<VoiceConfig>) => void;
+    resetVoiceConfig: () => void;
     whatsAppSettings: WhatsAppConfig;
     updateWhatsAppSettings: (settings: Partial<WhatsAppConfig>) => void;
     settings: SettingsContextType; // For easy passing
@@ -94,10 +100,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const [deliveryNoteThankYou, setDeliveryNoteThankYou] = useState(DEFAULT_DELIVERY_THANK_YOU);
     const [heroImageUrl, setHeroImageUrl] = useState(DEFAULT_HERO_IMAGE_URL);
     const [voiceGreetingEnabled, setVoiceGreetingEnabled] = useState(true);
+    const [voiceConfig, setVoiceConfig] = useState<VoiceConfig>(DEFAULT_VOICE_CONFIG);
     const [whatsAppSettings, setWhatsAppSettings] = useState<WhatsAppConfig>(DEFAULT_WHATSAPP_CONFIG);
 
     useEffect(() => {
         setWhatsAppSettings(getStoredWhatsAppConfig());
+        setVoiceConfig(loadVoiceConfig());
         const savedLogo = localStorage.getItem('settings:logoUrl');
         const savedFooter = localStorage.getItem('settings:footerText');
         const savedColor = localStorage.getItem('settings:accentColor');
@@ -179,6 +187,19 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localStorage.setItem('settings:voiceGreetingEnabled', String(enabled));
     };
 
+    const updateVoiceConfig = (partial: Partial<VoiceConfig>) => {
+        const updated = saveVoiceConfig(partial);
+        setVoiceConfig(updated);
+    };
+
+    const resetVoiceConfig = () => {
+        if (typeof window !== 'undefined') {
+            localStorage.removeItem('settings:voice_config');
+        }
+        const defaults = saveVoiceConfig(DEFAULT_VOICE_CONFIG);
+        setVoiceConfig(defaults);
+    };
+
     const updateWhatsAppSettings = (newSettings: Partial<WhatsAppConfig>) => {
         const updated = saveStoredWhatsAppConfig(newSettings);
         setWhatsAppSettings(updated);
@@ -204,6 +225,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             updateHeroImageUrl,
             voiceGreetingEnabled,
             updateVoiceGreetingEnabled,
+            voiceConfig,
+            updateVoiceConfig,
+            resetVoiceConfig,
             whatsAppSettings,
             updateWhatsAppSettings,
             get settings() { return self; }
@@ -219,6 +243,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         deliveryNoteThankYou,
         heroImageUrl,
         voiceGreetingEnabled,
+        voiceConfig,
         whatsAppSettings
     ]);
 

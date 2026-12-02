@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
@@ -28,6 +28,7 @@ import { useTranslation } from './contexts/LanguageContext';
 import { useSettings } from './contexts/SettingsContext';
 import { Bell, X, Download } from 'lucide-react';
 import { motion } from 'motion/react';
+import { DEFAULT_VOICE_CONFIG, playLogoutSound, playVoiceSound } from './lib/voiceGreeting';
 
 const LoadingSpinner: React.FC = () => (
   <div className="flex flex-col items-center justify-center h-screen bg-background dark:bg-dark-background">
@@ -56,7 +57,8 @@ const App: React.FC = () => {
   } = useAppContext();
 
   const { t, language } = useTranslation();
-  const { voiceGreetingEnabled } = useSettings();
+  const { voiceGreetingEnabled, voiceConfig } = useSettings();
+  const lastGreetedUserIdRef = useRef<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [toasts, setToasts] = useState<AppToast[]>([]);
@@ -89,18 +91,28 @@ const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (currentUser) {
-      try {
-        if (voiceGreetingEnabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
-          const greeting = new SpeechSynthesisUtterance(`أهلاً بك يا ${currentUser.name || 'المدير العام'}، تم تسجيل الدخول بنجاح. بارك الله في تجارتكم.`);
-          greeting.lang = 'ar-SA';
-          greeting.rate = 0.95;
-          window.speechSynthesis.speak(greeting);
-        }
-      } catch {}
+    const activeConfig = voiceConfig || DEFAULT_VOICE_CONFIG;
+    const prevUserId = lastGreetedUserIdRef.current;
+
+    if (currentUser?.id && currentUser.id !== prevUserId) {
+      lastGreetedUserIdRef.current = currentUser.id;
+      if (voiceGreetingEnabled) {
+        playVoiceSound({
+          config: activeConfig,
+          userName: currentUser.name || 'المدير العام',
+          language: language === 'en' ? 'en' : 'ar'
+        });
+      }
+      return;
     }
-  }, [currentUser?.id, voiceGreetingEnabled]);
+
+    if (!currentUser && prevUserId) {
+      lastGreetedUserIdRef.current = null;
+      if (voiceGreetingEnabled && activeConfig.playOnLogout) {
+        playLogoutSound(activeConfig, language === 'en' ? 'en' : 'ar');
+      }
+    }
+  }, [currentUser?.id, currentUser?.name, voiceGreetingEnabled, voiceConfig, language]);
 
   useEffect(() => {
     // Session check bypassed to deactivate login

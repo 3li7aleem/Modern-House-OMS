@@ -23,9 +23,11 @@ import {
   Truck,
   RotateCcw,
   Smartphone,
-  Camera
+  Camera,
+  Bell
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { sendWhatsAppMessage, sendOverduePaymentWhatsApp } from '../lib/whatsappService';
 import { AddEditRepairModal } from '../components/maintenance/AddEditRepairModal';
 import { RepairDetailsModal } from '../components/maintenance/RepairDetailsModal';
 import { MaintenanceKanban } from '../components/maintenance/MaintenanceKanban';
@@ -139,14 +141,12 @@ const MaintenanceScreen: React.FC = () => {
   // Fast direct WhatsApp update
   const handleDirectWhatsApp = (repair: RepairInvoice) => {
     const customer = customers.find(c => c.id === repair.customerId);
-    const phone = customer?.phone?.replace(/[+\s-]/g, '') || '';
-    let cleanPhone = phone;
-    if (cleanPhone.startsWith('00')) cleanPhone = cleanPhone.slice(2);
-    if (cleanPhone.length === 8 && !cleanPhone.startsWith('973')) {
-      cleanPhone = '973' + cleanPhone;
+    if (!customer?.phone) {
+      alert(isAr ? 'لا يوجد رقم هاتف للعميل' : 'No customer phone number');
+      return;
     }
 
-    const customerName = customer?.name || (isAr ? 'عزيزنا العميل' : 'Valued Customer');
+    const customerName = customer.name || (isAr ? 'عزيزنا العميل' : 'Valued Customer');
     const deviceName = repair.deviceType || (isAr ? 'الجهاز' : 'Appliance');
     const remaining = Math.max(0, repair.totalAmount - (repair.paidAmount || 0));
 
@@ -161,7 +161,24 @@ const MaintenanceScreen: React.FC = () => {
         : `Hello ${customerName}, update from Modern House regarding device (${deviceName}) #${repair.repairNumber}: current status is (${repair.status}).`;
     }
 
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`, '_blank');
+    void sendWhatsAppMessage({ phone: customer.phone, message: msg });
+  };
+
+  const handleOverduePaymentReminder = (repair: RepairInvoice) => {
+    const customer = customers.find(c => c.id === repair.customerId);
+    if (!customer?.phone) {
+      alert(isAr ? 'لا يوجد رقم هاتف للعميل' : 'No customer phone number');
+      return;
+    }
+    const remaining = Math.max(0, repair.totalAmount - (repair.paidAmount || 0));
+    void sendOverduePaymentWhatsApp({
+      phone: customer.phone,
+      customerName: customer.name || (isAr ? 'عزيزنا العميل' : 'Valued Customer'),
+      referenceNumber: isAr ? `إيصال الصيانة ${repair.repairNumber}` : `Repair #${repair.repairNumber}`,
+      amountDueFormatted: formatCurrency(remaining),
+      dueDate: repair.expectedReturnDate ? formatDate(repair.expectedReturnDate) : undefined,
+      language: isAr ? 'ar' : 'en'
+    });
   };
 
   return (
@@ -526,10 +543,22 @@ const MaintenanceScreen: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => handleDirectWhatsApp(repair)}
-                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg transition"
-                                title={isAr ? 'إرسال تحديث عبر واتساب' : 'WhatsApp Status'}
+                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 rounded-lg transition cursor-pointer"
+                                title={repair.status === 'Ready' ? (isAr ? 'تنبيه جاهزية الاستلام عبر واتساب' : 'WhatsApp Ready Alert') : (isAr ? 'إرسال تحديث عبر واتساب' : 'WhatsApp Status')}
                               >
                                 <MessageSquare className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            {/* Overdue/Remaining Payment WhatsApp Reminder */}
+                            {customer?.phone && remaining > 0 && repair.paymentStatus !== 'Paid' && (
+                              <button
+                                type="button"
+                                onClick={() => handleOverduePaymentReminder(repair)}
+                                className="p-1.5 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/30 rounded-lg transition cursor-pointer"
+                                title={isAr ? 'تذكير بالدفعة المتبقية عبر واتساب' : 'WhatsApp Payment Reminder'}
+                              >
+                                <Bell className="w-4 h-4" />
                               </button>
                             )}
 

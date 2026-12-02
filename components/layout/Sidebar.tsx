@@ -135,7 +135,7 @@ const Sidebar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.id)}
-                    className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                   >
                     <span>{isAr ? group.titleAr : group.titleEn}</span>
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isGroupCollapsed ? '-rotate-90 rtl:rotate-90' : 'rotate-0'}`} />
@@ -160,10 +160,10 @@ const Sidebar: React.FC = () => {
                             e.preventDefault();
                             setActiveScreen(item.screen);
                           }}
-                          className={`group relative flex items-center py-2 text-xs font-semibold rounded-xl transition-all duration-150 ${
+                          className={`group relative flex items-center py-2.5 text-[13px] rounded-xl transition-all duration-150 ${
                             isActive
-                              ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950 font-bold'
-                              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                              ? 'bg-slate-900 text-white shadow-sm dark:bg-amber-500 dark:text-slate-950 font-extrabold'
+                              : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-950 dark:hover:text-white font-bold'
                           } ${isSidebarOpen ? 'px-3 gap-3' : 'px-2 justify-center'}`}
                         >
                           <div className={`transition-transform duration-150 group-hover:scale-110 ${isActive ? 'text-amber-400 dark:text-slate-950' : 'text-slate-500 dark:text-slate-400'}`}>
@@ -171,7 +171,7 @@ const Sidebar: React.FC = () => {
                           </div>
 
                           {isSidebarOpen && (
-                            <span className="truncate leading-none">
+                            <span className="truncate leading-snug font-bold">
                               {label}
                             </span>
                           )}

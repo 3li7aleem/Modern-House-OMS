@@ -1,8 +1,91 @@
 import React, { useEffect, useState } from 'react';
-import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, Calendar, User, CreditCard } from 'lucide-react';
+import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, QrCode, Package } from 'lucide-react';
+import QRCode from 'qrcode';
 
 const FIREBASE_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0614424142/databases/ai-studio-f833b07f-9a07-4ddd-a63f-6b1a71f36c61/documents';
 const FIREBASE_API_KEY = 'AIzaSyABamXstcHvlPePlo0Agf5FFBY05Dx8FE8';
+
+async function fetchFirestoreDocById(collection: string, docId: string): Promise<any | null> {
+  if (!docId) return null;
+  try {
+    const res = await fetch(`${FIREBASE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${FIREBASE_API_KEY}`);
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (json?.fields) return { id: docId, ...parseFirestoreDoc(json.fields) };
+  } catch {}
+  return null;
+}
+
+async function queryFirestoreDocByField(collection: string, fieldPath: string, value: string): Promise<any | null> {
+  if (!value) return null;
+  try {
+    const queryUrl = `${FIREBASE_REST_BASE}:runQuery?key=${FIREBASE_API_KEY}`;
+    const res = await fetch(queryUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collection }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath },
+              op: 'EQUAL',
+              value: { stringValue: value }
+            }
+          },
+          limit: 1
+        }
+      })
+    });
+    if (!res.ok) return null;
+    const results = await res.json();
+    if (Array.isArray(results) && results.length > 0 && results[0].document?.fields) {
+      return {
+        id: results[0].document.name?.split('/').pop(),
+        ...parseFirestoreDoc(results[0].document.fields)
+      };
+    }
+  } catch {}
+  return null;
+}
+
+async function enrichOrderWithProductsAndCustomer(rawOrder: any): Promise<any> {
+  if (!rawOrder || typeof rawOrder !== 'object') return rawOrder;
+
+  let customerName = rawOrder.customerName;
+  let customerPhone = rawOrder.customerPhone;
+  if ((!customerName || !customerPhone) && rawOrder.customerId && rawOrder.customerId !== 'Walk-in' && rawOrder.customerId !== 'cash') {
+    const cust = await fetchFirestoreDocById('customers', String(rawOrder.customerId));
+    if (cust) {
+      customerName = customerName || cust.name;
+      customerPhone = customerPhone || cust.phone;
+    }
+  }
+
+  const rawItems: any[] = Array.isArray(rawOrder.items) ? rawOrder.items : [];
+  const enrichedItems = await Promise.all(
+    rawItems.map(async (item) => {
+      if (item.name && item.imageUrl) return item;
+      let product = item.productId ? await fetchFirestoreDocById('products', String(item.productId)) : null;
+      if (!product && (item.sku || item.productId)) {
+        product = await queryFirestoreDocByField('products', 'sku', String(item.sku || item.productId));
+      }
+      return {
+        ...item,
+        name: item.name || item.productName || product?.name,
+        sku: item.sku || product?.sku,
+        imageUrl: item.imageUrl || product?.imageUrl || ''
+      };
+    })
+  );
+
+  return {
+    ...rawOrder,
+    customerName: customerName || rawOrder.customerName,
+    customerPhone: customerPhone || rawOrder.customerPhone,
+    items: enrichedItems
+  };
+}
 
 function parseFirestoreDoc(fields: any): any {
   if (!fields) return null;
@@ -32,6 +115,7 @@ function parseFirestoreDoc(fields: any): any {
 export const PublicInvoiceScreen: React.FC = () => {
   const [invoiceHtml, setInvoiceHtml] = useState<string | null>(null);
   const [orderData, setOrderData] = useState<any | null>(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -54,71 +138,73 @@ export const PublicInvoiceScreen: React.FC = () => {
   }
 
   useEffect(() => {
-    // 1. If inline compressed data is provided, decode immediately
-    if (inlineData) {
-      try {
-        const decodedStr = decodeURIComponent(escape(atob(inlineData)));
-        const parsed = JSON.parse(decodedStr);
-        if (parsed && (parsed.orderNumber || parsed.total)) {
-          setOrderData(parsed);
-          setLoading(false);
-          return;
-        }
-      } catch (e) {
-        console.warn('Failed to parse inline invoice data:', e);
-      }
-    }
-
-    if (!orderId) {
-      setError('رقم الفاتورة غير محدد.');
-      setLoading(false);
-      return;
-    }
+    let active = true;
 
     const tryFetchInvoice = async () => {
-      // 2. Try Firestore lookup directly via REST API (synchronized with Desktop OMS)
-      try {
-        // Direct doc lookup by ID
-        const directUrl = `${FIREBASE_REST_BASE}/orders/${encodeURIComponent(orderId)}?key=${FIREBASE_API_KEY}`;
-        const directRes = await fetch(directUrl);
-        if (directRes.ok) {
-          const json = await directRes.json();
-          if (json && json.fields) {
-            const parsedOrder = parseFirestoreDoc(json.fields);
-            setOrderData({ id: orderId, ...parsedOrder });
-            setLoading(false);
+      // 1. If inline compressed data is provided, render immediately then enrich product names & images from Firestore
+      if (inlineData) {
+        try {
+          const decodedStr = decodeURIComponent(escape(atob(inlineData)));
+          const parsed = JSON.parse(decodedStr);
+          if (parsed && (parsed.orderNumber || parsed.total)) {
+            if (active) {
+              setOrderData(parsed);
+              setLoading(false);
+            }
+            const lookupNumber = parsed.orderNumber || orderId;
+            let fullOrder: any = parsed;
+            if ((!Array.isArray(parsed.items) || parsed.items.some((it: any) => !it.imageUrl || !it.productId)) && lookupNumber) {
+              const cloudOrder =
+                (await fetchFirestoreDocById('orders', String(lookupNumber))) ||
+                (await queryFirestoreDocByField('orders', 'orderNumber', String(lookupNumber)));
+              if (cloudOrder) {
+                fullOrder = {
+                  ...cloudOrder,
+                  ...parsed,
+                  items: (parsed.items || []).map((it: any, idx: number) => ({
+                    ...(cloudOrder.items?.[idx] || {}),
+                    ...it
+                  }))
+                };
+              }
+            }
+            const enriched = await enrichOrderWithProductsAndCustomer(fullOrder);
+            if (active && enriched) setOrderData(enriched);
             return;
           }
+        } catch (e) {
+          console.warn('Failed to parse inline invoice data:', e);
+        }
+      }
+
+      if (!orderId) {
+        if (active) {
+          setError('رقم الفاتورة غير محدد.');
+          setLoading(false);
+        }
+        return;
+      }
+
+      // 2. Try Firestore lookup directly via REST API (and enrich items with product names/images + customer)
+      try {
+        const directOrder = await fetchFirestoreDocById('orders', orderId);
+        if (directOrder) {
+          const enriched = await enrichOrderWithProductsAndCustomer(directOrder);
+          if (active) {
+            setOrderData(enriched);
+            setLoading(false);
+          }
+          return;
         }
 
-        // Query by orderNumber field
-        const queryUrl = `https://firestore.googleapis.com/v1/projects/gen-lang-client-0614424142/databases/ai-studio-f833b07f-9a07-4ddd-a63f-6b1a71f36c61/documents:runQuery?key=${FIREBASE_API_KEY}`;
-        const queryRes = await fetch(queryUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            structuredQuery: {
-              from: [{ collectionId: 'orders' }],
-              where: {
-                fieldFilter: {
-                  field: { fieldPath: 'orderNumber' },
-                  op: 'EQUAL',
-                  value: { stringValue: orderId }
-                }
-              },
-              limit: 1
-            }
-          })
-        });
-
-        if (queryRes.ok) {
-          const results = await queryRes.json();
-          if (Array.isArray(results) && results.length > 0 && results[0].document?.fields) {
-            const parsedOrder = parseFirestoreDoc(results[0].document.fields);
-            setOrderData({ id: results[0].document.name?.split('/').pop(), ...parsedOrder });
+        const queriedOrder = await queryFirestoreDocByField('orders', 'orderNumber', orderId);
+        if (queriedOrder) {
+          const enriched = await enrichOrderWithProductsAndCustomer(queriedOrder);
+          if (active) {
+            setOrderData(enriched);
             setLoading(false);
-            return;
           }
+          return;
         }
       } catch (fireErr) {
         console.warn('Firestore invoice lookup error:', fireErr);
@@ -136,24 +222,49 @@ export const PublicInvoiceScreen: React.FC = () => {
           const res = await fetch(`${base.replace(/\/+$/, '')}/invoice/${encodeURIComponent(orderId)}`);
           if (res.ok) {
             const html = await res.text();
-            // Ensure this is not the Vite SPA index.html
             if (html && html.includes('فاتورة مبيعات') && !html.includes('<div id="root"></div>')) {
-              setInvoiceHtml(html);
-              setLoading(false);
+              if (active) {
+                setInvoiceHtml(html);
+                setLoading(false);
+              }
               return;
             }
           }
-        } catch (e) {
+        } catch {
           // ignore candidate error
         }
       }
 
-      setError(`تعذر العثور على الفاتورة رقم "${orderId}". يرجى التأكد من الرقم أو مراجعة إدارة المعرض.`);
-      setLoading(false);
+      if (active) {
+        setError(`تعذر العثور على الفاتورة رقم "${orderId}". يرجى التأكد من الرقم أو مراجعة إدارة المعرض.`);
+        setLoading(false);
+      }
     };
 
     tryFetchInvoice();
+    return () => { active = false; };
   }, [orderId, hubUrl, inlineData]);
+
+  useEffect(() => {
+    const invNumber = orderData?.orderNumber || orderData?.id || orderId;
+    if (!invNumber) return;
+    const origin =
+      typeof window !== 'undefined' &&
+      window.location.origin &&
+      !window.location.origin.startsWith('file:') &&
+      !window.location.origin.includes('localhost')
+        ? window.location.origin
+        : 'https://modern-house-oms.vercel.app';
+    const verifyUrl = `${origin.replace(/\/+$/, '')}/?invoice=${encodeURIComponent(invNumber)}`;
+    QRCode.toDataURL(verifyUrl, {
+      width: 140,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#0f172a', light: '#ffffff' }
+    })
+      .then(setQrCodeUrl)
+      .catch(() => {});
+  }, [orderData?.orderNumber, orderData?.id, orderId]);
 
   if (loading) {
     return (
@@ -228,7 +339,8 @@ export const PublicInvoiceScreen: React.FC = () => {
   const subtotal = Number(order.subtotal || order.total || 0).toFixed(3);
   const discount = Number(order.discount || 0).toFixed(3);
   const total = Number(order.total || 0).toFixed(3);
-  const vatAmount = Number(order.vatAmount || (order.isVatEnabled !== false ? (Number(order.total || 0) * 0.1 / 1.1) : 0)).toFixed(3);
+  const rawVatSum = items.reduce((sum: number, it: any) => sum + Number(it?.vatAmount || 0), 0);
+  const vatAmount = Number(order.vatAmount || rawVatSum || 0).toFixed(3);
 
   const handleWhatsAppShare = () => {
     const text = `فاتورة مبيعات رقمية موثقة من مودرن هاوس للتجارة رقم ${order.orderNumber || order.id} بمبلغ ${total} د.ب.\nرابط الفاتورة المعتمدة:\n${window.location.href}`;
@@ -271,7 +383,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             <div>
               <div className="inline-flex items-center gap-2 bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3 py-1 rounded-full text-xs font-bold mb-3">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>فاتورة مبيعات ضريبية موثقة</span>
+                <span>فاتورة مبيعات موثقة</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">مودرن هاوس للتجارة</h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
@@ -280,9 +392,8 @@ export const PublicInvoiceScreen: React.FC = () => {
             </div>
             <div className="text-left sm:text-right rtl:sm:text-left text-xs text-slate-300 border-t sm:border-t-0 sm:border-r rtl:sm:border-r-0 rtl:sm:border-l border-slate-800 pt-3 sm:pt-0 sm:pr-4 rtl:sm:pr-0 rtl:sm:pl-4 space-y-1">
               <div>س.ت: <span className="font-mono font-bold text-white">147987-2</span></div>
-              <div>الرقم الضريبي: <span className="font-mono font-bold text-amber-400">300012345600003</span></div>
               <div>هاتف المعرض: <span className="font-mono text-white">35965477 - 77905477</span></div>
-              <div>مملكة البحرين</div>
+              <div>سوق واقف — مدينة حمد • مملكة البحرين</div>
             </div>
           </div>
         </div>
@@ -318,6 +429,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200 text-slate-600 text-[11px] font-bold">
                 <th className="py-3 px-4 w-12 text-center">#</th>
+                <th className="py-3 px-3 w-16 text-center">الصورة</th>
                 <th className="py-3 px-4">الصنف / البيان</th>
                 <th className="py-3 px-4 text-center w-20">الكمية</th>
                 <th className="py-3 px-4 text-left w-24">سعر الوحدة</th>
@@ -331,6 +443,15 @@ export const PublicInvoiceScreen: React.FC = () => {
                 return (
                   <tr key={idx} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-3 px-4 text-center text-slate-400 font-mono">{idx + 1}</td>
+                    <td className="py-2.5 px-3 text-center">
+                      {item.imageUrl ? (
+                        <img src={item.imageUrl} alt={item.name || 'Product'} className="w-12 h-12 rounded-xl object-cover border border-slate-200 bg-slate-50 mx-auto" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                          <Package className="w-5 h-5" />
+                        </div>
+                      )}
+                    </td>
                     <td className="py-3 px-4">
                       <div className="font-bold text-slate-900">{item.name || item.productName || `صنف #${idx + 1}`}</div>
                       {item.sku && <div className="text-[10px] font-mono text-slate-400">SKU: {item.sku}</div>}
@@ -345,14 +466,24 @@ export const PublicInvoiceScreen: React.FC = () => {
           </table>
         </div>
 
-        {/* Totals & Financial Breakdown */}
-        <div className="p-6 bg-slate-50/60 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div className="text-xs text-slate-500 max-w-sm">
-            <p className="font-bold text-slate-700 mb-1">شروط الضمان وسياسة الاستبدال:</p>
-            <p className="text-[11px] leading-relaxed">
-              يسري الضمان لمدة سنتين ضد عيوب الصناعة مع إحضار هذه الفاتورة الرقمية الموثقة. الاستبدال والاسترجاع خلال 3 أيام بحالتها الأصلية.
-            </p>
+        {/* Totals, QR Verification & Financial Breakdown */}
+        <div className="p-6 bg-slate-50/60 border-t border-slate-200 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-4">
+          <div className="flex items-center gap-3.5 bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm">
+            {qrCodeUrl ? (
+              <img src={qrCodeUrl} alt="Invoice Verification QR Code" className="w-24 h-24 rounded-xl border border-slate-200 bg-white shrink-0" />
+            ) : (
+              <div className="w-24 h-24 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                <QrCode className="w-8 h-8" />
+              </div>
+            )}
+            <div className="text-xs text-slate-500 max-w-xs space-y-1">
+              <p className="font-bold text-slate-800">رمز التحقق (QR Code)</p>
+              <p className="text-[11px] leading-relaxed">
+                امسح الرمز للوصول السريع لهذه الفاتورة الرقمية المعتمدة والتحقق من الأصناف والسداد.
+              </p>
+            </div>
           </div>
+
           <div className="w-full sm:w-72 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-2 text-xs">
             <div className="flex justify-between text-slate-600">
               <span>المجموع الفرعي:</span>
@@ -364,10 +495,12 @@ export const PublicInvoiceScreen: React.FC = () => {
                 <span className="font-mono">-{discount} د.ب</span>
               </div>
             )}
-            <div className="flex justify-between text-slate-500 text-[11px]">
-              <span>ضريبة القيمة المضافة (10%):</span>
-              <span className="font-mono font-semibold">{vatAmount} د.ب</span>
-            </div>
+            {Number(vatAmount) > 0 && (
+              <div className="flex justify-between text-slate-500 text-[11px]">
+                <span>قيمة مضافة:</span>
+                <span className="font-mono font-semibold">{vatAmount} د.ب</span>
+              </div>
+            )}
             <div className="pt-2 border-t-2 border-slate-900 flex justify-between items-center text-sm font-black">
               <span className="text-slate-900">المبلغ الإجمالي النهائي:</span>
               <span className="font-mono text-base text-amber-600">{total} د.ب</span>
