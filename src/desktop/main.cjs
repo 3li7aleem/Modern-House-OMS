@@ -443,7 +443,9 @@ if (locked) app.whenReady().then(async () => {
         const pdfData = await win.webContents.printToPDF({
           printBackground: true,
           pageSize: 'A4',
-          landscape: false
+          landscape: false,
+          preferCSSPageSize: true,
+          margins: { top: 0, bottom: 0, left: 0, right: 0 }
         });
         const dateStr = new Date().toISOString().split('T')[0];
         const res = await dialog.showSaveDialog(win, {

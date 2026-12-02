@@ -190,3 +190,124 @@ test('printExportHelper triggers AndroidPrinter, Electron IPC, and browser print
   await browserHelper.printDocumentCleanly(null);
   assert.equal(browserPrinted, true);
 });
+
+test('letterheadLayout enforces exact PNG aspect ratios, safe body margins, overlay clamping & persistence, and multi-page table pagination', () => {
+  const layoutFile = path.join(root, 'lib/letterheadLayout.ts');
+  const code = transformSync(fs.readFileSync(layoutFile, 'utf8'), { loader: 'ts', format: 'cjs' }).code;
+  const store = {};
+  const sandbox = {
+    exports: {},
+    module: { exports: {} },
+    localStorage: {
+      getItem: k => (k in store ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v); }
+    },
+    window: { getComputedStyle: () => ({ marginTop: '0', marginBottom: '0' }) }
+  };
+  sandbox.exports = sandbox.module.exports;
+  vm.runInNewContext(code, sandbox, { filename: layoutFile });
+
+  const {
+    MH_A4_METRICS,
+    MH_BODY_BOUNDS,
+    DEFAULT_OVERLAY_LAYOUT,
+    clampOverlayRect,
+    loadRememberedOverlays,
+    saveRememberedOverlays,
+    paginateMeasuredContent
+  } = sandbox.module.exports;
+
+  // Verify unmodified brand assets exist cleanly in assets/modern-house
+  for (const name of [
+    'MH_header.png',
+    'MH_footer.png',
+    'MH_stamp_transparent.png',
+    'MH_signature_transparent.png',
+    'MH_letterhead_blank_A4.png'
+  ]) {
+    assert.ok(fs.existsSync(path.join(root, 'assets/modern-house', name)), `Missing brand asset: ${name}`);
+  }
+
+  // Exact aspect ratios at 794px A4 width and safe non-overlapping body zone
+  assert.equal(MH_A4_METRICS.pageWidthPx, 794);
+  assert.equal(MH_A4_METRICS.pageHeightPx, 1123);
+  assert.equal(MH_A4_METRICS.headerHeightPx, 159);
+  assert.equal(MH_A4_METRICS.footerHeightPx, 74);
+  assert.ok(MH_BODY_BOUNDS.topPx > MH_A4_METRICS.headerHeightPx);
+  assert.ok(MH_BODY_BOUNDS.topPx + MH_BODY_BOUNDS.maxHeightPx <= MH_A4_METRICS.pageHeightPx - MH_A4_METRICS.footerHeightPx);
+
+  // Default overlays sit near right side above footer with stamp slightly overlapping signature
+  assert.ok(DEFAULT_OVERLAY_LAYOUT.stamp.x + DEFAULT_OVERLAY_LAYOUT.stamp.width > DEFAULT_OVERLAY_LAYOUT.signature.x);
+  assert.ok(DEFAULT_OVERLAY_LAYOUT.signature.x > MH_A4_METRICS.pageWidthPx / 2);
+
+  // Clamping keeps overlays out of header/footer and remembered in localStorage
+  const moved = clampOverlayRect({ x: 9999, y: -50, width: 140 }, 249, 230);
+  assert.ok(moved.y >= MH_A4_METRICS.headerHeightPx + 6);
+  assert.ok(moved.x <= MH_A4_METRICS.pageWidthPx - moved.width - 16);
+  saveRememberedOverlays({ stamp: moved, signature: DEFAULT_OVERLAY_LAYOUT.signature });
+  assert.equal(loadRememberedOverlays().stamp.x, moved.x);
+
+  // Mock DOM table pagination across 2 pages repeating <thead>
+  const makeEl = (tag, height, outerHtml) => ({
+    tagName: tag.toUpperCase(),
+    outerHTML: outerHtml,
+    hasAttribute: () => false,
+    children: [],
+    getBoundingClientRect: () => ({ height }),
+    cloneNode(deep) {
+      if (deep) return makeEl(tag, height, outerHtml);
+      const cloned = makeEl(tag, height, outerHtml);
+      cloned._children = [];
+      cloned.appendChild = c => cloned._children.push(c);
+      Object.defineProperty(cloned, 'outerHTML', {
+        get: () => `<${tag}>${cloned._children.map(c => c.outerHTML).join('')}</${tag}>`
+      });
+      return cloned;
+    },
+    querySelector: () => null,
+  });
+
+  const thead = makeEl('thead', 40, '<thead><tr><th>Col</th></tr></thead>');
+  const rows = [1, 2, 3, 4].map(n => makeEl('tr', 250, `<tr><td>Row ${n}</td></tr>`));
+  const tableEl = {
+    tagName: 'TABLE',
+    tHead: thead,
+    hasAttribute: attr => attr === 'data-print-table',
+    children: [],
+    tBodies: [{
+      rows,
+      cloneNode() {
+        const b = { _rows: [], appendChild(r) { b._rows.push(r); }, get outerHTML() { return `<tbody>${b._rows.map(r => r.outerHTML).join('')}</tbody>`; } };
+        return b;
+      }
+    }],
+    getBoundingClientRect: () => ({ height: 1040 }),
+    cloneNode() {
+      const t = { _parts: [], appendChild(p) { t._parts.push(p); }, get outerHTML() { return `<table>${t._parts.map(p => p.outerHTML).join('')}</table>`; } };
+      return t;
+    },
+    querySelector: () => null,
+  };
+  const headerBlock = {
+    tagName: 'DIV',
+    outerHTML: '<div data-print-block="meta">Meta</div>',
+    hasAttribute: attr => attr === 'data-print-block',
+    children: [],
+    getBoundingClientRect: () => ({ height: 80 }),
+    cloneNode() { return headerBlock; },
+    querySelector: () => null,
+  };
+  const wrapperDiv = {
+    tagName: 'DIV',
+    hasAttribute: () => false,
+    children: [headerBlock, tableEl],
+  };
+  const fakeMeasure = { children: [wrapperDiv], innerHTML: '' };
+  const splitPages = paginateMeasuredContent(fakeMeasure, 858);
+  assert.equal(splitPages.length, 2);
+  assert.ok(splitPages[0].includes('data-print-block="meta"'));
+  assert.ok(splitPages[0].includes('<thead><tr><th>Col</th></tr></thead>'));
+  assert.ok(splitPages[1].includes('<thead><tr><th>Col</th></tr></thead>'));
+  assert.ok(splitPages[0].includes('Row 1') && splitPages[0].includes('Row 2'));
+  assert.ok(splitPages[1].includes('Row 3') && splitPages[1].includes('Row 4'));
+});
