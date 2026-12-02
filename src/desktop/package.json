@@ -16,7 +16,7 @@
     "appId": "bh.modernhouse.oms.desktop",
     "productName": "Modern House OMS",
     "directories": { "output": "dist-release" },
-    "files": ["main.cjs", "preload.cjs", "database.cjs", "installation.cjs", "backups.cjs", "server.cjs", "cloudSync.cjs", "firebase-applet-config.json", "bin/**/*", "renderer/**/*", "package.json"],
+    "files": ["main.cjs", "preload.cjs", "database.cjs", "installation.cjs", "backups.cjs", "server.cjs", "cloudSync.cjs", "loginLogger.cjs", "firebase-applet-config.json", "bin/**/*", "renderer/**/*", "package.json"],
     "asar": true,
     "npmRebuild": false,
     "win": { "target": ["nsis", "portable"], "signExecutable": false, "icon": "build/icon.ico" },

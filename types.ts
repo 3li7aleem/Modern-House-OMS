@@ -265,10 +265,24 @@ export interface User {
   pin?: string; // 4 to 6 digit security PIN for quick login
 }
 
+export interface LoginLog {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail?: string;
+  userRole?: string;
+  method: 'PIN' | 'Password' | 'Logout';
+  status: 'Success' | 'Failed';
+  platform: 'Desktop' | 'Web' | 'Tablet';
+  identifier?: string;
+  reason?: string;
+  date: string;
+}
+
 export interface AppNotification {
   id: string;
   messageKey: string;
-  messageParams?: { [key: string]: string | number };
+  messageParams?: { [key: string]: any };
   read: boolean;
   date: string;
   screen: Screen;

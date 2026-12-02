@@ -10,10 +10,12 @@ const {
   syncBidirectional,
   syncProductsBidirectional,
   pullOrdersFromFirestore,
+  pushRecordToFirestore,
   syncMutationToFirestore,
   markLocalDeleted,
   setCloudSyncDisabled
 } = require('./cloudSync.cjs');
+const { recordLoginLog } = require('./loginLogger.cjs');
 let createTabletServer = null;
 try {
   ({ createTabletServer } = require('./server.cjs'));
@@ -331,9 +333,53 @@ if (locked) app.whenReady().then(async () => {
         }
       }
       case 'getCloudUrl': return activeTunnelUrl;
-      case 'login': result = db.login(...args); activeUser = result.id; return result;
-      case 'loginPin': result = db.loginPin(...args); activeUser = result.id; return result;
-      case 'logout': activeUser = null; return null;
+      case 'login': {
+        try {
+          result = db.login(...args);
+          activeUser = result.id;
+          recordLoginLog({
+            db, platform: 'Desktop', method: 'Password', status: 'Success',
+            user: result, win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
+          });
+          return result;
+        } catch (err) {
+          recordLoginLog({
+            db, platform: 'Desktop', method: 'Password', status: 'Failed',
+            identifier: String(args[0] || ''), reason: err?.message || 'Login failed',
+            win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
+          });
+          throw err;
+        }
+      }
+      case 'loginPin': {
+        try {
+          result = db.loginPin(...args);
+          activeUser = result.id;
+          recordLoginLog({
+            db, platform: 'Desktop', method: 'PIN', status: 'Success',
+            user: result, win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
+          });
+          return result;
+        } catch (err) {
+          recordLoginLog({
+            db, platform: 'Desktop', method: 'PIN', status: 'Failed',
+            identifier: 'PIN', reason: err?.message || 'Invalid PIN',
+            win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
+          });
+          throw err;
+        }
+      }
+      case 'logout': {
+        const prevUser = activeUser ? db.get('users', activeUser) : null;
+        activeUser = null;
+        if (prevUser) {
+          recordLoginLog({
+            db, platform: 'Desktop', method: 'Logout', status: 'Success',
+            user: prevUser, win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
+          });
+        }
+        return null;
+      }
       case 'localAdmin': activeUser = 'local-admin'; return db.get('users', activeUser);
       case 'backup': return backup();
       case 'restore': return restore();

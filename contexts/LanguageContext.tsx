@@ -588,6 +588,13 @@ const enTranslations = {
             "Active": "Active",
             "Inactive": "Inactive"
         },
+        "login_logs": {
+            "tab_title": "Login History",
+            "total_events": "Total Events",
+            "successful_logins": "Successful Logins",
+            "failed_attempts": "Failed Attempts",
+            "latest_login": "Latest Login"
+        },
         "modal": {
             "add_title": "Add New User",
             "edit_title": "Edit User",
@@ -1368,6 +1375,13 @@ const arTranslations = {
         "status_labels": {
             "Active": "نشط",
             "Inactive": "غير نشط"
+        },
+        "login_logs": {
+            "tab_title": "سجل تسجيل الدخول",
+            "total_events": "إجمالي السجلات",
+            "successful_logins": "دخول ناجح",
+            "failed_attempts": "محاولات فاشلة",
+            "latest_login": "آخر تسجيل دخول"
         },
         "modal": {
             "add_title": "إضافة مستخدم جديد",

@@ -3,10 +3,12 @@ import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { User, Screen, UserRole } from '../types';
 import AddEditUserModal from '../components/users/AddEditUserModal';
+import LoginLogsPanel from '../components/users/LoginLogsPanel';
 import { StorageImage } from '../components/StorageImage';
 import { NAV_ITEMS, ROLE_PERMISSIONS } from '../constants';
 import { 
     Users, 
+    History,
     UserCheck, 
     UserX, 
     Shield, 
@@ -101,9 +103,19 @@ const getAvatarBg = (name: string) => {
 };
 
 const UsersScreen: React.FC = () => {
-    const { users, addUser, updateUser, deleteUser, currentUser } = useAppContext();
-    const { t, language } = useTranslation();
+    const { users, loginLogs, addUser, updateUser, deleteUser, currentUser, selectedItemId, setSelectedItemId } = useAppContext();
+    const { t, language, formatNumber } = useTranslation();
     const isAr = language === 'ar';
+
+    // Tab State ('users' | 'logs')
+    const [activeTab, setActiveTab] = useState<'users' | 'logs'>('users');
+
+    React.useEffect(() => {
+        if (selectedItemId === 'login-logs') {
+            setActiveTab('logs');
+            setSelectedItemId(null);
+        }
+    }, [selectedItemId, setSelectedItemId]);
 
     // Filters and View State
     const [searchQuery, setSearchQuery] = useState('');
@@ -298,26 +310,77 @@ const UsersScreen: React.FC = () => {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
-                    <button
-                        type="button"
-                        onClick={handleExportCSV}
-                        className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-semibold transition flex items-center gap-2 border border-slate-200 dark:border-slate-700 shadow-sm"
-                    >
-                        <Download className="w-4 h-4 text-slate-500" />
-                        <span>{isAr ? 'تصدير CSV' : 'Export CSV'}</span>
-                    </button>
+                {/* Action CTA Buttons */}
+                {activeTab === 'users' && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={handleExportCSV}
+                            className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-sm font-semibold transition flex items-center gap-2 border border-slate-200 dark:border-slate-700 shadow-sm"
+                        >
+                            <Download className="w-4 h-4 text-slate-500" />
+                            <span>{isAr ? 'تصدير CSV' : 'Export CSV'}</span>
+                        </button>
 
-                    <button 
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="px-5 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-xl text-sm font-semibold transition flex items-center gap-2 shadow-sm hover:shadow"
-                    >
-                        <Plus className="w-4 h-4" />
-                        <span>{t('users.add_user_button')}</span>
-                    </button>
-                </div>
+                        <button 
+                            type="button"
+                            onClick={handleOpenAddModal}
+                            className="px-5 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-xl text-sm font-semibold transition flex items-center gap-2 shadow-sm hover:shadow"
+                        >
+                            <Plus className="w-4 h-4" />
+                            <span>{t('users.add_user_button')}</span>
+                        </button>
+                    </div>
+                )}
             </div>
+
+            {/* Segmented Tab Switcher */}
+            <div className="flex flex-wrap items-center gap-2 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs w-fit">
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('users')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition ${
+                        activeTab === 'users'
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                    <Users className="w-4 h-4" />
+                    <span>{isAr ? 'المستخدمون والصلاحيات' : 'Users & Permissions'}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        activeTab === 'users'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}>
+                        {formatNumber(stats.total)}
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    onClick={() => setActiveTab('logs')}
+                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition ${
+                        activeTab === 'logs'
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                >
+                    <History className="w-4 h-4" />
+                    <span>{t('users.login_logs.tab_title')}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                        activeTab === 'logs'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    }`}>
+                        {formatNumber(loginLogs.length)}
+                    </span>
+                </button>
+            </div>
+
+            {activeTab === 'logs' ? (
+                <LoginLogsPanel logs={loginLogs} users={users} />
+            ) : (
+            <>
 
             {/* Metric KPI Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -871,6 +934,8 @@ const UsersScreen: React.FC = () => {
                         );
                     })}
                 </div>
+            )}
+            </>
             )}
 
             {/* Quick PIN Reset Modal */}

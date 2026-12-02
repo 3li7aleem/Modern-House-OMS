@@ -21,7 +21,7 @@ async function main() {
   fs.mkdirSync(staging, { recursive: true });
 
   const devSrc = path.join(repoRoot, 'src', 'desktop');
-  const files = ['main.cjs', 'preload.cjs', 'database.cjs', 'installation.cjs', 'backups.cjs', 'server.cjs', 'cloudSync.cjs', 'package.json'];
+  const files = ['main.cjs', 'preload.cjs', 'database.cjs', 'installation.cjs', 'backups.cjs', 'server.cjs', 'cloudSync.cjs', 'loginLogger.cjs', 'package.json'];
   for (const f of files) {
     fs.copyFileSync(path.join(devSrc, f), path.join(staging, f));
   }

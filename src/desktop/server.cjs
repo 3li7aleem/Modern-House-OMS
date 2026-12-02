@@ -3,10 +3,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 let syncMutationToFirestore = null;
+let pushRecordToFirestore = null;
 let markLocalDeleted = null;
 let syncBidirectional = null;
+let recordLoginLog = null;
 try {
-  ({ syncMutationToFirestore, markLocalDeleted, syncBidirectional } = require('./cloudSync.cjs'));
+  ({ syncMutationToFirestore, pushRecordToFirestore, markLocalDeleted, syncBidirectional } = require('./cloudSync.cjs'));
+  ({ recordLoginLog } = require('./loginLogger.cjs'));
 } catch (e) {
   console.warn('Optional cloud sync module not loaded in server.cjs:', e.message);
 }
@@ -495,9 +498,63 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
               }
               break;
             }
-            case 'login': result = db.login(...args); break;
-            case 'loginPin': result = db.loginPin(...args); break;
-            case 'logout': result = null; break;
+            case 'login': {
+              try {
+                result = db.login(...args);
+                if (recordLoginLog) {
+                  recordLoginLog({
+                    db, platform: 'Tablet', method: 'Password', status: 'Success',
+                    user: result, pushFn: pushRecordToFirestore
+                  });
+                  changed = ['notifications'];
+                }
+              } catch (err) {
+                if (recordLoginLog) {
+                  recordLoginLog({
+                    db, platform: 'Tablet', method: 'Password', status: 'Failed',
+                    identifier: String(args[0] || ''), reason: err?.message || 'Login failed',
+                    broadcastFn: broadcastChange, pushFn: pushRecordToFirestore
+                  });
+                }
+                throw err;
+              }
+              break;
+            }
+            case 'loginPin': {
+              try {
+                result = db.loginPin(...args);
+                if (recordLoginLog) {
+                  recordLoginLog({
+                    db, platform: 'Tablet', method: 'PIN', status: 'Success',
+                    user: result, pushFn: pushRecordToFirestore
+                  });
+                  changed = ['notifications'];
+                }
+              } catch (err) {
+                if (recordLoginLog) {
+                  recordLoginLog({
+                    db, platform: 'Tablet', method: 'PIN', status: 'Failed',
+                    identifier: 'PIN', reason: err?.message || 'Invalid PIN',
+                    broadcastFn: broadcastChange, pushFn: pushRecordToFirestore
+                  });
+                }
+                throw err;
+              }
+              break;
+            }
+            case 'logout': {
+              const sessionUid = req.headers['x-oms-session'] || sessionUser || (typeof args[0] === 'string' ? args[0] : null);
+              const prevUser = sessionUid && db.get ? db.get('users', sessionUid) : null;
+              if (prevUser && recordLoginLog) {
+                recordLoginLog({
+                  db, platform: 'Tablet', method: 'Logout', status: 'Success',
+                  user: prevUser, pushFn: pushRecordToFirestore
+                });
+                changed = ['notifications'];
+              }
+              result = null;
+              break;
+            }
             case 'localAdmin': result = db.get('users', 'local-admin'); break;
             case 'setupStatus': result = { setupRequired: false }; break;
             default:

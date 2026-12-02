@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
-  Product, Order, Customer, Expense, Supplier, Employee, Delivery, User, Driver, PurchaseOrder, Screen, AppNotification, OrderItem, PurchaseOrderItem, Request, UserRole, RepairInvoice, Quotation, QuotationItem, KitchenContract
+  Product, Order, Customer, Expense, Supplier, Employee, Delivery, User, Driver, PurchaseOrder, Screen, AppNotification, LoginLog, OrderItem, PurchaseOrderItem, Request, UserRole, RepairInvoice, Quotation, QuotationItem, KitchenContract
 } from '../types';
 import { ROLE_PERMISSIONS, mockProducts } from '../constants';
 import { 
@@ -45,6 +45,7 @@ interface AppContextType {
   users: User[];
   purchaseOrders: PurchaseOrder[];
   notifications: AppNotification[];
+  loginLogs: LoginLog[];
   requests: Request[];
   repairs: RepairInvoice[];
   quotations: Quotation[];
@@ -125,6 +126,76 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const generateId = () => Math.random().toString(36).substring(2, 9);
+const PENDING_WEB_LOGIN_LOGS_KEY = 'oms_pending_web_login_logs';
+
+const readPendingWebLoginLogs = (): LoginLog[] => {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.getItem !== 'function') return [];
+    const raw = localStorage.getItem(PENDING_WEB_LOGIN_LOGS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const writePendingWebLoginLogs = (logs: LoginLog[]) => {
+  try {
+    if (typeof localStorage === 'undefined' || typeof localStorage.setItem !== 'function') return;
+    localStorage.setItem(PENDING_WEB_LOGIN_LOGS_KEY, JSON.stringify(logs.slice(0, 150)));
+  } catch {}
+};
+
+const buildLoginLogNotificationPayload = (entry: Omit<LoginLog, 'id' | 'date'> & { date?: string }) => {
+  const date = entry.date || new Date().toISOString();
+  return {
+    userId: entry.userId || 'system',
+    messageKey: 'auth.login_log',
+    screen: 'users' as Screen,
+    read: true,
+    date,
+    relatedId: entry.userId || '',
+    messageParams: {
+      userId: entry.userId || '',
+      userName: entry.userName || 'Unknown',
+      userEmail: entry.userEmail || '',
+      userRole: entry.userRole || '',
+      method: entry.method,
+      status: entry.status,
+      platform: entry.platform || 'Web',
+      identifier: entry.identifier || entry.userEmail || '',
+      reason: entry.reason || '',
+      date
+    }
+  };
+};
+
+const recordWebLoginLog = async (entry: Omit<LoginLog, 'id' | 'date' | 'platform'> & { platform?: LoginLog['platform'] }) => {
+  const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
+  if (isDesktopEnv) return;
+  const date = new Date().toISOString();
+  const payload = buildLoginLogNotificationPayload({ ...entry, platform: entry.platform || 'Web', date });
+  try {
+    if (NotificationService && typeof NotificationService.add === 'function') {
+      await NotificationService.add(payload as any);
+      return;
+    }
+  } catch {}
+  const localEntry: LoginLog = {
+    id: `local_log_${Date.now()}_${generateId()}`,
+    userId: entry.userId || 'system',
+    userName: entry.userName || 'Unknown',
+    userEmail: entry.userEmail || '',
+    userRole: entry.userRole || '',
+    method: entry.method,
+    status: entry.status,
+    platform: entry.platform || 'Web',
+    identifier: entry.identifier || entry.userEmail || '',
+    reason: entry.reason || '',
+    date
+  };
+  writePendingWebLoginLogs([localEntry, ...readPendingWebLoginLogs()]);
+};
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -310,8 +381,36 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
+    const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
     try {
-      return await authService.login(email, password);
+      const res = await authService.login(email, password);
+      if (!isDesktopEnv && res?.user) {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        const matched = users.find(u => u.id === res.user.uid || (u.email && u.email.toLowerCase() === cleanEmail));
+        await recordWebLoginLog({
+          userId: res.user.uid || matched?.id || 'web-user',
+          userName: matched?.name || res.user.displayName || cleanEmail.split('@')[0] || 'User',
+          userEmail: res.user.email || cleanEmail,
+          userRole: matched?.role || 'Admin',
+          method: 'Password',
+          status: 'Success'
+        });
+      }
+      return res;
+    } catch (err: any) {
+      if (!isDesktopEnv) {
+        const cleanEmail = String(email || '').trim().toLowerCase();
+        void recordWebLoginLog({
+          userId: 'system',
+          userName: cleanEmail ? cleanEmail.split('@')[0] : 'غير معروف',
+          userEmail: cleanEmail,
+          method: 'Password',
+          status: 'Failed',
+          identifier: cleanEmail,
+          reason: err?.code || err?.message || 'Login failed'
+        });
+      }
+      throw err;
     } finally {
       setIsLoading(false);
     }
@@ -357,6 +456,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (!matchedUser) {
+      void recordWebLoginLog({
+        userId: 'system',
+        userName: 'محاولة برمز PIN',
+        method: 'PIN',
+        status: 'Failed',
+        identifier: 'PIN',
+        reason: 'Invalid PIN code'
+      });
       throw new Error("Invalid PIN code. Please try again.");
     }
 
@@ -368,6 +475,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       permissions: mergedPermissions
     };
 
+    void recordWebLoginLog({
+      userId: authenticatedUser.id,
+      userName: authenticatedUser.name,
+      userEmail: authenticatedUser.email,
+      userRole: authenticatedUser.role,
+      method: 'PIN',
+      status: 'Success'
+    });
+
     setCurrentUser(authenticatedUser);
     setView('oms');
     localStorage.setItem('oms_pin_session_uid', authenticatedUser.id);
@@ -376,10 +492,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
       sessionGenerationRef.current++;
+      const loggedOutUser = currentUser;
+      const isDesktop = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
+      if (!isDesktop && loggedOutUser) {
+        await Promise.race([
+          recordWebLoginLog({
+            userId: loggedOutUser.id,
+            userName: loggedOutUser.name,
+            userEmail: loggedOutUser.email,
+            userRole: loggedOutUser.role,
+            method: 'Logout',
+            status: 'Success'
+          }),
+          new Promise(resolve => setTimeout(resolve, 350))
+        ]);
+      }
       localStorage.removeItem('oms_pin_session_uid');
       setCurrentUser(null);
       setView('website');
-      const isDesktop = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
       if (isDesktop) {
           setProducts([]);
           setOrders([]);
@@ -1152,11 +1282,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return mapped;
   }, [users]);
 
+  // Flush any offline/pending Web login logs once authenticated
+  useEffect(() => {
+    const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
+    if (isDesktopEnv || !currentUser || typeof NotificationService?.add !== 'function') return;
+    const pending = readPendingWebLoginLogs();
+    if (!pending.length) return;
+    let cancelled = false;
+    (async () => {
+      const remaining: LoginLog[] = [];
+      for (const item of pending) {
+        if (cancelled) return;
+        try {
+          await NotificationService.add(buildLoginLogNotificationPayload(item) as any);
+        } catch {
+          remaining.push(item);
+        }
+      }
+      writePendingWebLoginLogs(remaining);
+    })();
+    return () => { cancelled = true; };
+  }, [currentUser?.id]);
+
+  const loginLogs = useMemo<LoginLog[]>(() => {
+    const fromNotifications: LoginLog[] = (notifications || [])
+      .filter(n => n && n.messageKey === 'auth.login_log')
+      .map(n => {
+        const p: Record<string, any> = n.messageParams || {};
+        return {
+          id: n.id,
+          userId: String(p.userId || n.relatedId || ''),
+          userName: String(p.userName || 'Unknown'),
+          userEmail: String(p.userEmail || p.identifier || ''),
+          userRole: String(p.userRole || ''),
+          method: (p.method === 'PIN' || p.method === 'Logout' ? p.method : 'Password'),
+          status: (p.status === 'Failed' ? 'Failed' : 'Success'),
+          platform: (p.platform === 'Desktop' || p.platform === 'Tablet' ? p.platform : 'Web'),
+          identifier: String(p.identifier || ''),
+          reason: String(p.reason || ''),
+          date: String(p.date || n.date || '')
+        };
+      });
+
+    const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
+    const pendingWeb = isDesktopEnv ? [] : readPendingWebLoginLogs();
+    const merged = [...fromNotifications, ...pendingWeb];
+    const seen = new Set<string>();
+    return merged
+      .filter(item => {
+        if (!item.id || seen.has(item.id)) return false;
+        seen.add(item.id);
+        return true;
+      })
+      .sort((a, b) => (Date.parse(b.date || '') || 0) - (Date.parse(a.date || '') || 0));
+  }, [notifications]);
+
   const value = useMemo(() => ({
     isLoading, currentUser, view, setView, activeScreen, setActiveScreen, selectedItemId, setSelectedItemId,
     globalSearchQuery, setGlobalSearchQuery,
     isSidebarOpen, toggleSidebar, isMobileMenuOpen, toggleMobileMenu,
-    products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, requests, repairs, quotations, contracts,
+    products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, loginLogs, requests, repairs, quotations, contracts,
     login, loginWithPin, logout, register, sendPasswordResetEmail,
     addOrder, getOrderById, updateOrder, deleteOrder, addProduct, updateProduct, deleteProduct, toggleProductStatus,
     addCustomer, updateCustomer, deleteCustomer, addExpense, updateExpense, deleteExpense, addSupplier, updateSupplier, deleteSupplier, addDelivery, updateDelivery, updateDeliveryStatus, deleteDelivery, addDriver, deleteDriver,
@@ -1168,7 +1353,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     hasPermission, isAdmin: isAdminFlag
   }), [
     isLoading, currentUser, view, activeScreen, selectedItemId, globalSearchQuery, isSidebarOpen, isMobileMenuOpen,
-    products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, requests, repairs, quotations, contracts,
+    products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, loginLogs, requests, repairs, quotations, contracts,
     toggleSidebar, toggleMobileMenu, hasPermission, isAdminFlag
   ]);
 

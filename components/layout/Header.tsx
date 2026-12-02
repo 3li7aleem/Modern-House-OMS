@@ -27,7 +27,8 @@ import {
   PanelLeftOpen,
   Sparkles,
   Bot,
-  Cloud
+  Cloud,
+  History
 } from 'lucide-react';
 
 const Header: React.FC = () => {
@@ -69,7 +70,7 @@ const Header: React.FC = () => {
   }, []);
 
   const lowStockItems = products.filter(p => p.stock <= p.lowStockThreshold);
-  const unreadNotifications = notifications.filter(n => !n.read);
+  const unreadNotifications = notifications.filter(n => !n.read && n.messageKey !== 'auth.login_log');
   
   const notificationCount = lowStockItems.length + unreadNotifications.length;
 
@@ -419,6 +420,21 @@ const Header: React.FC = () => {
                     <UserIcon className="w-4 h-4 text-primary" />
                     <span>{t('auth.edit_profile')}</span>
                   </button>
+
+                  {currentUser?.permissions?.includes('users') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedItemId('login-logs');
+                        setActiveScreen('users');
+                        setIsUserDropdownOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition text-start"
+                    >
+                      <History className="w-4 h-4 text-primary" />
+                      <span>{language === 'ar' ? 'سجل تسجيل الدخول' : 'Login History'}</span>
+                    </button>
+                  )}
 
                   {/* Mobile Quick switches */}
                   <div className="sm:hidden border-t border-slate-100 dark:border-slate-800 my-1 pt-1">

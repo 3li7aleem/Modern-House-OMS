@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { LocalDatabase } = require('./database.cjs');
 const cloudSync = require('./cloudSync.cjs');
+const { recordLoginLog } = require('./loginLogger.cjs');
 
 async function withDatabase(run) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oms-cloudsync-test-'));
@@ -160,5 +161,48 @@ test('syncCollectionBidirectional pulls cloud orders/customers, resolves orderNu
     } finally {
       global.fetch = originalFetch;
     }
+  });
+});
+
+test('recordLoginLog persists read audit notifications safely without storing raw PINs or passwords', async () => {
+  await withDatabase(async db => {
+    const pushed = [];
+    const broadcasted = [];
+    const user = { id: 'u-admin', name: 'Master Admin', email: 'admin@modernhouse.bh', role: 'Admin' };
+
+    const okLog = recordLoginLog({
+      db,
+      platform: 'Desktop',
+      method: 'PIN',
+      status: 'Success',
+      user,
+      broadcastFn: cols => broadcasted.push(cols),
+      pushFn: (col, rec) => pushed.push({ col, rec })
+    });
+    assert.ok(okLog);
+    assert.equal(okLog.messageKey, 'auth.login_log');
+    assert.equal(okLog.read, true);
+    assert.equal(okLog.screen, 'users');
+    assert.equal(okLog.messageParams.platform, 'Desktop');
+    assert.equal(okLog.messageParams.method, 'PIN');
+    assert.equal(okLog.messageParams.status, 'Success');
+
+    const failPin = recordLoginLog({
+      db,
+      platform: 'Tablet',
+      method: 'PIN',
+      status: 'Failed',
+      identifier: '9876',
+      reason: 'Invalid PIN'
+    });
+    assert.equal(failPin.messageParams.identifier, 'PIN');
+    assert.equal(JSON.stringify(failPin).includes('9876'), false);
+
+    const normalized = cloudSync.normalizeForFirestore('notifications', okLog, db);
+    assert.equal(normalized.read, true);
+    assert.equal(normalized.messageKey, 'auth.login_log');
+    assert.equal(normalized.screen, 'users');
+    assert.deepEqual(broadcasted, [['notifications']]);
+    assert.equal(pushed.length, 1);
   });
 });
