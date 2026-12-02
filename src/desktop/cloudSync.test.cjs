@@ -1,0 +1,164 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { LocalDatabase } = require('./database.cjs');
+const cloudSync = require('./cloudSync.cjs');
+
+async function withDatabase(run) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oms-cloudsync-test-'));
+  const db = new LocalDatabase(path.join(dir, 'oms.sqlite'));
+  try {
+    return await run(db);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('normalizeForFirestore enforces integer stock and required product/order fields without stripping optional properties', () => {
+  const prod = cloudSync.normalizeForFirestore('products', {
+    id: 'p1',
+    name: 'Hob',
+    stock: '7.4',
+    lowStockThreshold: 2.2,
+    warrantyMonths: 12,
+    imageUrl: 'data:image/png;base64,abc'
+  });
+  assert.equal(prod.stock, 7);
+  assert.equal(prod.lowStockThreshold, 2);
+  assert.equal(prod.status, 'Active');
+  assert.equal(prod.imageUrl, 'data:image/png;base64,abc');
+  assert.equal(prod.id, undefined);
+
+  const firestoreFields = cloudSync.toFirestoreFields(prod);
+  assert.deepEqual(firestoreFields.stock, { integerValue: '7' });
+  assert.deepEqual(firestoreFields.lowStockThreshold, { integerValue: '2' });
+
+  const order = cloudSync.normalizeForFirestore('orders', {
+    id: 'o1',
+    orderNumber: 'ORD-1018',
+    customerId: 'c1',
+    customerName: 'MOHAMED HUSAIN',
+    deliveryFee: 2,
+    benefitPayRef: 'BP-999',
+    splitDetails: { cash: 10, card: 5 },
+    items: [{ productId: 'p1', quantity: 2, price: 12, vatPercent: 10, vatAmount: 2.4 }],
+    subtotal: 24,
+    total: 26.4
+  });
+  assert.equal(order.customerName, 'MOHAMED HUSAIN');
+  assert.equal(order.deliveryFee, 2);
+  assert.equal(order.benefitPayRef, 'BP-999');
+  assert.deepEqual(order.splitDetails, { cash: 10, card: 5 });
+
+  const parsed = cloudSync.parseFirestoreFields(cloudSync.toFirestoreFields(order));
+  assert.equal(parsed.deliveryFee, 2);
+  assert.equal(parsed.customerName, 'MOHAMED HUSAIN');
+  assert.deepEqual(parsed.splitDetails, { cash: 10, card: 5 });
+});
+
+test('syncCollectionBidirectional pulls cloud orders/customers, resolves orderNumber collisions, and avoids redundant PATCHes', async () => {
+  await withDatabase(async db => {
+    const cloudOrders = new Map([
+      ['cloud-1018', {
+        id: 'cloud-1018',
+        userId: 'web-user',
+        orderNumber: 'ORD-1018',
+        customerId: 'cust-1',
+        customerName: 'Web Buyer',
+        items: [{ productId: 'p1', quantity: 1, price: 12 }],
+        subtotal: 12,
+        discount: 0,
+        total: 12,
+        paymentMethod: 'Cash',
+        employeeId: 'web-user',
+        status: 'Completed',
+        date: '2026-12-02T05:07:28.000Z',
+        updateTime: '2026-12-02T05:07:29.000Z'
+      }]
+    ]);
+
+    // Unpushed local order with colliding ORD-1018 created after Cloud order
+    db.create('orders', {
+      orderNumber: 'ORD-1018',
+      customerId: 'Walk-in',
+      items: [{ productId: 'p1', quantity: 1, price: 12 }],
+      subtotal: 12,
+      discount: 0,
+      total: 12,
+      paymentMethod: 'Cash',
+      employeeId: 'local-admin',
+      status: 'Completed',
+      date: '2026-12-02T05:09:00.000Z'
+    }, 'local-dup');
+
+    const patchCalls = [];
+    const deleteCalls = [];
+    const originalFetch = global.fetch;
+    global.fetch = async (url, init = {}) => {
+      const sUrl = String(url);
+      if (sUrl.includes(':runQuery')) {
+        const docs = [...cloudOrders.values()].map(o => {
+          const { updateTime, ...rest } = o;
+          return {
+            document: {
+              name: `projects/p/databases/d/documents/orders/${o.id}`,
+              fields: cloudSync.toFirestoreFields(rest),
+              updateTime
+            }
+          };
+        });
+        return new Response(JSON.stringify(docs.length ? docs : [{ readTime: new Date().toISOString() }]), { status: 200 });
+      }
+      if (init.method === 'PATCH') {
+        const docId = decodeURIComponent(sUrl.split('/documents/orders/')[1].split('?')[0]);
+        const body = JSON.parse(init.body);
+        const parsed = cloudSync.parseFirestoreFields(body.fields);
+        parsed.id = docId;
+        parsed.updateTime = new Date(Date.now() + patchCalls.length * 1000).toISOString();
+        cloudOrders.set(docId, parsed);
+        patchCalls.push({ docId, orderNumber: parsed.orderNumber });
+        return new Response(JSON.stringify({ updateTime: parsed.updateTime }), { status: 200 });
+      }
+      if (init.method === 'DELETE') {
+        const docId = decodeURIComponent(sUrl.split('/documents/orders/')[1].split('?')[0]);
+        deleteCalls.push(docId);
+        cloudOrders.delete(docId);
+        return new Response('{}', { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    try {
+      cloudSync.setCloudSyncDisabled(false);
+
+      // Cycle 1: pulls cloud-1018 and bumps/pushes local-dup to ORD-1019
+      await cloudSync.syncCollectionBidirectional('orders', db, { pushLocal: true, reconcileRemovals: true });
+      const pulledCloud = db.get('orders', 'cloud-1018');
+      assert.equal(pulledCloud.orderNumber, 'ORD-1018');
+      assert.equal(pulledCloud.customerName, 'Web Buyer');
+
+      const bumpedLocal = db.get('orders', 'local-dup');
+      assert.equal(bumpedLocal.orderNumber, 'ORD-1019');
+      assert.equal(patchCalls.length, 1);
+      assert.deepEqual(patchCalls[0], { docId: 'local-dup', orderNumber: 'ORD-1019' });
+
+      // Cycle 2 (no changes): ZERO redundant PATCHes!
+      patchCalls.length = 0;
+      const changedAgain = await cloudSync.syncCollectionBidirectional('orders', db, { pushLocal: true, reconcileRemovals: true });
+      assert.equal(changedAgain, false);
+      assert.equal(patchCalls.length, 0);
+
+      // Local deletion propagates to Cloud via tombstone
+      cloudSync.markLocalDeleted(db, 'orders', 'cloud-1018');
+      db.delete('orders', 'cloud-1018');
+      await cloudSync.syncCollectionBidirectional('orders', db, { pushLocal: true, reconcileRemovals: true });
+      assert.deepEqual(deleteCalls, ['cloud-1018']);
+      assert.equal(cloudOrders.has('cloud-1018'), false);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+});

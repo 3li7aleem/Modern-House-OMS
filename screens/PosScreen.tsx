@@ -61,7 +61,7 @@ import { StorageImage } from '../components/StorageImage';
 const HELD_ORDERS_STORAGE_KEY = 'pos_held_orders_v1';
 
 const PosScreen: React.FC = () => {
-  const { products, customers, employees, addOrder, currentUser, orders, addCustomer, updateCustomerLoyalty } = useAppContext();
+  const { products, customers, employees, addOrder, getOrderById, currentUser, orders, addCustomer, updateCustomerLoyalty } = useAppContext();
   const { formatCurrency, t, language } = useTranslation();
 
   // Search and category filters
@@ -609,10 +609,10 @@ const PosScreen: React.FC = () => {
         playSuccessChime();
 
         try {
-          // Desktop receipts use the committed record and its actual order number.
+          // Receipts use the committed record and its actual order number.
           const receiptOrder: Order = window.omsDesktop
             ? await window.omsDesktop.call('get', 'orders', orderId)
-            : (orders.find(o => o.id === orderId) || {
+            : (orders.find(o => o.id === orderId) || (getOrderById ? await getOrderById(orderId) : null) || {
               ...orderData,
               id: orderId,
               orderNumber: (orderData as Partial<Order>).orderNumber || 'ORD-1001',

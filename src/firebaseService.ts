@@ -10,6 +10,8 @@ import {
   orderBy, 
   getDoc,
   getDocs,
+  getDocsFromServer,
+  runTransaction,
   where,
   Timestamp,
   serverTimestamp
@@ -263,19 +265,86 @@ export const getSignedUrl = async (path: string | undefined | null) => {
   return path || null;
 };
 
+const recentOrdersCache = new Map<string, Order>();
+
 /**
  * Specific Services
  */
 export const ProductService = {
   add: (product: Omit<Product, 'id'>) => createItem('products', product),
   update: (id: string, product: Partial<Product>) => updateItem('products', id, product),
+  adjustStock: async (id: string, delta: number, fallbackStock = 0): Promise<number> => {
+    try {
+      const docRef = doc(db, 'products', id);
+      const nextStock = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(docRef);
+        const currentStock = snap.exists()
+          ? Number(snap.data()?.stock ?? fallbackStock)
+          : Number(fallbackStock);
+        const computed = Math.max(0, Math.round(currentStock + Number(delta || 0)));
+        if (snap.exists()) {
+          tx.update(docRef, { stock: computed, updatedAt: serverTimestamp() });
+        }
+        return computed;
+      });
+      return nextStock;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
+      return Math.max(0, Math.round(fallbackStock + delta));
+    }
+  },
   delete: (id: string) => deleteItem('products', id),
 };
 
 export const OrderService = {
-  add: (order: Omit<Order, 'id'>) => createItem('orders', order),
+  add: async (order: Omit<Order, 'id'>) => {
+    const created = await createItem('orders', order);
+    if (created && created.id) {
+      recentOrdersCache.set(created.id, created as Order);
+    }
+    return created;
+  },
+  allocateNextOrderNumber: async (fallbackOrders: Order[] = []): Promise<string> => {
+    let docsToScan: Array<{ orderNumber?: string }> = fallbackOrders || [];
+    try {
+      const snap = await getDocsFromServer(collection(db, 'orders'));
+      docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
+    } catch {
+      try {
+        const snap = await getDocs(collection(db, 'orders'));
+        docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
+      } catch {}
+    }
+    let maxOrderSeq = 1000;
+    for (const o of docsToScan) {
+      if (o?.orderNumber) {
+        const m = String(o.orderNumber).match(/(\d+)/);
+        if (m) {
+          const n = parseInt(m[1], 10);
+          if (n >= maxOrderSeq && n < 999999) maxOrderSeq = n;
+        }
+      }
+    }
+    return `ORD-${maxOrderSeq + 1}`;
+  },
+  getById: async (id: string): Promise<Order | null> => {
+    if (!id) return null;
+    if (recentOrdersCache.has(id)) return recentOrdersCache.get(id)!;
+    try {
+      const snap = await getDoc(doc(db, 'orders', id));
+      if (snap.exists()) {
+        const loaded = convertDoc<Order>(snap);
+        recentOrdersCache.set(id, loaded);
+        return loaded;
+      }
+    } catch {}
+    return null;
+  },
   update: (id: string, order: Partial<Order>) => updateItem('orders', id, order),
-  delete: (id: string) => deleteItem('orders', id),
+  delete: (id: string) => {
+    recentOrdersCache.delete(id);
+    return deleteItem('orders', id);
+  },
 };
 
 export const CustomerService = {

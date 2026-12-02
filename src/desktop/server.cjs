@@ -2,9 +2,11 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
-let syncOrderToFirestore = null;
+let syncMutationToFirestore = null;
+let markLocalDeleted = null;
+let syncBidirectional = null;
 try {
-  ({ syncOrderToFirestore } = require('./cloudSync.cjs'));
+  ({ syncMutationToFirestore, markLocalDeleted, syncBidirectional } = require('./cloudSync.cjs'));
 } catch (e) {
   console.warn('Optional cloud sync module not loaded in server.cjs:', e.message);
 }
@@ -433,21 +435,55 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
           switch (method) {
             case 'list': result = db.list(collection, id); break;
             case 'get': result = db.get(collection, id); break;
-            case 'create': result = db.create(collection, id); break;
-            case 'update': result = db.update(collection, id, payload); break;
-            case 'delete': result = db.delete(collection, id); break;
-            case 'saveOrder':
-              result = db.saveOrder(collection, { ...id, userId: 'tablet' });
-              changed = ['orders', 'products', 'notifications', 'deliveries', 'requests', 'quotations'];
-              if (result && syncOrderToFirestore) syncOrderToFirestore(result).catch(() => {});
+            case 'syncNow': result = syncBidirectional ? await syncBidirectional(db, null, broadcastChange) : { ok: false }; break;
+            case 'create':
+              result = db.create(collection, id);
+              if (syncMutationToFirestore) syncMutationToFirestore({ method: 'create', collection, args: [collection, id], result, db }).catch(() => {});
               break;
-            case 'deleteOrder':
+            case 'update':
+              result = db.update(collection, id, payload);
+              if (syncMutationToFirestore) syncMutationToFirestore({ method: 'update', collection, args: [collection, id, payload], result, db }).catch(() => {});
+              break;
+            case 'delete':
+              if (markLocalDeleted) markLocalDeleted(db, collection, id);
+              result = db.delete(collection, id);
+              if (syncMutationToFirestore) syncMutationToFirestore({ method: 'delete', collection, args: [collection, id], result, db }).catch(() => {});
+              break;
+            case 'saveOrder': {
+              const opts = id || {};
+              const previousOrder = opts.id ? db.get('orders', opts.id) : null;
+              result = db.saveOrder(collection, { ...opts, userId: 'tablet' });
+              changed = ['orders', 'products', 'notifications', 'deliveries', 'requests', 'quotations'];
+              if (result && syncMutationToFirestore) {
+                syncMutationToFirestore({ method: 'saveOrder', collection: 'orders', args: [collection, opts], result, db, previousOrder }).catch(() => {});
+              }
+              break;
+            }
+            case 'deleteOrder': {
+              const existingOrd = db.get('orders', collection);
+              const linkedDels = (db.list('deliveries') || []).filter(d => d.orderId === collection).map(d => d.id);
+              if (markLocalDeleted) {
+                markLocalDeleted(db, 'orders', collection);
+                for (const delId of linkedDels) markLocalDeleted(db, 'deliveries', delId);
+              }
               result = db.deleteOrder(collection);
               changed = ['orders', 'products', 'deliveries'];
+              if (syncMutationToFirestore) {
+                syncMutationToFirestore({
+                  method: 'deleteOrder',
+                  collection: 'orders',
+                  args: [collection],
+                  result,
+                  db,
+                  previousOrder: { ...(existingOrd || {}), deliveries: linkedDels }
+                }).catch(() => {});
+              }
               break;
+            }
             case 'receivePurchaseOrder':
               result = db.receivePurchaseOrder(collection);
               changed = ['purchase_orders', 'products'];
+              if (syncMutationToFirestore) syncMutationToFirestore({ method: 'receivePurchaseOrder', collection: 'purchase_orders', args: [collection], result, db }).catch(() => {});
               break;
             case 'session': {
               const sessionUid = req.headers['x-oms-session'] || sessionUser || (typeof args[0] === 'string' ? args[0] : null);

@@ -1,128 +1,462 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
-let firebaseConfig = null;
-try {
-  const localCfgPath = path.join(__dirname, 'firebase-applet-config.json');
-  const rootCfgPath = path.resolve(__dirname, '../../firebase-applet-config.json');
-  if (fs.existsSync(localCfgPath)) {
-    firebaseConfig = JSON.parse(fs.readFileSync(localCfgPath, 'utf8'));
-  } else if (fs.existsSync(rootCfgPath)) {
-    firebaseConfig = JSON.parse(fs.readFileSync(rootCfgPath, 'utf8'));
+const SYNCED_COLLECTIONS = [
+  'products',
+  'customers',
+  'suppliers',
+  'drivers',
+  'orders',
+  'deliveries',
+  'expenses',
+  'purchase_orders',
+  'repairs',
+  'quotations',
+  'requests',
+  'notifications',
+  'contracts'
+];
+
+// Collections synced in parent->child dependency order
+const PULL_ORDER = [
+  'products',
+  'customers',
+  'suppliers',
+  'drivers',
+  'orders',
+  'deliveries',
+  'expenses',
+  'purchase_orders',
+  'repairs',
+  'quotations',
+  'requests',
+  'notifications',
+  'contracts'
+];
+
+const INTEGER_FIELDS = new Set([
+  'stock',
+  'lowStockThreshold',
+  'warrantyMonths',
+  'loyaltyPoints',
+  'points'
+]);
+
+const SKIP_REQUEST_PUSH_WHEN_UNAUTH = new Set();
+
+function loadFirebaseConfig() {
+  const candidates = [
+    path.join(__dirname, 'firebase-applet-config.json'),
+    path.join(__dirname, '..', '..', 'firebase-applet-config.json'),
+    ...(process.resourcesPath ? [
+      path.join(process.resourcesPath, 'firebase-applet-config.json'),
+      path.join(process.resourcesPath, 'app.asar', 'firebase-applet-config.json')
+    ] : [])
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        return JSON.parse(fs.readFileSync(p, 'utf8'));
+      }
+    } catch {}
   }
-} catch (e) {
-  console.warn('[CloudSync] Could not load firebase config:', e.message);
+  return null;
 }
 
-function parseFirestoreDoc(fields) {
-  if (!fields) return null;
-  const parseVal = (v) => {
-    if (!v) return null;
-    if ('stringValue' in v) return v.stringValue;
-    if ('doubleValue' in v) return Number(v.doubleValue);
-    if ('integerValue' in v) return Number(v.integerValue);
-    if ('booleanValue' in v) return Boolean(v.booleanValue);
-    if ('arrayValue' in v) return (v.arrayValue.values || []).map(parseVal);
-    if ('mapValue' in v) {
-      const res = {};
-      for (const [k, val] of Object.entries(v.mapValue.fields || {})) {
-        res[k] = parseVal(val);
-      }
-      return res;
-    }
-    return null;
-  };
+const firebaseConfig = loadFirebaseConfig();
+let syncInProgress = false;
+let syncDisabled = process.env.OMS_DISABLE_CLOUD_SYNC === '1';
+
+function setCloudSyncDisabled(disabled) {
+  syncDisabled = Boolean(disabled);
+}
+
+function getFirestoreBaseUrl() {
+  if (!firebaseConfig) return null;
+  return `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}`;
+}
+
+function parseFirestoreValue(val) {
+  if (!val || typeof val !== 'object') return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('booleanValue' in val) return val.booleanValue;
+  if ('timestampValue' in val) return val.timestampValue;
+  if ('nullValue' in val) return null;
+  if ('arrayValue' in val) return (val.arrayValue.values || []).map(parseFirestoreValue);
+  if ('mapValue' in val) return parseFirestoreFields(val.mapValue.fields || {});
+  return null;
+}
+
+function parseFirestoreFields(fields) {
   const obj = {};
+  if (!fields) return obj;
   for (const [k, v] of Object.entries(fields)) {
-    obj[k] = parseVal(v);
+    obj[k] = parseFirestoreValue(v);
   }
   return obj;
 }
 
-function toFirestoreValue(val) {
+function toFirestoreValue(val, keyName = '') {
   if (val === null || val === undefined) return { nullValue: null };
   if (typeof val === 'boolean') return { booleanValue: val };
   if (typeof val === 'number') {
-    return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+    if (!Number.isFinite(val)) return { doubleValue: 0 };
+    if (INTEGER_FIELDS.has(keyName) || Number.isInteger(val)) {
+      return { integerValue: String(Math.round(val)) };
+    }
+    return { doubleValue: val };
   }
   if (typeof val === 'string') return { stringValue: val };
+  if (val instanceof Date) return { stringValue: val.toISOString() };
   if (Array.isArray(val)) {
-    return { arrayValue: { values: val.map(toFirestoreValue) } };
+    return {
+      arrayValue: {
+        values: val.filter(v => v !== undefined).map(v => toFirestoreValue(v, ''))
+      }
+    };
   }
   if (typeof val === 'object') {
-    const fields = {};
-    for (const [k, v] of Object.entries(val)) {
-      if (v !== undefined) fields[k] = toFirestoreValue(v);
-    }
-    return { mapValue: { fields } };
+    return { mapValue: { fields: toFirestoreFields(val) } };
   }
   return { stringValue: String(val) };
 }
 
-/**
- * Pushes a local order to Firestore (Desktop -> Cloud)
- */
-async function syncOrderToFirestore(order) {
-  if (!firebaseConfig || !order) return false;
-  try {
-    const docId = order.id || order.orderNumber;
-    const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/orders/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
-    
-    const payload = {
-      fields: {
-        userId: { stringValue: order.userId || 'local-admin' },
-        orderNumber: { stringValue: order.orderNumber || docId },
-        customerId: { stringValue: order.customerId || 'walk-in' },
-        customerName: { stringValue: order.customerName || 'عميل نقدي' },
-        items: toFirestoreValue(order.items || []),
-        subtotal: { doubleValue: Number(order.subtotal || order.total || 0) },
-        discount: { doubleValue: Number(order.discount || 0) },
-        total: { doubleValue: Number(order.total || 0) },
-        paymentMethod: { stringValue: order.paymentMethod || 'Cash' },
-        employeeId: { stringValue: order.employeeId || order.userId || 'local-admin' },
-        status: { stringValue: order.status || 'Completed' },
-        date: { stringValue: order.date || new Date().toISOString() }
-      }
-    };
+function toFirestoreFields(obj) {
+  const fields = {};
+  if (!obj || typeof obj !== 'object') return fields;
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined || k.startsWith('_')) continue;
+    fields[k] = toFirestoreValue(v, k);
+  }
+  return fields;
+}
 
+function sortDeep(value) {
+  if (Array.isArray(value)) return value.map(sortDeep);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const k of Object.keys(value).sort()) {
+      if (value[k] !== undefined) out[k] = sortDeep(value[k]);
+    }
+    return out;
+  }
+  return value;
+}
+
+function computeContentHash(record, collection = null, db = null) {
+  if (!record || typeof record !== 'object') return '';
+  const base = collection ? normalizeForFirestore(collection, record, db) : { ...record };
+  const clone = { ...base };
+  delete clone.id;
+  delete clone.createdAt;
+  delete clone.updatedAt;
+  delete clone.updateTime;
+  delete clone.createTime;
+  delete clone._cloudUpdateTime;
+  return crypto.createHash('sha1').update(JSON.stringify(sortDeep(clone))).digest('hex');
+}
+
+function toMs(isoOrDate) {
+  if (!isoOrDate) return 0;
+  const ms = Date.parse(isoOrDate);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function ensureSyncMetaTable(db) {
+  if (!db || !db.db) return;
+  db.db.exec(`
+    CREATE TABLE IF NOT EXISTS cloud_sync_meta (
+      collection TEXT NOT NULL,
+      id TEXT NOT NULL,
+      remote_update_time TEXT,
+      local_updated_at TEXT,
+      content_hash TEXT,
+      tombstone INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (collection, id)
+    );
+  `);
+}
+
+function getSyncMeta(db, collection, id) {
+  if (!db || !db.db) return null;
+  ensureSyncMetaTable(db);
+  return db.db.prepare(
+    'SELECT collection, id, remote_update_time, local_updated_at, content_hash, tombstone FROM cloud_sync_meta WHERE collection = ? AND id = ?'
+  ).get(collection, id) || null;
+}
+
+function setSyncMeta(db, collection, id, { remoteUpdateTime = null, localUpdatedAt = null, contentHash = '', tombstone = 0 }) {
+  if (!db || !db.db) return;
+  ensureSyncMetaTable(db);
+  db.db.prepare(
+    `INSERT OR REPLACE INTO cloud_sync_meta (collection, id, remote_update_time, local_updated_at, content_hash, tombstone)
+     VALUES (?, ?, ?, ?, ?, ?)`
+  ).run(collection, id, remoteUpdateTime, localUpdatedAt, contentHash, tombstone ? 1 : 0);
+}
+
+function deleteSyncMeta(db, collection, id) {
+  if (!db || !db.db) return;
+  ensureSyncMetaTable(db);
+  db.db.prepare('DELETE FROM cloud_sync_meta WHERE collection = ? AND id = ?').run(collection, id);
+}
+
+function markLocalDeleted(db, collection, id) {
+  if (!db || !db.db || !collection || !id) return;
+  const existing = getSyncMeta(db, collection, id);
+  if (existing && !existing.tombstone) {
+    setSyncMeta(db, collection, id, {
+      remoteUpdateTime: existing.remote_update_time,
+      localUpdatedAt: new Date().toISOString(),
+      contentHash: existing.content_hash,
+      tombstone: 1
+    });
+  }
+}
+
+function resolveCustomerName(db, order) {
+  if (!order) return 'عميل نقدي';
+  if (order.customerId && order.customerId !== 'Walk-in' && order.customerId !== 'walk-in' && order.customerId !== 'cash') {
+    try {
+      const cust = db?.get ? db.get('customers', order.customerId) : null;
+      if (cust && cust.name) return String(cust.name);
+    } catch {}
+  }
+  return order.customerName || 'عميل نقدي';
+}
+
+function normalizeForFirestore(collection, record, db = null) {
+  const clean = {};
+  for (const [k, v] of Object.entries(record || {})) {
+    if (v !== undefined && k !== 'id' && !k.startsWith('_')) {
+      clean[k] = v;
+    }
+  }
+  const userId = String(clean.userId || 'local-admin');
+
+  switch (collection) {
+    case 'products':
+      return {
+        ...clean,
+        userId,
+        name: String(clean.name || clean.sku || 'Product').slice(0, 200),
+        sku: String(clean.sku ?? '').slice(0, 100),
+        barcode: String(clean.barcode ?? '').slice(0, 100),
+        category: String(clean.category || 'General').slice(0, 100),
+        supplierId: String(clean.supplierId ?? ''),
+        purchasePrice: Number(clean.purchasePrice || 0),
+        salePrice: Number(clean.salePrice || 0),
+        stock: Math.max(0, Math.round(Number(clean.stock || 0))),
+        lowStockThreshold: Math.max(0, Math.round(Number(clean.lowStockThreshold ?? 5))),
+        status: clean.status === 'Inactive' ? 'Inactive' : 'Active'
+      };
+    case 'orders':
+      return {
+        ...clean,
+        userId,
+        orderNumber: String(clean.orderNumber || record.id || '').slice(0, 100),
+        customerId: String(clean.customerId || 'Walk-in'),
+        customerName: resolveCustomerName(db, clean),
+        items: Array.isArray(clean.items) ? clean.items.slice(0, 100) : [],
+        subtotal: Number(clean.subtotal ?? clean.total ?? 0),
+        discount: Number(clean.discount ?? 0),
+        total: Number(clean.total ?? 0),
+        paymentMethod: String(clean.paymentMethod || 'Cash'),
+        employeeId: String(clean.employeeId || userId),
+        status: String(clean.status || 'Completed'),
+        date: String(clean.date || clean.createdAt || new Date().toISOString())
+      };
+    case 'customers':
+      return {
+        ...clean,
+        userId,
+        name: String(clean.name || 'Customer').slice(0, 200),
+        phone: String(clean.phone ?? '').slice(0, 30)
+      };
+    case 'suppliers':
+      return {
+        ...clean,
+        userId,
+        name: String(clean.name || 'Supplier').slice(0, 200),
+        contactPerson: String(clean.contactPerson || clean.name || '-'),
+        phone: String(clean.phone ?? '').slice(0, 30)
+      };
+    case 'drivers':
+      return {
+        ...clean,
+        userId,
+        name: String(clean.name || 'Driver').slice(0, 200)
+      };
+    case 'deliveries':
+      return {
+        ...clean,
+        userId,
+        orderId: String(clean.orderId || ''),
+        customerId: String(clean.customerId || 'Walk-in'),
+        address: String(clean.address || 'Unknown Address'),
+        status: String(clean.status || 'Pending')
+      };
+    case 'expenses':
+      return {
+        ...clean,
+        userId,
+        category: String(clean.category || 'General').slice(0, 100),
+        description: String(clean.description || '-').slice(0, 500),
+        amount: Number(clean.amount || 0)
+      };
+    case 'purchase_orders':
+      return {
+        ...clean,
+        userId,
+        poNumber: String(clean.poNumber || record.id || ''),
+        supplierId: String(clean.supplierId || ''),
+        items: Array.isArray(clean.items) ? clean.items : [],
+        totalAmount: Number(clean.totalAmount || 0),
+        status: String(clean.status || 'Pending')
+      };
+    case 'notifications':
+      return {
+        ...clean,
+        userId,
+        messageKey: String(clean.messageKey || 'notification'),
+        read: Boolean(clean.read),
+        date: String(clean.date || clean.createdAt || new Date().toISOString()),
+        screen: String(clean.screen || 'orders')
+      };
+    case 'requests':
+      return {
+        ...clean,
+        customerName: String(clean.customerName || 'Customer').slice(0, 200),
+        customerPhone: String(clean.customerPhone ?? ''),
+        items: Array.isArray(clean.items) ? clean.items : [],
+        status: String(clean.status || 'Pending')
+      };
+    default:
+      return { ...clean, userId };
+  }
+}
+
+async function queryFirestoreCollection(collection, limit = 2000) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled) return null;
+  const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collection }], limit } })
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter(item => item.document)
+    .map(item => ({
+      id: item.document.name.split('/').pop(),
+      ...parseFirestoreFields(item.document.fields),
+      _cloudUpdateTime: item.document.updateTime || item.document.createTime || null
+    }));
+}
+
+async function pushRecordToFirestore(collection, record, db = null) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled || !record || !record.id) return { ok: false, skipped: true };
+  if (SKIP_REQUEST_PUSH_WHEN_UNAUTH.has(collection)) return { ok: false, skipped: true };
+
+  try {
+    const docId = String(record.id);
+    const normalized = normalizeForFirestore(collection, record, db);
+    const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
     const res = await fetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ fields: toFirestoreFields(normalized) })
     });
 
     if (res.ok) {
-      console.log(`[CloudSync] Pushed order ${order.orderNumber} (${docId}) to Cloud.`);
+      const savedDoc = await res.json().catch(() => null);
+      const remoteUpdateTime = savedDoc?.updateTime || new Date().toISOString();
+      if (db && db.db) {
+        setSyncMeta(db, collection, docId, {
+          remoteUpdateTime,
+          localUpdatedAt: record.updatedAt || record.createdAt || new Date().toISOString(),
+          contentHash: computeContentHash(normalized, collection, db),
+          tombstone: 0
+        });
+      }
+      return { ok: true, remoteUpdateTime };
+    }
+
+    const errText = await res.text().catch(() => '');
+    if (res.status === 403 && (collection === 'contracts' || collection === 'requests')) {
+      SKIP_REQUEST_PUSH_WHEN_UNAUTH.add(collection);
+      console.warn(`[CloudSync] Firestore rules require authentication for ${collection} writes (${res.status}); skipping unauthenticated pushes for this session.`);
+      return { ok: false, status: res.status, permissionDenied: true };
+    }
+    console.warn(`[CloudSync] Push failed ${collection}/${docId} (${res.status}):`, errText.slice(0, 200));
+    return { ok: false, status: res.status };
+  } catch (err) {
+    console.warn(`[CloudSync] Push network error ${collection}/${record?.id}:`, err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
+async function deleteRecordFromFirestore(collection, docId, db = null) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled || !collection || !docId) return false;
+  try {
+    const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
+    const res = await fetch(url, { method: 'DELETE' });
+    if (res.ok || res.status === 404) {
+      if (db && db.db) deleteSyncMeta(db, collection, docId);
       return true;
-    } else {
-      const errText = await res.text();
-      console.warn(`[CloudSync] Failed to push order ${order.orderNumber}:`, errText);
+    }
+    if (res.status === 403 && (collection === 'contracts' || collection === 'requests')) {
+      if (db && db.db) deleteSyncMeta(db, collection, docId);
       return false;
     }
+    console.warn(`[CloudSync] Delete failed ${collection}/${docId} (${res.status})`);
+    return false;
   } catch (err) {
-    console.warn(`[CloudSync] Push error:`, err.message);
+    console.warn(`[CloudSync] Delete network error ${collection}/${docId}:`, err.message);
     return false;
   }
 }
 
-/**
- * Updates a product's stock in Firestore (Desktop -> Cloud)
- */
-async function syncProductStockToFirestore(productId, newStock) {
-  if (!firebaseConfig || !productId) return false;
+async function syncOrderToFirestore(order, db = null) {
+  const result = await pushRecordToFirestore('orders', order, db);
+  return Boolean(result && result.ok);
+}
+
+async function syncProductStockToFirestore(productId, newStock, db = null) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled || !productId) return false;
   try {
-    const patchUrl = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/products/${encodeURIComponent(productId)}?updateMask.fieldPaths=stock&key=${firebaseConfig.apiKey}`;
+    const patchUrl = `${base}/documents/products/${encodeURIComponent(productId)}?updateMask.fieldPaths=stock&key=${firebaseConfig.apiKey}`;
+    const safeStock = Math.max(0, Math.round(Number(newStock || 0)));
     const res = await fetch(patchUrl, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         fields: {
-          stock: { integerValue: String(Math.max(0, Math.floor(newStock))) }
+          stock: { integerValue: String(safeStock) }
         }
       })
     });
     if (res.ok) {
-      console.log(`[CloudSync] Updated stock in Firestore for product ${productId} to ${newStock}.`);
+      const savedDoc = await res.json().catch(() => null);
+      if (db && db.db) {
+        const localProd = db.get ? db.get('products', productId) : null;
+        if (localProd) {
+          setSyncMeta(db, 'products', productId, {
+            remoteUpdateTime: savedDoc?.updateTime || new Date().toISOString(),
+            localUpdatedAt: localProd.updatedAt || localProd.createdAt || null,
+            contentHash: computeContentHash(localProd, 'products', db),
+            tombstone: 0
+          });
+        }
+      }
       return true;
     }
   } catch (err) {
@@ -131,161 +465,335 @@ async function syncProductStockToFirestore(productId, newStock) {
   return false;
 }
 
-/**
- * Pulls all orders from Firestore into local SQLite (Cloud -> Desktop)
- */
-async function pullOrdersFromFirestore(db, win) {
-  if (!firebaseConfig || !db || !db.db) return 0;
-  try {
-    const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents:runQuery?key=${firebaseConfig.apiKey}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'orders' }] } })
-    });
-
-    if (!res.ok) return 0;
-
-    const data = await res.json();
-    if (!Array.isArray(data)) return 0;
-
-    const remoteOrders = data.filter(d => d.document).map(d => ({
-      id: d.document.name.split('/').pop(),
-      ...parseFirestoreDoc(d.document.fields)
-    }));
-
-    if (remoteOrders.length === 0) return 0;
-
-    const localRows = db.db.prepare('SELECT id, data FROM records WHERE collection = ?').all('orders');
-    const localMap = new Map();
-    for (const r of localRows) {
-      try {
-        localMap.set(r.id, JSON.parse(r.data));
-      } catch {}
-    }
-
-    let changedCount = 0;
-    const insertStmt = db.db.prepare('INSERT OR REPLACE INTO records VALUES (?, ?, ?)');
-
-    for (const rOrder of remoteOrders) {
-      const existing = localMap.get(rOrder.id);
-      
-      // Check if order is new or updated
-      if (!existing || existing.orderNumber !== rOrder.orderNumber || existing.status !== rOrder.status || Number(existing.total) !== Number(rOrder.total)) {
-        insertStmt.run('orders', rOrder.id, JSON.stringify(rOrder));
-        changedCount++;
+function getNextOrderNumber(cloudOrders, localOrders) {
+  let maxSeq = 1000;
+  for (const list of [cloudOrders, localOrders]) {
+    for (const o of list || []) {
+      const m = String(o?.orderNumber || '').match(/(\d+)/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n >= maxSeq && n < 999999) maxSeq = n;
       }
     }
-
-    if (changedCount > 0) {
-      console.log(`[CloudSync] Pulled and synced ${changedCount} orders from Cloud into local SQLite.`);
-      if (win && !win.isDestroyed()) {
-        win.webContents.send('oms:changed', 'orders');
-        win.webContents.send('oms:changed', 'products');
-      }
-    }
-
-    return changedCount;
-  } catch (err) {
-    console.warn('[CloudSync] Pull error:', err.message);
-    return 0;
   }
+  return `ORD-${maxSeq + 1}`;
 }
 
-/**
- * Synchronizes product stocks and catalog between Firestore and local SQLite
- */
-async function syncProductsBidirectional(db, win) {
-  if (!firebaseConfig || !db || !db.db) return;
-  try {
-    const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents:runQuery?key=${firebaseConfig.apiKey}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'products' }], limit: 300 } })
-    });
+async function syncCollectionBidirectional(collection, db, { pushLocal = true, reconcileRemovals = true } = {}) {
+  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  ensureSyncMetaTable(db);
 
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!Array.isArray(data)) return;
+  const cloudDocs = await queryFirestoreCollection(collection, 2000);
+  if (!cloudDocs || !db || !db.db) return false;
 
-    const fireProds = data.filter(d => d.document).map(d => ({
-      id: d.document.name.split('/').pop(),
-      ...parseFirestoreDoc(d.document.fields)
-    }));
+  const cloudMap = new Map(cloudDocs.map(d => [d.id, d]));
+  const localRows = db.db.prepare('SELECT id, data FROM records WHERE collection = ?').all(collection);
+  const localMap = new Map();
+  for (const r of localRows) {
+    try {
+      const parsed = JSON.parse(r.data);
+      if (parsed && parsed.id) localMap.set(parsed.id, parsed);
+    } catch {}
+  }
 
-    const localRows = db.db.prepare('SELECT id, data FROM records WHERE collection = ?').all('products');
-    const localMap = new Map();
-    for (const r of localRows) {
-      try {
-        localMap.set(r.id, JSON.parse(r.data));
-      } catch {}
+  const upsertStmt = db.db.prepare('INSERT OR REPLACE INTO records (collection, id, data) VALUES (?, ?, ?)');
+  const deleteStmt = db.db.prepare('DELETE FROM records WHERE collection = ? AND id = ?');
+
+  let localChangedCount = 0;
+
+  // 1. Handle records present in Cloud
+  for (const cloudDoc of cloudDocs) {
+    if (!db || !db.db) return false;
+    const id = cloudDoc.id;
+    const remoteUpdateTime = cloudDoc._cloudUpdateTime || null;
+    const cleanCloud = { ...cloudDoc };
+    delete cleanCloud._cloudUpdateTime;
+
+    const meta = getSyncMeta(db, collection, id);
+    const localDoc = localMap.get(id);
+
+    // If locally deleted tombstone exists, propagate deletion to Cloud
+    if (!localDoc && meta && meta.tombstone === 1) {
+      await deleteRecordFromFirestore(collection, id, db);
+      continue;
     }
 
-    let productsUpdated = false;
-    const updateStmt = db.db.prepare('INSERT OR REPLACE INTO records VALUES (?, ?, ?)');
+    const cloudHash = computeContentHash(cleanCloud, collection, db);
 
-    for (const fp of fireProds) {
-      const lp = localMap.get(fp.id);
-      if (lp) {
-        if (Number(lp.stock) !== Number(fp.stock)) {
-          lp.stock = Number(fp.stock);
-          updateStmt.run('products', lp.id, JSON.stringify(lp));
-          productsUpdated = true;
-        }
-      } else {
-        updateStmt.run('products', fp.id, JSON.stringify(fp));
-        productsUpdated = true;
+    if (!localDoc) {
+      // Newly created in Cloud -> Pull to SQLite
+      upsertStmt.run(collection, id, JSON.stringify(cleanCloud));
+      setSyncMeta(db, collection, id, {
+        remoteUpdateTime,
+        localUpdatedAt: cleanCloud.updatedAt || cleanCloud.createdAt || null,
+        contentHash: cloudHash,
+        tombstone: 0
+      });
+      localMap.set(id, cleanCloud);
+      localChangedCount++;
+      continue;
+    }
+
+    const localHash = computeContentHash(localDoc, collection, db);
+    const localUpdatedAt = localDoc.updatedAt || localDoc.createdAt || localDoc.date || null;
+
+    if (localHash === cloudHash) {
+      if (!meta || meta.remote_update_time !== remoteUpdateTime || meta.content_hash !== cloudHash) {
+        setSyncMeta(db, collection, id, {
+          remoteUpdateTime,
+          localUpdatedAt,
+          contentHash: cloudHash,
+          tombstone: 0
+        });
+      }
+      continue;
+    }
+
+    const cloudTs = toMs(cleanCloud.updatedAt || remoteUpdateTime || cleanCloud.createdAt || cleanCloud.date);
+    const localTs = toMs(localDoc.updatedAt || localDoc.createdAt || localDoc.date);
+
+    const cloudChangedSinceSync = !meta || (remoteUpdateTime && remoteUpdateTime !== meta.remote_update_time && cloudHash !== meta.content_hash);
+    const localChangedSinceSync = Boolean(meta && (localHash !== meta.content_hash || (localUpdatedAt && localUpdatedAt !== meta.local_updated_at)));
+
+    let winner = 'cloud';
+    if (!meta) {
+      // First-time link: prefer whichever timestamp is strictly newer (except keep cloud customerName intact unless local newer)
+      winner = localTs > cloudTs ? 'local' : 'cloud';
+    } else if (localChangedSinceSync && !cloudChangedSinceSync) {
+      winner = 'local';
+    } else if (cloudChangedSinceSync && !localChangedSinceSync) {
+      winner = 'cloud';
+    } else if (localChangedSinceSync && cloudChangedSinceSync) {
+      winner = localTs > cloudTs ? 'local' : 'cloud';
+    }
+
+    if (winner === 'cloud') {
+      // Merge cleanly: keep any enriched fields on Cloud, ensure id matches
+      const merged = { ...cleanCloud, id };
+      upsertStmt.run(collection, id, JSON.stringify(merged));
+      setSyncMeta(db, collection, id, {
+        remoteUpdateTime,
+        localUpdatedAt: merged.updatedAt || merged.createdAt || null,
+        contentHash: cloudHash,
+        tombstone: 0
+      });
+      localMap.set(id, merged);
+      localChangedCount++;
+    } else if (pushLocal) {
+      await pushRecordToFirestore(collection, localDoc, db);
+    }
+  }
+
+  // 2. Handle records present ONLY in Local SQLite
+  const allCloudOrders = collection === 'orders' ? cloudDocs : null;
+  for (const [id, localDoc] of localMap.entries()) {
+    if (!db || !db.db) return false;
+    if (cloudMap.has(id)) continue;
+
+    const meta = getSyncMeta(db, collection, id);
+    if (meta && meta.tombstone === 0) {
+      // Was previously synced from/to Cloud, and is now gone from Cloud -> Deleted remotely
+      if (reconcileRemovals) {
+        deleteStmt.run(collection, id);
+        deleteSyncMeta(db, collection, id);
+        localChangedCount++;
+      }
+      continue;
+    }
+
+    if (meta && meta.tombstone === 1) {
+      deleteSyncMeta(db, collection, id);
+      continue;
+    }
+
+    if (!pushLocal) continue;
+
+    // Never synced to Cloud yet -> push new local record!
+    let recordToPush = localDoc;
+    if (collection === 'orders') {
+      const duplicateNumInCloud = allCloudOrders.some(co => co.id !== id && co.orderNumber && co.orderNumber === localDoc.orderNumber);
+      if (duplicateNumInCloud) {
+        const nextNum = getNextOrderNumber(allCloudOrders, [...localMap.values()]);
+        recordToPush = { ...localDoc, orderNumber: nextNum, updatedAt: new Date().toISOString() };
+        upsertStmt.run('orders', id, JSON.stringify(recordToPush));
+        allCloudOrders.push(recordToPush);
+        localMap.set(id, recordToPush);
+        localChangedCount++;
       }
     }
 
-    if (productsUpdated && win && !win.isDestroyed()) {
-      win.webContents.send('oms:changed', 'products');
+    // Never push an obvious legacy duplicate product whose SKU is already in Cloud under a different ID
+    if (collection === 'products' && localDoc.sku && cloudDocs.some(cd => cd.sku === localDoc.sku)) {
+      continue;
     }
-  } catch (err) {
-    console.warn('[CloudSync] syncProductsBidirectional error:', err.message);
+
+    await pushRecordToFirestore(collection, recordToPush, db);
   }
+
+  return localChangedCount > 0;
 }
 
-/**
- * Pushes any local orders that might be missing in Firestore
- */
+async function pullOrdersFromFirestore(db, win, broadcastFn = null) {
+  const changed = await syncCollectionBidirectional('orders', db, { pushLocal: false, reconcileRemovals: true });
+  if (changed) {
+    if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'orders');
+    if (typeof broadcastFn === 'function') broadcastFn(['orders']);
+  }
+  return changed;
+}
+
+async function syncProductsBidirectional(db, win, broadcastFn = null) {
+  const changed = await syncCollectionBidirectional('products', db, { pushLocal: true, reconcileRemovals: true });
+  if (changed) {
+    if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'products');
+    if (typeof broadcastFn === 'function') broadcastFn(['products']);
+  }
+  return changed;
+}
+
 async function syncAllLocalOrders(db) {
-  if (!db || typeof db.raw !== 'function') return;
+  // Push only unsynced or locally modified orders instead of blindly overwriting every Cloud order
+  await syncCollectionBidirectional('orders', db, { pushLocal: true, reconcileRemovals: false });
+}
+
+async function syncMutationToFirestore({ method, collection, args = [], result, db, previousOrder = null }) {
+  if (!firebaseConfig || syncDisabled) return;
   try {
-    const orders = db.raw('orders') || [];
-    for (const order of orders) {
-      await syncOrderToFirestore(order);
+    switch (method) {
+      case 'create':
+      case 'update':
+        if (result && result.id && SYNCED_COLLECTIONS.includes(collection)) {
+          await pushRecordToFirestore(collection, result, db);
+        }
+        break;
+      case 'delete':
+        if (collection && args[1] && SYNCED_COLLECTIONS.includes(collection)) {
+          await deleteRecordFromFirestore(collection, args[1], db);
+        }
+        break;
+      case 'saveOrder':
+        if (result && result.id) {
+          await pushRecordToFirestore('orders', result, db);
+          const touchedPids = new Set();
+          for (const it of (result.items || [])) {
+            if (it?.productId && !it.productId.startsWith('custom_')) touchedPids.add(it.productId);
+          }
+          for (const it of (previousOrder?.items || [])) {
+            if (it?.productId && !it.productId.startsWith('custom_')) touchedPids.add(it.productId);
+          }
+          for (const pid of touchedPids) {
+            const prod = db.get('products', pid);
+            if (prod) await syncProductStockToFirestore(prod.id, prod.stock, db);
+          }
+          // Push linked deliveries created/updated during saveOrder
+          const deliveries = (db.list('deliveries') || []).filter(d => d.orderId === result.id);
+          for (const d of deliveries) {
+            await pushRecordToFirestore('deliveries', d, db);
+          }
+          // Push linked quotation / request updates if passed in options
+          const opts = args[1] || {};
+          if (opts.quotationId) {
+            const q = db.get('quotations', opts.quotationId);
+            if (q) await pushRecordToFirestore('quotations', q, db);
+          }
+          if (opts.requestId) {
+            const r = db.get('requests', opts.requestId);
+            if (r) await pushRecordToFirestore('requests', r, db);
+          }
+          // Push newly created notifications from the last few seconds
+          const recentCut = Date.now() - 10000;
+          const notifs = (db.list('notifications') || []).filter(n => toMs(n.date || n.createdAt) >= recentCut);
+          for (const n of notifs) {
+            await pushRecordToFirestore('notifications', n, db);
+          }
+        }
+        break;
+      case 'deleteOrder':
+        if (result && result.id) {
+          await deleteRecordFromFirestore('orders', result.id, db);
+          if (Array.isArray(result.items)) {
+            const seenPids = new Set();
+            for (const it of result.items) {
+              if (it?.productId && !it.productId.startsWith('custom_') && !seenPids.has(it.productId)) {
+                seenPids.add(it.productId);
+                const prod = db.get('products', it.productId);
+                if (prod) await syncProductStockToFirestore(prod.id, prod.stock, db);
+              }
+            }
+          }
+          if (previousOrder && Array.isArray(previousOrder.deliveries)) {
+            for (const delId of previousOrder.deliveries) {
+              await deleteRecordFromFirestore('deliveries', delId, db);
+            }
+          }
+        }
+        break;
+      case 'receivePurchaseOrder':
+        if (result && result.id) {
+          await pushRecordToFirestore('purchase_orders', result, db);
+          if (Array.isArray(result.items)) {
+            const seenPids = new Set();
+            for (const it of result.items) {
+              if (it?.productId && !seenPids.has(it.productId)) {
+                seenPids.add(it.productId);
+                const prod = db.get('products', it.productId);
+                if (prod) await syncProductStockToFirestore(prod.id, prod.stock, db);
+              }
+            }
+          }
+        }
+        break;
     }
   } catch (err) {
-    console.warn('[CloudSync] syncAllLocalOrders error:', err.message);
+    console.warn(`[CloudSync] syncMutationToFirestore (${method}) error:`, err.message);
   }
 }
 
-let syncInProgress = false;
-
-/**
- * Full bidirectional sync cycle: Pulls orders & reconciles product stocks in real time
- */
-async function syncBidirectional(db, win) {
-  if (syncInProgress) return;
+async function syncBidirectional(db, win, broadcastFn = null) {
+  if (syncInProgress || syncDisabled || !firebaseConfig || !db || !db.db) {
+    return { skipped: true, changedCollections: [] };
+  }
   syncInProgress = true;
+  const changedCollections = [];
   try {
-    await pullOrdersFromFirestore(db, win);
-    await syncProductsBidirectional(db, win);
-    await syncAllLocalOrders(db);
+    for (const col of PULL_ORDER) {
+      const changed = await syncCollectionBidirectional(col, db, { pushLocal: true, reconcileRemovals: true });
+      if (changed) {
+        changedCollections.push(col);
+        if (win && !win.isDestroyed()) {
+          win.webContents.send('oms:changed', col);
+        }
+      }
+    }
+    if (changedCollections.length > 0 && typeof broadcastFn === 'function') {
+      broadcastFn(changedCollections);
+    }
+    return { ok: true, changedCollections };
   } catch (e) {
     console.warn('[CloudSync] Bidirectional sync cycle error:', e.message);
+    return { ok: false, error: e.message, changedCollections };
   } finally {
     syncInProgress = false;
   }
 }
 
 module.exports = {
+  SYNCED_COLLECTIONS,
   syncOrderToFirestore,
   syncProductStockToFirestore,
+  syncAllLocalOrders,
   pullOrdersFromFirestore,
   syncProductsBidirectional,
-  syncAllLocalOrders,
-  syncBidirectional
+  syncCollectionBidirectional,
+  pushRecordToFirestore,
+  deleteRecordFromFirestore,
+  markLocalDeleted,
+  syncMutationToFirestore,
+  syncBidirectional,
+  setCloudSyncDisabled,
+  parseFirestoreFields,
+  toFirestoreFields,
+  normalizeForFirestore,
+  computeContentHash,
+  ensureSyncMetaTable
 };

@@ -6,7 +6,14 @@ const { pathToFileURL } = require('node:url');
 const { LocalDatabase } = require('./database.cjs');
 const { createInstallation } = require('./installation.cjs');
 const { createBackupManager } = require('./backups.cjs');
-const { syncOrderToFirestore, syncProductStockToFirestore, syncAllLocalOrders, pullOrdersFromFirestore, syncBidirectional } = require('./cloudSync.cjs');
+const {
+  syncBidirectional,
+  syncProductsBidirectional,
+  pullOrdersFromFirestore,
+  syncMutationToFirestore,
+  markLocalDeleted,
+  setCloudSyncDisabled
+} = require('./cloudSync.cjs');
 let createTabletServer = null;
 try {
   ({ createTabletServer } = require('./server.cjs'));
@@ -14,6 +21,9 @@ try {
   console.warn('Optional tablet server module not available:', e.message);
 }
 const smokeTest = process.argv.includes('--smoke-test');
+if (smokeTest || process.env.OMS_TEST_DATA_DIR) {
+  setCloudSyncDisabled(true);
+}
 if (smokeTest && !process.env.OMS_TEST_DATA_DIR) {
   console.error('Smoke tests require an isolated OMS_TEST_DATA_DIR.');
   app.exit(2);
@@ -158,8 +168,9 @@ if (locked) app.whenReady().then(async () => {
   backups = createBackupManager({ directory: path.join(installation.dataDirectory, 'backups'), exportBackup: () => db.exportBackup(), onError: reportBackupError, intervalMs: smokeTest ? 200 : 15 * 60 * 1000 });
   backups.start();
   if (!smokeTest) {
-    setTimeout(() => { syncBidirectional(db, win).catch(() => {}); }, 2000);
-    setInterval(() => { syncBidirectional(db, win).catch(() => {}); }, 5000);
+    const runCloudSync = () => syncBidirectional(db, win, cols => tabletServer && tabletServer.broadcastChange(cols)).catch(() => {});
+    setTimeout(runCloudSync, 1500);
+    setInterval(runCloudSync, 5000);
   }
   if (!smokeTest && typeof createTabletServer === 'function') {
     try {
@@ -205,6 +216,10 @@ if (locked) app.whenReady().then(async () => {
     if (details.url.includes('firestore.googleapis.com') || details.url.includes('firebaseio.com')) {
       return callback({ cancel: false });
     }
+    // Allow Modern House Cloud Showroom / Version check
+    if (details.url.includes('modern-house-oms.vercel.app')) {
+      return callback({ cancel: false });
+    }
     // Allow local tablet connections
     if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?\//.test(details.url)) {
       return callback({ cancel: false });
@@ -228,7 +243,7 @@ if (locked) app.whenReady().then(async () => {
   });
   win.webContents.on('will-navigate', (event, url) => { if (url.split('#')[0] !== entryURL) { event.preventDefault(); external(url); } });
   win.on('focus', () => {
-    syncBidirectional(db, win).catch(() => {});
+    syncBidirectional(db, win, cols => tabletServer && tabletServer.broadcastChange(cols)).catch(() => {});
   });
   ipcMain.on('oms:preferences', event => {
     try { trusted(event); event.returnValue = db.preferences(); } catch { event.returnValue = {}; }
@@ -243,62 +258,60 @@ if (locked) app.whenReady().then(async () => {
     const [collection, id, payload] = args;
     let result;
     let changed = [collection];
+    const broadcast = cols => tabletServer && tabletServer.broadcastChange(cols);
     switch (method) {
       case 'list': return db.list(collection, id);
       case 'get': return db.get(collection, id);
-      case 'create': result = db.create(collection, id); break;
+      case 'syncNow': return await syncBidirectional(db, win, broadcast);
+      case 'create':
+        result = db.create(collection, id);
+        syncMutationToFirestore({ method: 'create', collection, args: [collection, id], result, db }).catch(() => {});
+        break;
       case 'update':
         result = db.update(collection, id, payload);
-        if (collection === 'products' && payload && typeof payload.stock === 'number') {
-          syncProductStockToFirestore(id, payload.stock).catch(() => {});
-        }
+        syncMutationToFirestore({ method: 'update', collection, args: [collection, id, payload], result, db }).catch(() => {});
         break;
-      case 'delete': result = db.delete(collection, id); break;
-      case 'saveOrder':
-        await pullOrdersFromFirestore(db, win).catch(() => {});
-        result = db.saveOrder(collection, { ...id, userId: activeUser || 'local-admin' });
+      case 'delete':
+        markLocalDeleted(db, collection, id);
+        result = db.delete(collection, id);
+        syncMutationToFirestore({ method: 'delete', collection, args: [collection, id], result, db }).catch(() => {});
+        break;
+      case 'saveOrder': {
+        await Promise.race([
+          Promise.all([
+            pullOrdersFromFirestore(db, win, broadcast).catch(() => {}),
+            syncProductsBidirectional(db, win, broadcast).catch(() => {})
+          ]),
+          new Promise(resolve => setTimeout(resolve, 1200))
+        ]);
+        const opts = id || {};
+        const previousOrder = opts.id ? db.get('orders', opts.id) : null;
+        result = db.saveOrder(collection, { ...opts, userId: activeUser || 'local-admin' });
         changed = ['orders', 'products', 'notifications', 'deliveries', 'requests', 'quotations'];
-        if (result) {
-          syncOrderToFirestore(result).catch(() => {});
-          if (Array.isArray(result.items)) {
-            for (const it of result.items) {
-              if (it && it.productId) {
-                const prod = db.get('products', it.productId);
-                if (prod && typeof prod.stock === 'number') {
-                  syncProductStockToFirestore(it.productId, prod.stock).catch(() => {});
-                }
-              }
-            }
-          }
-        }
+        syncMutationToFirestore({ method: 'saveOrder', collection: 'orders', args: [collection, opts], result, db, previousOrder }).catch(() => {});
         break;
-      case 'deleteOrder':
+      }
+      case 'deleteOrder': {
+        const existingOrd = db.get('orders', collection);
+        const linkedDels = (db.list('deliveries') || []).filter(d => d.orderId === collection).map(d => d.id);
+        markLocalDeleted(db, 'orders', collection);
+        for (const delId of linkedDels) markLocalDeleted(db, 'deliveries', delId);
         result = db.deleteOrder(collection);
         changed = ['orders', 'products', 'deliveries'];
-        if (result && Array.isArray(result.items)) {
-          for (const it of result.items) {
-            if (it && it.productId) {
-              const prod = db.get('products', it.productId);
-              if (prod && typeof prod.stock === 'number') {
-                syncProductStockToFirestore(it.productId, prod.stock).catch(() => {});
-              }
-            }
-          }
-        }
+        syncMutationToFirestore({
+          method: 'deleteOrder',
+          collection: 'orders',
+          args: [collection],
+          result,
+          db,
+          previousOrder: { ...(existingOrd || {}), deliveries: linkedDels }
+        }).catch(() => {});
         break;
+      }
       case 'receivePurchaseOrder':
         result = db.receivePurchaseOrder(collection);
         changed = ['purchase_orders', 'products'];
-        if (result && Array.isArray(result.items)) {
-          for (const it of result.items) {
-            if (it && it.productId) {
-              const prod = db.get('products', it.productId);
-              if (prod && typeof prod.stock === 'number') {
-                syncProductStockToFirestore(it.productId, prod.stock).catch(() => {});
-              }
-            }
-          }
-        }
+        syncMutationToFirestore({ method: 'receivePurchaseOrder', collection: 'purchase_orders', args: [collection], result, db }).catch(() => {});
         break;
       case 'session': return activeUser ? db.get('users', activeUser) : null;
       case 'callGemini': {

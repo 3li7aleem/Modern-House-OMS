@@ -27,7 +27,10 @@ const service = (collection: string) => ({
   delete: (id: string) => deleteItem(collection, id)
 });
 export const ProductService = service('products');
-export const OrderService = service('orders');
+export const OrderService = {
+  ...service('orders'),
+  getById: (id: string) => api().call('get', 'orders', id)
+};
 export const CustomerService = service('customers');
 export const ExpenseService = service('expenses');
 export const SupplierService = service('suppliers');

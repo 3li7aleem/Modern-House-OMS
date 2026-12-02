@@ -70,7 +70,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     // Check for latest version
-    const currentAppVersion = '1.1.0';
+    const currentAppVersion = '1.3.0';
     const checkUrl = typeof window !== 'undefined' && window.location.origin.includes('vercel.app')
       ? '/version.json'
       : 'https://modern-house-oms.vercel.app/version.json';

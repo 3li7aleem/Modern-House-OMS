@@ -14,6 +14,10 @@ const configScript = html.match(/<script>\s*(tailwind\.config\s*=[\s\S]*?)<\/scr
 if (!configScript) throw new Error('Tailwind theme was not found');
 const theme = { tailwind: {} };
 vm.runInNewContext(configScript, theme);
+const firebaseConfigSrc = path.join(root, 'firebase-applet-config.json');
+if (typeof fs.existsSync === 'function' && fs.existsSync(firebaseConfigSrc)) {
+  fs.copyFileSync(firebaseConfigSrc, path.join(here, 'firebase-applet-config.json'));
+}
 await build({
   configFile: false, root, base: './',
   plugins: [
@@ -32,7 +36,10 @@ await build({
         if (id === path.join(root, 'index.css').replaceAll('\\', '/')) return fs.readFileSync(id, 'utf8').replace(/@import\s+url\([^)]*\)\s*;/g, '');
       },
       transformIndexHtml: { order: 'pre', handler(source) {
-        return source.replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+        return source
+          .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
+          .replace(/<link[^>]+fonts\.googleapis\.com[^>]*>/gi, '')
+          .replace(/<link[^>]+fonts\.gstatic\.com[^>]*>/gi, '')
           .replace('</head>', `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'none'; frame-src 'self' blob:;">\n</head>`)
           .replace('</body>', '<script type="module" src="/src/desktop/entry.ts"></script></body>');
       } }

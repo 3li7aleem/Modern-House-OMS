@@ -164,6 +164,11 @@ input, select, textarea, button {
   border-color: #1e293b;
 }
 
+.outline-hidden {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
 /* --- Visual Effects & Micro-Interactions --- */
 @keyframes shake {
   0%, 100% { transform: translateX(0); }

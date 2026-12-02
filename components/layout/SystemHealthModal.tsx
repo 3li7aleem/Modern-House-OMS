@@ -32,6 +32,13 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
     setChecking(true);
     setCloudStatus('checking');
     try {
+      const win: any = typeof window !== 'undefined' ? window : {};
+      if (win.omsDesktop && typeof win.omsDesktop.call === 'function') {
+        const syncRes = await win.omsDesktop.call('syncNow').catch(() => null);
+        if (syncRes && syncRes.ok) {
+          setCloudStatus('connected');
+        }
+      }
       // Ping cloud version manifest
       const res = await fetch('https://modern-house-oms.vercel.app/version.json', { 
         method: 'GET',
@@ -40,10 +47,9 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
       if (res.ok) {
         setCloudStatus('connected');
       } else {
-        setCloudStatus('offline');
+        setCloudStatus(prev => (prev === 'connected' ? 'connected' : 'offline'));
       }
     } catch {
-      // If offline or CORS restricted
       setCloudStatus('offline');
     } finally {
       setChecking(false);
@@ -225,7 +231,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-            <span>{checking ? (isAr ? 'جارٍ الفحص...' : 'Checking...') : (isAr ? 'إعادة الفحص الآن' : 'Recheck Now')}</span>
+            <span>{checking ? (isAr ? 'جارٍ الفحص والمزامنة...' : 'Syncing...') : (isAr ? 'مزامنة وفحص الآن' : 'Sync & Check Now')}</span>
           </button>
         </div>
 

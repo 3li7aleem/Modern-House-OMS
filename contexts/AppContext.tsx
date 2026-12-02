@@ -67,6 +67,7 @@ interface AppContextType {
   
   // Data mutations
   addOrder: (newOrderData: Omit<Order, 'id' | 'orderNumber' | 'status'>, deliveryOption: 'none' | 'charge' | 'free', creatingFromRequestId?: string) => Promise<string | void>;
+  getOrderById?: (orderId: string) => Promise<Order | null>;
   updateOrder: (orderId: string, updatedOrderData: Omit<Order, 'id' | 'orderNumber' | 'status'>, originalOrderItems: OrderItem[]) => Promise<void>;
   deleteOrder: (orderId: string) => Promise<void>;
   addProduct: (newProductData: Omit<Product, 'id'>) => Promise<void>;
@@ -429,21 +430,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               Object.entries(newOrderData).filter(([_, v]) => v !== undefined)
           );
 
-          // Compute clean sequential order number (ORD-1001, ORD-1002, ...)
-          let maxOrderSeq = 1000;
-          orders.forEach(o => {
-            if (o.orderNumber) {
-              const m = String(o.orderNumber).match(/(\d+)/);
-              if (m) {
-                const n = parseInt(m[1], 10);
-                if (n >= maxOrderSeq && n < 999999) maxOrderSeq = n;
-              }
+          // Compute clean sequential order number from Firestore server (ORD-1001, ORD-1002, ...)
+          let cleanOrderNumber = (newOrderData as Partial<Order>).orderNumber;
+          if (!cleanOrderNumber) {
+            if (typeof (OrderService as any).allocateNextOrderNumber === 'function') {
+              cleanOrderNumber = await (OrderService as any).allocateNextOrderNumber(orders);
+            } else {
+              let maxOrderSeq = 1000;
+              orders.forEach(o => {
+                if (o.orderNumber) {
+                  const m = String(o.orderNumber).match(/(\d+)/);
+                  if (m) {
+                    const n = parseInt(m[1], 10);
+                    if (n >= maxOrderSeq && n < 999999) maxOrderSeq = n;
+                  }
+                }
+              });
+              cleanOrderNumber = `ORD-${maxOrderSeq + 1}`;
             }
-          });
-          const cleanOrderNumber = (newOrderData as Partial<Order>).orderNumber || `ORD-${maxOrderSeq + 1}`;
+          }
+
+          const customer = customers.find(c => c.id === newOrderData.customerId);
+          const resolvedCustomerName = customer?.name || (sanitizedOrderData as any).customerName || 'عميل نقدي';
 
           const newOrder = {
               ...sanitizedOrderData,
+              customerName: resolvedCustomerName,
               orderNumber: cleanOrderNumber,
               status: 'Completed'
           };
@@ -453,8 +465,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           for (const item of newOrderData.items) {
               const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
               if (product) {
-                  const newStock = Math.max(0, (product.stock || 0) - item.quantity);
-                  await ProductService.update(product.id, { stock: newStock });
+                  const newStock = typeof (ProductService as any).adjustStock === 'function'
+                    ? await (ProductService as any).adjustStock(product.id, -item.quantity, product.stock || 0)
+                    : Math.max(0, (product.stock || 0) - item.quantity);
+                  if (typeof (ProductService as any).adjustStock !== 'function') {
+                    await ProductService.update(product.id, { stock: newStock });
+                  }
                   
                   if (newStock <= product.lowStockThreshold) {
                       await addNotification(
@@ -467,8 +483,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               }
           }
           
-          const customer = customers.find(c => c.id === newOrderData.customerId);
-          const notificationParams = { orderNumber: newOrder.orderNumber, customerName: customer?.name || 'Unknown' };
+          const notificationParams = { orderNumber: newOrder.orderNumber, customerName: resolvedCustomerName };
           
           await addNotification(
               'header.notifications.new_order', 
@@ -482,7 +497,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   orderId: data.id,
                   status: 'Pending',
                   customerId: newOrderData.customerId,
-                  address: customer?.address || 'Unknown Address'
+                  address: customer?.address || 'Unknown Address',
+                  recipientPhone: customer?.phone || '',
+                  deliveryFee: deliveryOption === 'charge' ? ((newOrderData as any).deliveryFee ?? 2) : 0
               } as any);
               
               await addNotification(
@@ -529,8 +546,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               if (diff !== 0) {
                   const product = products.find(p => p.id === productId || (productId && p.sku === productId));
                   if (product) {
-                      const newStock = Math.max(0, (product.stock || 0) + diff);
-                      await ProductService.update(product.id, { stock: newStock });
+                      if (typeof (ProductService as any).adjustStock === 'function') {
+                        await (ProductService as any).adjustStock(product.id, diff, product.stock || 0);
+                      } else {
+                        const newStock = Math.max(0, (product.stock || 0) + diff);
+                        await ProductService.update(product.id, { stock: newStock });
+                      }
                   }
               }
           }
@@ -558,8 +579,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               for (const item of order.items) {
                   const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
                   if (product) {
-                      const newStock = (product.stock || 0) + item.quantity;
-                      await ProductService.update(product.id, { stock: newStock });
+                      if (typeof (ProductService as any).adjustStock === 'function') {
+                        await (ProductService as any).adjustStock(product.id, item.quantity, product.stock || 0);
+                      } else {
+                        const newStock = (product.stock || 0) + item.quantity;
+                        await ProductService.update(product.id, { stock: newStock });
+                      }
                   }
               }
           }
@@ -1103,6 +1128,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const hasPermission = useCallback((screen: Screen) => currentUser?.permissions.includes(screen) || false, [currentUser]);
   const isAdminFlag = useCallback(() => currentUser?.role === 'Admin', [currentUser]);
+  const getOrderById = useCallback(async (orderId: string): Promise<Order | null> => {
+    const inMemory = orders.find(o => o.id === orderId);
+    if (inMemory) return inMemory;
+    if (window.omsDesktop) {
+      return await window.omsDesktop.call('get', 'orders', orderId);
+    }
+    if (typeof (OrderService as any).getById === 'function') {
+      return await (OrderService as any).getById(orderId);
+    }
+    return null;
+  }, [orders]);
 
   const toggleSidebar = useCallback(() => setIsSidebarOpen(prev => !prev), []);
   const toggleMobileMenu = useCallback(() => setIsMobileMenuOpen(prev => !prev), []);
@@ -1122,7 +1158,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isSidebarOpen, toggleSidebar, isMobileMenuOpen, toggleMobileMenu,
     products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, requests, repairs, quotations, contracts,
     login, loginWithPin, logout, register, sendPasswordResetEmail,
-    addOrder, updateOrder, deleteOrder, addProduct, updateProduct, deleteProduct, toggleProductStatus,
+    addOrder, getOrderById, updateOrder, deleteOrder, addProduct, updateProduct, deleteProduct, toggleProductStatus,
     addCustomer, updateCustomer, deleteCustomer, addExpense, updateExpense, deleteExpense, addSupplier, updateSupplier, deleteSupplier, addDelivery, updateDelivery, updateDeliveryStatus, deleteDelivery, addDriver, deleteDriver,
     importCustomers, importProducts, addUser, updateUser, uploadProfilePicture, uploadProductImage, deleteUser,
     addPurchaseOrder, receivePurchaseOrder, addNotification, markNotificationAsRead,

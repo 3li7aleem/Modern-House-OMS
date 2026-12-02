@@ -1,8 +1,8 @@
 {
-  "version": "1.2.0",
-  "releaseDate": "2026-11-20",
+  "version": "1.3.0",
+  "releaseDate": "2026-12-02",
   "downloadUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases",
   "exeUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases",
   "apkUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases",
-  "releaseNotes": "تحديث شامل: مركز التوصيل المطور، فلترة مناطق البحرين، ملاحة Waze و Google Maps، الفواتير الرقمية المعتمدة، وسرعة فائقة في المزامنة."
+  "releaseNotes": "تحديث شامل v1.3.0: مزامنة ثنائية فورية للمخزون والفواتير والعملاء والتوصيل بين الموقع والبرنامج، منع تكرار أرقام الفواتير، وتطابق كامل للخطوط والمظهر."
 }

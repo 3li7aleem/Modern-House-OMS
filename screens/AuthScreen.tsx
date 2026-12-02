@@ -46,7 +46,7 @@ const AuthScreen: React.FC = () => {
 
       {/* Footer System Info */}
       <div className="mt-8 text-center text-[11px] text-slate-500 z-10 flex items-center gap-3">
-        <span>Modern House OMS v1.1</span>
+        <span>Modern House OMS v1.3</span>
         <span>•</span>
         <span>{isAr ? 'قاعدة بيانات محلية مؤمنة' : 'Secure Local Database'}</span>
       </div>
