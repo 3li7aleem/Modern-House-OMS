@@ -89,3 +89,25 @@ test('Copilot exports mandatory device-voice harmony policy and enforces OMS-onl
   });
   assert.equal(offTopicReply.includes('مخصص حصرياً لنظام مودرن هاوس'), true);
 });
+
+test('calculateInventoryForecasts returns consistent fields matching InventoryScreen tab contract', () => {
+  const ai = loadAiServiceModule();
+  const orders = [
+    {
+      id: 'o-1',
+      orderNumber: 'ORD-T1',
+      date: new Date().toISOString(),
+      status: 'Completed',
+      items: [{ productId: 'p-hood', quantity: 10, price: 12 }]
+    }
+  ];
+  const forecasts = ai.calculateInventoryForecasts(MOCK_PRODUCTS, orders);
+  assert.equal(forecasts.length, 2);
+  for (const f of forecasts) {
+    assert.equal(typeof f.dailyVelocity, 'number');
+    assert.equal(typeof f.daysUntilStockout, 'number');
+    assert.equal(typeof f.depletionDate, 'string');
+    assert.equal(typeof f.recommendedReorderQty, 'number');
+    assert.equal(['critical', 'warning', 'healthy', 'overstocked'].includes(f.urgency), true);
+  }
+});

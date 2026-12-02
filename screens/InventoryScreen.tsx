@@ -1544,7 +1544,7 @@ export const InventoryScreen: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 text-rose-600" />
               </div>
               <span className="text-2xl font-black font-mono text-rose-700 dark:text-rose-300 block mt-2">
-                {inventoryForecasts.filter(f => f.urgency === 'حرجة (خلال أسبوع)').length}
+                {inventoryForecasts.filter(f => f.urgency === 'critical').length}
               </span>
               <span className="text-[10px] text-rose-600 dark:text-rose-400 mt-1 block font-medium">
                 {isAr ? 'يتطلب إصدار أمر شراء عاجل فوراً' : 'Urgent purchase order required'}
@@ -1557,7 +1557,7 @@ export const InventoryScreen: React.FC = () => {
                 <Clock className="w-4 h-4 text-amber-600" />
               </div>
               <span className="text-2xl font-black font-mono text-amber-700 dark:text-amber-300 block mt-2">
-                {inventoryForecasts.filter(f => f.urgency === 'متوسطة (خلال شهر)').length}
+                {inventoryForecasts.filter(f => f.urgency === 'warning').length}
               </span>
               <span className="text-[10px] text-amber-600 dark:text-amber-400 mt-1 block font-medium">
                 {isAr ? 'يُنصح بجدولة التوريد مع الموردين' : 'Schedule reorders with vendors'}
@@ -1570,7 +1570,7 @@ export const InventoryScreen: React.FC = () => {
                 <Sparkles className="w-4 h-4 text-purple-600" />
               </div>
               <span className="text-2xl font-black font-mono text-purple-700 dark:text-purple-300 block mt-2">
-                {inventoryForecasts.reduce((acc, f) => acc + f.suggestedReorderQuantity, 0)} {isAr ? 'قطعة' : 'units'}
+                {inventoryForecasts.reduce((acc, f) => acc + Number(f.recommendedReorderQty || 0), 0)} {isAr ? 'قطعة' : 'units'}
               </span>
               <span className="text-[10px] text-purple-600 dark:text-purple-400 mt-1 block font-medium">
                 {isAr ? 'محسوبة وفق معدل حركة المبيعات الفعلية' : 'Based on real sales velocity'}
@@ -1580,7 +1580,7 @@ export const InventoryScreen: React.FC = () => {
 
           {/* Forecasts Table */}
           <div className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-700 flex flex-wrap justify-between items-center gap-3">
               <div>
                 <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-purple-500" />
@@ -1590,6 +1590,14 @@ export const InventoryScreen: React.FC = () => {
                   {isAr ? 'خوارزمية الذكاء الاصطناعي تحلل سرعة بيع كل صنف (60 يوماً) وتتوقع تاريخ النفاد التقديري' : 'AI algorithm models product burn rate over 60 days to predict exact stockout dates'}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsSmartReorderOpen(true)}
+                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+              >
+                <ShoppingCart className="w-3.5 h-3.5" />
+                <span>{isAr ? 'إعادة طلب ذكية للنواقص' : 'Smart Reorder Suggestions'}</span>
+              </button>
             </div>
 
             <div className="overflow-x-auto">
@@ -1606,44 +1614,66 @@ export const InventoryScreen: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-700/60">
-                  {inventoryForecasts.map((f, idx) => (
-                    <tr key={f.product.id || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-750 transition-colors">
-                      <td className="p-3.5">
-                        <div className="font-bold text-slate-900 dark:text-white">{f.product.name}</div>
-                        <div className="text-[10px] font-mono text-slate-400">{f.product.sku || f.product.category}</div>
-                      </td>
-                      <td className="p-3.5 text-center font-mono font-bold">
-                        <span className={f.product.stock <= 5 ? 'text-rose-600' : 'text-slate-800 dark:text-slate-200'}>
-                          {f.product.stock}
-                        </span>
-                      </td>
-                      <td className="p-3.5 text-center font-mono text-slate-600 dark:text-slate-300">
-                        {f.dailySalesVelocity.toFixed(2)} / {isAr ? 'يوم' : 'day'}
-                      </td>
-                      <td className="p-3.5 text-center font-mono font-bold">
-                        <span className={f.daysRemaining <= 7 ? 'text-rose-600 font-black' : f.daysRemaining <= 30 ? 'text-amber-600' : 'text-slate-600 dark:text-slate-300'}>
-                          {f.daysRemaining > 999 ? '999+' : `${f.daysRemaining} ${isAr ? 'يوم' : 'days'}`}
-                        </span>
-                      </td>
-                      <td className="p-3.5 text-center font-mono text-[11px] text-slate-700 dark:text-slate-300">
-                        {f.estimatedRunOutDate}
-                      </td>
-                      <td className="p-3.5 text-center">
-                        <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold ${
-                          f.urgency === 'حرجة (خلال أسبوع)'
-                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                            : f.urgency === 'متوسطة (خلال شهر)'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                        }`}>
-                          {f.urgency}
-                        </span>
-                      </td>
-                      <td className="p-3.5 text-center font-mono font-black text-purple-700 dark:text-purple-300">
-                        +{f.suggestedReorderQuantity} {isAr ? 'قطعة' : 'units'}
-                      </td>
-                    </tr>
-                  ))}
+                  {inventoryForecasts.map((f, idx) => {
+                    const urgencyStyles: Record<string, { badge: string; labelAr: string; labelEn: string }> = {
+                      critical: {
+                        badge: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300',
+                        labelAr: 'حرجة (خلال أسبوع)',
+                        labelEn: 'Critical (< 7d)'
+                      },
+                      warning: {
+                        badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+                        labelAr: 'متوسطة (خلال شهر)',
+                        labelEn: 'Warning (< 30d)'
+                      },
+                      overstocked: {
+                        badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                        labelAr: 'بطيء الحركة / فائض',
+                        labelEn: 'Slow / Overstocked'
+                      },
+                      healthy: {
+                        badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
+                        labelAr: 'متوازن وآمن',
+                        labelEn: 'Healthy'
+                      }
+                    };
+                    const uMeta = urgencyStyles[f.urgency] || urgencyStyles.healthy;
+                    const daysLeft = Number(f.daysUntilStockout ?? 999);
+                    const velocity = Number(f.dailyVelocity ?? 0);
+                    return (
+                      <tr key={f.product.id || idx} className="hover:bg-slate-50/70 dark:hover:bg-slate-750 transition-colors">
+                        <td className="p-3.5">
+                          <div className="font-bold text-slate-900 dark:text-white">{f.product.name}</div>
+                          <div className="text-[10px] font-mono text-slate-400">{f.product.sku || f.product.category}</div>
+                          {f.rationale && <div className="text-[10px] text-slate-500 mt-0.5">{f.rationale}</div>}
+                        </td>
+                        <td className="p-3.5 text-center font-mono font-bold">
+                          <span className={f.product.stock <= 5 ? 'text-rose-600' : 'text-slate-800 dark:text-slate-200'}>
+                            {f.product.stock}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-center font-mono text-slate-600 dark:text-slate-300">
+                          {velocity.toFixed(2)} / {isAr ? 'يوم' : 'day'}
+                        </td>
+                        <td className="p-3.5 text-center font-mono font-bold">
+                          <span className={daysLeft <= 7 ? 'text-rose-600 font-black' : daysLeft <= 30 ? 'text-amber-600' : 'text-slate-600 dark:text-slate-300'}>
+                            {daysLeft > 999 ? '999+' : `${daysLeft} ${isAr ? 'يوم' : 'days'}`}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-center font-mono text-[11px] text-slate-700 dark:text-slate-300">
+                          {f.depletionDate || '-'}
+                        </td>
+                        <td className="p-3.5 text-center">
+                          <span className={`px-2.5 py-1 rounded-full text-[10.5px] font-bold ${uMeta.badge}`}>
+                            {isAr ? uMeta.labelAr : uMeta.labelEn}
+                          </span>
+                        </td>
+                        <td className="p-3.5 text-center font-mono font-black text-purple-700 dark:text-purple-300">
+                          +{Number(f.recommendedReorderQty || 0)} {isAr ? 'قطعة' : 'units'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {inventoryForecasts.length === 0 && (
                     <tr>
                       <td colSpan={7} className="text-center py-10 text-slate-400">
