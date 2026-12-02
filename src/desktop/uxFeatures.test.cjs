@@ -141,3 +141,52 @@ test('appVersion semver comparison and release manifests match package.json clea
   assert.equal(manifest.version, rootPkg.version);
   assert.match(manifest.downloadUrl, new RegExp(`v${rootPkg.version.replaceAll('.', '\\.')}`));
 });
+
+test('printExportHelper triggers AndroidPrinter, Electron IPC, and browser print cleanly', async () => {
+  const filename = path.join(root, 'lib/printExportHelper.ts');
+  const code = transformSync(fs.readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' }).code;
+  const fakeRequire = id => {
+    if (id === 'jspdf') return class FakePdf { constructor() { this.internal = { pageSize: { getWidth: () => 210, getHeight: () => 297 } }; } getImageProperties() { return { width: 794, height: 1122 }; } addImage() {} addPage() {} save() {} output() { return 'data:application/pdf;base64,AAA='; } };
+    if (id === 'html2canvas') return async () => ({ width: 1588, height: 2244, toDataURL: () => 'data:image/jpeg;base64,AAA=' });
+    throw new Error(`Unexpected import: ${id}`);
+  };
+  let androidPrinted = false;
+  let desktopPrinted = false;
+  let browserPrinted = false;
+
+  const runWithWindow = async (winOverrides) => {
+    const sandbox = {
+      exports: {},
+      module: { exports: {} },
+      require: fakeRequire,
+      setTimeout,
+      clearTimeout,
+      document: {
+        getElementById: () => null,
+        documentElement: { dir: 'rtl' },
+        body: { classList: { add() {}, remove() {} }, appendChild() {} },
+        createElement: () => ({ style: {}, className: '', setAttribute() {}, appendChild() {}, remove() {}, querySelectorAll: () => [] })
+      },
+      window: {
+        addEventListener() {},
+        print: () => { browserPrinted = true; },
+        ...winOverrides
+      }
+    };
+    sandbox.exports = sandbox.module.exports;
+    vm.runInNewContext(code, sandbox, { filename });
+    return sandbox.module.exports;
+  };
+
+  const androidHelper = await runWithWindow({ AndroidPrinter: { printPage: () => { androidPrinted = true; } } });
+  await androidHelper.printDocumentCleanly(null);
+  assert.equal(androidPrinted, true);
+
+  const desktopHelper = await runWithWindow({ omsDesktop: { call: async m => { if (m === 'print') { desktopPrinted = true; return { ok: true }; } return { ok: false }; } } });
+  await desktopHelper.printDocumentCleanly(null);
+  assert.equal(desktopPrinted, true);
+
+  const browserHelper = await runWithWindow({});
+  await browserHelper.printDocumentCleanly(null);
+  assert.equal(browserPrinted, true);
+});

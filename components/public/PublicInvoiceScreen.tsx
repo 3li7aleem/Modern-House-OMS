@@ -10,6 +10,7 @@ import {
   verifyShortOrderSignature
 } from '../../lib/invoiceCrypto';
 import { generateBrandedQrDataUrl } from '../../lib/qrWithLogo';
+import { printDocumentCleanly } from '../../lib/printExportHelper';
 
 const FIREBASE_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0614424142/databases/ai-studio-f833b07f-9a07-4ddd-a63f-6b1a71f36c61/documents';
 const FIREBASE_API_KEY = 'AIzaSyABamXstcHvlPePlo0Agf5FFBY05Dx8FE8';
@@ -468,7 +469,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             <span className="text-xs font-bold text-slate-700">فاتورة مبيعات رقمية معتمدة — مودرن هاوس للتجارة</span>
           </div>
           <button
-            onClick={() => window.print()}
+            onClick={() => void printDocumentCleanly()}
             className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl shadow hover:bg-slate-800 transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />
@@ -520,7 +521,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             <span className="hidden sm:inline">مشاركة واتساب</span>
           </button>
           <button
-            onClick={() => window.print()}
+            onClick={() => void printDocumentCleanly()}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow transition cursor-pointer"
           >
             <Printer className="w-4 h-4" />

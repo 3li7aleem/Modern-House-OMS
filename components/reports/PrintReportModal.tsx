@@ -15,8 +15,7 @@ import {
   Users 
 } from 'lucide-react';
 import Logo from '../layout/Logo';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import { exportElementToPdf, printDocumentCleanly } from '../../lib/printExportHelper';
 
 export type ReportType = 'sales' | 'inventory' | 'finance' | 'staff';
 
@@ -63,25 +62,7 @@ const PrintReportModal: React.FC<PrintReportModalProps> = ({
 
   // Cross-platform print handler (Android, Electron, Browser)
   const handlePrint = async () => {
-    // 1. Check if running inside Android APK with custom bridge
-    const win = window as any;
-    if (win.AndroidPrinter && typeof win.AndroidPrinter.printPage === 'function') {
-      win.AndroidPrinter.printPage();
-      return;
-    }
-
-    // 2. Check if running inside Electron Desktop with IPC call
-    if (win.omsDesktop && typeof win.omsDesktop.call === 'function') {
-      try {
-        const res = await win.omsDesktop.call('print');
-        if (res && res.ok) return;
-      } catch (e) {
-        console.warn('Native electron print failed, falling back to window.print:', e);
-      }
-    }
-
-    // 3. Fallback to standard window.print
-    window.print();
+    await printDocumentCleanly(printableRef.current);
   };
 
   // Generate and download high-resolution PDF
@@ -90,56 +71,15 @@ const PrintReportModal: React.FC<PrintReportModalProps> = ({
     if (!element) return;
 
     setIsGeneratingPdf(true);
-    const win = window as any;
     const safeTitle = data.title.replace(/\s+/g, '_');
+    const dateStr = now.toISOString().split('T')[0];
 
-    // 1. If running in Electron Desktop, prefer native vector printToPDF
-    if (win.omsDesktop && typeof win.omsDesktop.call === 'function') {
-      try {
-        const res = await win.omsDesktop.call('printToPDF', `Modern-House-${safeTitle}`);
-        if (res && res.ok) {
-          setIsGeneratingPdf(false);
-          return;
-        }
-      } catch (e) {
-        console.warn('Electron printToPDF fallback to canvas:', e);
-      }
-    }
-
-    // 2. Browser & Web canvas-based PDF generation
     try {
-      const canvas = await html2canvas(element, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff'
+      await exportElementToPdf(element, {
+        fileName: `Modern-House-${safeTitle}-${dateStr}.pdf`,
+        title: `Modern-House-${safeTitle}`,
+        direction: isAr ? 'rtl' : 'ltr'
       });
-
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4'
-      });
-
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-      const pageHeight = pdf.internal.pageSize.getHeight();
-
-      let heightLeft = pdfHeight;
-      let position = 0;
-
-      pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position = heightLeft - pdfHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, pdfHeight);
-        heightLeft -= pageHeight;
-      }
-
-      pdf.save(`Modern-House-${safeTitle}-${now.toISOString().split('T')[0]}.pdf`);
     } catch (err) {
       console.error('Failed to generate PDF:', err);
       alert(isAr ? 'حدث خطأ أثناء إنشاء ملف PDF' : 'Error generating PDF report');

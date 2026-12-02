@@ -13,6 +13,16 @@ body {
   letter-spacing: -0.01em;
 }
 
+[dir="rtl"] body,
+[dir="rtl"] h1,
+[dir="rtl"] h2,
+[dir="rtl"] h3,
+[dir="rtl"] h4,
+[dir="rtl"] .tracking-tight,
+[dir="rtl"] .tracking-wider {
+  letter-spacing: 0 !important;
+}
+
 .dark body {
   background-color: #0B132B;
   color: #F8FAFC;
@@ -247,7 +257,41 @@ input, select, textarea, button {
   box-shadow: 0 16px 36px -4px rgba(99, 102, 241, 0.25), 0 0 0 1px rgba(99, 102, 241, 0.35);
 }
 
+@page {
+  size: A4 portrait;
+  margin: 6mm;
+}
+
 @media print {
+  html, body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Isolated PrintPortal mode: hide entire clipped dashboard shell cleanly */
+  body.oms-print-isolated > *:not(#oms-print-sheet) {
+    display: none !important;
+  }
+
+  #oms-print-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+  }
+
   /* Hide UI navigation chrome, sidebars, top headers, floating toasts and non-printable buttons */
   aside, 
   nav, 
@@ -260,8 +304,8 @@ input, select, textarea, button {
     display: none !important;
   }
 
-  /* Unclip containers to allow full multi-page printing */
-  html, body, #root, .min-h-screen, .h-\[100dvh\] {
+  /* Unclip containers when printing pages outside PrintPortal */
+  #root, .min-h-screen, .h-\[100dvh\], .overflow-hidden {
     height: auto !important;
     min-height: auto !important;
     overflow: visible !important;
@@ -276,7 +320,6 @@ input, select, textarea, button {
     margin: 0 !important;
   }
 
-  /* Support all modal-based printable documents (Invoices, Reports, Contracts, Inventory) */
   #print-modal-backdrop,
   #print-report-modal-backdrop {
     position: static !important;
@@ -302,16 +345,14 @@ input, select, textarea, button {
     display: block !important;
     overflow: visible !important;
     transform: none !important;
+    opacity: 1 !important;
   }
 
-  tr, td, th {
+  tr, td, th, .no-break {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
-  .no-break, blockquote, pre, img, svg, h1, h2, h3, h4, h5, h6, .card, .p-6, .mb-6, .mb-10, .grid {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-  }
+
   thead {
     display: table-header-group !important;
   }

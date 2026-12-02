@@ -4,8 +4,7 @@ import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { Printer, Download, X, CheckCircle, FileText, Phone, Mail, MapPin, Share2 } from 'lucide-react';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import { exportElementToPdf, printDocumentCleanly } from '../../lib/printExportHelper';
 
 interface PrintQuotationModalProps {
   quotation: Quotation;
@@ -25,7 +24,7 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({ quotat
   const { logoUrl, accentColor } = settings;
 
   const handlePrint = () => {
-    window.print();
+    void printDocumentCleanly(printableRef.current);
   };
 
   const handleWhatsAppShare = () => {
@@ -49,38 +48,11 @@ export const PrintQuotationModal: React.FC<PrintQuotationModalProps> = ({ quotat
 
     try {
       setIsGeneratingPdf(true);
-      const canvas = await html2canvas(input, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        windowWidth: input.scrollWidth,
-        windowHeight: input.scrollHeight,
+      await exportElementToPdf(input, {
+        fileName: `Quotation-${quotation.quotationNumber}.pdf`,
+        title: `Quotation-${quotation.quotationNumber}`,
+        direction: isAr ? 'rtl' : 'ltr'
       });
-
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      const pdf = new jsPDF('p', 'mm', 'a4');
-      const pdfWidth = pdf.internal.pageSize.getWidth();
-      const pageHeight = pdf.internal.pageSize.getHeight();
-      const imgProps = pdf.getImageProperties(imgData);
-      const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
-
-      let heightLeft = imgHeight;
-      let position = 0;
-      let page = 1;
-
-      pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
-      heightLeft -= pageHeight;
-
-      while (heightLeft > 0) {
-        position = -pageHeight * page;
-        pdf.addPage();
-        pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
-        heightLeft -= pageHeight;
-        page++;
-      }
-
-      pdf.save(`Quotation-${quotation.quotationNumber}.pdf`);
     } catch (err) {
       console.error('Error generating PDF:', err);
     } finally {

@@ -32,6 +32,8 @@ export interface InvoiceSettings {
     vatNumber: string;
     phone: string;
     address: string;
+    email?: string;
+    instagram?: string;
     showProductImage?: boolean;
     showWarranty: boolean;
     showSalesperson: boolean;
@@ -48,8 +50,10 @@ export const DEFAULT_INVOICE_SETTINGS: InvoiceSettings = {
     companyNameEn: 'Modern House for Trading',
     crNumber: '147987-2',
     vatNumber: '',
-    phone: '35965477 - 77905477',
-    address: 'سوق واقف - مدينة حمد - مملكة البحرين',
+    phone: '7790 5477 - 3596 5477',
+    address: 'Building 410 Road 306 Block 1203 Hamad Town Sooq Waqif',
+    email: 'Modernhouse4trading@gmail.com',
+    instagram: 'Modern_House_bh',
     showProductImage: true,
     showWarranty: true,
     showSalesperson: true,

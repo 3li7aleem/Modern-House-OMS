@@ -3,8 +3,7 @@ import { Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { StorageImage } from '../StorageImage';
 import ProductQrCode from './ProductQrCode';
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
+import { exportElementToPdf, printDocumentCleanly } from '../../lib/printExportHelper';
 
 interface PrintInventoryModalProps {
   products: Product[];
@@ -18,50 +17,23 @@ const PrintInventoryModal: React.FC<PrintInventoryModalProps> = ({ products, onC
   const [isGeneratingPdf, setIsGeneratingPdf] = React.useState(false);
 
   const handlePrint = () => {
-    window.print();
+    void printDocumentCleanly(printableContentRef.current);
   };
 
-  const handleDownloadPdf = () => {
+  const handleDownloadPdf = async () => {
     const input = printableContentRef.current;
-    if (input) {
-      setIsGeneratingPdf(true);
-      // Ensure images are fully loaded before capturing, increase scale for better resolution
-      html2canvas(input, { 
-        scale: 2, 
-        useCORS: true, 
-        logging: false,
-        backgroundColor: '#ffffff',
-        windowWidth: input.scrollWidth,
-        windowHeight: input.scrollHeight
-      }).then((canvas) => {
-        const imgData = canvas.toDataURL('image/jpeg', 0.7);
-        const pdf = new jsPDF('p', 'mm', 'a4');
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pageHeight = pdf.internal.pageSize.getHeight();
-        const imgProps = pdf.getImageProperties(imgData);
-        const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
-        
-        let heightLeft = imgHeight;
-        let position = 0;
-        let page = 1;
-
-        pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
-        heightLeft -= pageHeight;
-        
-        while (heightLeft > 0) {
-            position = -pageHeight * page;
-            pdf.addPage();
-            pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight, undefined, 'FAST');
-            heightLeft -= pageHeight;
-            page++;
-        }
-        
-        pdf.save(`inventory-report-${new Date().toISOString().split('T')[0]}.pdf`);
-      }).catch((err) => {
-          console.error("PDF Generation Error:", err);
-      }).finally(() => {
-          setIsGeneratingPdf(false);
+    if (!input) return;
+    setIsGeneratingPdf(true);
+    try {
+      await exportElementToPdf(input, {
+        fileName: `inventory-report-${new Date().toISOString().split('T')[0]}.pdf`,
+        title: 'Inventory-Report',
+        direction: language === 'ar' ? 'rtl' : 'ltr'
       });
+    } catch (err) {
+      console.error('PDF Generation Error:', err);
+    } finally {
+      setIsGeneratingPdf(false);
     }
   };
 
@@ -183,7 +155,7 @@ const PrintInventoryModal: React.FC<PrintInventoryModalProps> = ({ products, onC
           <button onClick={onClose} type="button" className="text-gray-500 bg-white hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-primary-focus rounded-lg border border-gray-200 text-sm font-medium px-5 py-2.5 hover:text-gray-900 focus:z-10 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-500 dark:hover:text-white dark:hover:bg-gray-600">
             {t('orders.print_modal.close_button')}
           </button>
-          <button disabled={isGeneratingPdf} onClick={handleDownloadPdf} type="button" className={`text-white bg-secondary hover:bg-opacity-90 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center ${isGeneratingPdf ? 'opacity-70 cursor-not-allowed' : ''}`}>
+          <button disabled={isGeneratingPdf} onClick={handleDownloadPdf} type="button" className={`text-white bg-amber-600 hover:bg-amber-700 focus:ring-4 focus:outline-none focus:ring-amber-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center ${isGeneratingPdf ? 'opacity-70 cursor-not-allowed' : ''}`}>
             {isGeneratingPdf ? (language === 'ar' ? 'جاري إنشاء PDF...' : 'Generating PDF...') : t('orders.print_modal.download_pdf_button')}
           </button>
           <button onClick={handlePrint} type="button" className="text-white bg-primary hover:bg-primary-hover focus:ring-4 focus:outline-none focus:ring-primary-focus font-medium rounded-lg text-sm px-5 py-2.5 text-center font-semibold">

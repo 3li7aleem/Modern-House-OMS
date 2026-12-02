@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { KitchenContract } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { X, Printer, MessageCircle, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { printDocumentCleanly } from '../../lib/printExportHelper';
 
 interface ContractPrintModalProps {
   isOpen: boolean;
@@ -16,11 +17,12 @@ export const ContractPrintModal: React.FC<ContractPrintModalProps> = ({
 }) => {
   const { language, formatCurrency } = useTranslation();
   const isAr = language === 'ar';
+  const printableRef = useRef<HTMLDivElement>(null);
 
   if (!isOpen) return null;
 
   const handlePrint = () => {
-    window.print();
+    void printDocumentCleanly(printableRef.current);
   };
 
   const handleSendWhatsApp = () => {
@@ -80,7 +82,7 @@ export const ContractPrintModal: React.FC<ContractPrintModalProps> = ({
         </div>
 
         {/* Printable Contract Document */}
-        <div id="printable-contract" className="p-8 sm:p-12 bg-white text-slate-900 max-h-[85vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 print:m-0">
+        <div ref={printableRef} id="printable-contract" className="p-8 sm:p-12 bg-white text-slate-900 max-h-[85vh] overflow-y-auto print:max-h-none print:overflow-visible print:p-0 print:m-0">
           {/* Header */}
           <div className="flex items-start justify-between border-b-2 border-slate-900 pb-6 mb-6">
             <div>
