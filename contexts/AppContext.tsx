@@ -225,6 +225,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [contracts, setContracts] = useState<KitchenContract[]>([]);
 
   const sessionGenerationRef = useRef(0);
+  const handleSessionRef = useRef<((firebaseUser: any) => Promise<void>) | null>(null);
 
   useEffect(() => {
     let unsubs: (() => void)[] = [];
@@ -289,7 +290,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             unsubs.push(subscribeToCollection<User>('users', guarded(setUsers)));
 
             // Fetch the logged-in user's profile
-            const activeUid = firebaseUser ? firebaseUser.uid : pinSessionUid;
+            const activeUid = (firebaseUser && !firebaseUser.isAnonymous)
+              ? firebaseUser.uid
+              : (pinSessionUid || firebaseUser?.uid || null);
             let profile = activeUid ? await UserService.getProfile(activeUid) : null;
 
             if (currentGen !== sessionGenerationRef.current) {
@@ -298,7 +301,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 return;
             }
             
-            if (!profile && firebaseUser && !isDesktop) {
+            if (!profile && firebaseUser && !firebaseUser.isAnonymous && !isDesktop) {
                 // Auto-create profile if it doesn't exist on web
                 console.log("No profile found, creating one for:", firebaseUser.uid);
                 const newProfile = {
@@ -370,14 +373,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
     };
 
+    handleSessionRef.current = handleSession;
     const unsubAuth = authService.onAuthStateChanged(handleSession);
 
     return () => {
         sessionGenerationRef.current++;
+        handleSessionRef.current = null;
         unsubAuth();
         unsubs.forEach(unsub => { if (unsub) unsub(); });
     };
   }, []);
+
+  const recordAndShowWebLoginLog = async (
+    entry: Omit<LoginLog, 'id' | 'date' | 'platform'> & { platform?: LoginLog['platform'] }
+  ) => {
+    const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
+    if (isDesktopEnv) return;
+    const date = new Date().toISOString();
+    const tempId = `temp_log_${Date.now()}_${generateId()}`;
+    const payload = buildLoginLogNotificationPayload({ ...entry, platform: entry.platform || 'Web', date });
+    setNotifications(prev => [{ id: tempId, ...payload }, ...prev]);
+    try {
+      if (NotificationService && typeof NotificationService.add === 'function') {
+        const saved = await NotificationService.add(payload as any);
+        if (saved && saved.id) {
+          setNotifications(prev => {
+            const withoutTemp = prev.filter(n => n.id !== tempId && n.id !== saved.id);
+            return [{ id: saved.id, ...payload }, ...withoutTemp];
+          });
+          return;
+        }
+      }
+    } catch {}
+    const localEntry: LoginLog = {
+      id: tempId,
+      userId: entry.userId || 'system',
+      userName: entry.userName || 'Unknown',
+      userEmail: entry.userEmail || '',
+      userRole: entry.userRole || '',
+      method: entry.method,
+      status: entry.status,
+      platform: entry.platform || 'Web',
+      identifier: entry.identifier || entry.userEmail || '',
+      reason: entry.reason || '',
+      date
+    };
+    writePendingWebLoginLogs([localEntry, ...readPendingWebLoginLogs()]);
+    setNotifications(prev => [...prev]);
+  };
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
@@ -387,7 +430,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (!isDesktopEnv && res?.user) {
         const cleanEmail = String(email || '').trim().toLowerCase();
         const matched = users.find(u => u.id === res.user.uid || (u.email && u.email.toLowerCase() === cleanEmail));
-        await recordWebLoginLog({
+        await recordAndShowWebLoginLog({
           userId: res.user.uid || matched?.id || 'web-user',
           userName: matched?.name || res.user.displayName || cleanEmail.split('@')[0] || 'User',
           userEmail: res.user.email || cleanEmail,
@@ -400,7 +443,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch (err: any) {
       if (!isDesktopEnv) {
         const cleanEmail = String(email || '').trim().toLowerCase();
-        void recordWebLoginLog({
+        void recordAndShowWebLoginLog({
           userId: 'system',
           userName: cleanEmail ? cleanEmail.split('@')[0] : 'غير معروف',
           userEmail: cleanEmail,
@@ -436,9 +479,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return user;
     }
 
-    // Try background Firebase Auth session
-    authService.ensureAuth().catch(() => {});
-
     // Look for matching user in loaded users list
     let matchedUser = users.find(u => u.pin === cleanPin && u.status === 'Active');
     
@@ -456,7 +496,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (!matchedUser) {
-      void recordWebLoginLog({
+      void recordAndShowWebLoginLog({
         userId: 'system',
         userName: 'محاولة برمز PIN',
         method: 'PIN',
@@ -475,7 +515,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       permissions: mergedPermissions
     };
 
-    void recordWebLoginLog({
+    localStorage.setItem('oms_pin_session_uid', authenticatedUser.id);
+    setCurrentUser(authenticatedUser);
+    setView('oms');
+
+    // Restart live Firestore collection listeners (orders, products, notifications, etc.) immediately
+    const activeFbUser = (auth as any)?.currentUser;
+    if (handleSessionRef.current) {
+      void handleSessionRef.current(activeFbUser && !activeFbUser.isAnonymous ? activeFbUser : null);
+    }
+
+    void recordAndShowWebLoginLog({
       userId: authenticatedUser.id,
       userName: authenticatedUser.name,
       userEmail: authenticatedUser.email,
@@ -484,9 +534,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Success'
     });
 
-    setCurrentUser(authenticatedUser);
-    setView('oms');
-    localStorage.setItem('oms_pin_session_uid', authenticatedUser.id);
     return authenticatedUser;
   };
 
