@@ -148,6 +148,19 @@ const SettingsScreen: React.FC = () => {
   };
 
   // Download & Update States
+  const isLocalHttpServer =
+    typeof window !== 'undefined' &&
+    !window.omsDesktop &&
+    (window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(window.location.hostname)) &&
+    window.location.protocol.startsWith('http');
+
+  const apkDownloadUrl =
+    isLocalHttpServer && typeof window !== 'undefined'
+      ? `${window.location.origin}/download/Modern-House-OMS.apk`
+      : `https://github.com/3li7aleem/Modern-House-OMS/releases/download/v${APP_VERSION}/Modern-House-OMS.apk`;
+
   const [apkQrUrl, setApkQrUrl] = useState('');
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateMessage, setUpdateMessage] = useState('');
@@ -155,14 +168,12 @@ const SettingsScreen: React.FC = () => {
   const [copiedApkLink, setCopiedApkLink] = useState(false);
 
   useEffect(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000';
-    const apkUrl = `${origin}/download/Modern-House-OMS.apk`;
-    QRCode.toDataURL(apkUrl, {
+    QRCode.toDataURL(apkDownloadUrl, {
       width: 220,
       margin: 1.5,
       color: { dark: '#0f172a', light: '#ffffff' }
     }).then(setApkQrUrl).catch(() => {});
-  }, []);
+  }, [apkDownloadUrl]);
 
   const handleCheckUpdate = async () => {
     setIsCheckingUpdate(true);
@@ -1125,11 +1136,11 @@ const SettingsScreen: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 mb-6 text-center text-xs">
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'الإصدار' : 'Version'}</span>
-                    <span className="font-bold text-slate-800 dark:text-white font-mono">v1.1.0</span>
+                    <span className="font-bold text-slate-800 dark:text-white font-mono">v{APP_VERSION}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'حجم الملف' : 'Size'}</span>
-                    <span className="font-bold text-slate-800 dark:text-white font-mono">12.4 MB</span>
+                    <span className="font-bold text-slate-800 dark:text-white font-mono">11.4 MB</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'التوافق' : 'Android'}</span>
@@ -1162,7 +1173,7 @@ const SettingsScreen: React.FC = () => {
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-3">
                 <a
-                  href="/download/Modern-House-OMS.apk"
+                  href={apkDownloadUrl}
                   download="Modern-House-OMS.apk"
                   className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 transition active:scale-95"
                 >
@@ -1173,8 +1184,7 @@ const SettingsScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-                    navigator.clipboard.writeText(`${origin}/download/Modern-House-OMS.apk`);
+                    navigator.clipboard.writeText(apkDownloadUrl);
                     setCopiedApkLink(true);
                     setTimeout(() => setCopiedApkLink(false), 2000);
                   }}
