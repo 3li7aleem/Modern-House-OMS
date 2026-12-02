@@ -615,7 +615,7 @@ const PosScreen: React.FC = () => {
             : (orders.find(o => o.id === orderId) || {
               ...orderData,
               id: orderId,
-              orderNumber: orderData.orderNumber || 'ORD-1001',
+              orderNumber: (orderData as Partial<Order>).orderNumber || 'ORD-1001',
               status: 'Completed',
             });
           if (!receiptOrder) throw new Error('Saved order could not be loaded');
@@ -1872,14 +1872,18 @@ const PosScreen: React.FC = () => {
                 status: 'Active',
                 sku: 'AI-GEN',
                 barcode: '',
-                category: 'Kitchen'
+                category: 'Kitchen',
+                supplierId: ''
               };
               for (let i = 0; i < it.quantity; i++) addToCart(dummyProduct);
             }
           });
           if (custName) {
             const cust = customers.find(c => c.name.toLowerCase().includes(custName.toLowerCase()));
-            if (cust) setSelectedCustomer(cust);
+            if (cust) {
+              setCustomerId(cust.id);
+              setCustomerSearchQuery(cust.name);
+            }
           }
           playSuccessChime();
           setIsAiQuotationModalOpen(false);

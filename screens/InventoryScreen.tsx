@@ -34,7 +34,8 @@ import {
   MinusCircle,
   Database,
   ShoppingCart,
-  Sparkles
+  Sparkles,
+  Clock
 } from 'lucide-react';
 import { calculateInventoryForecasts } from '../lib/aiService';
 import { SmartReorderModal } from '../components/inventory/SmartReorderModal';

@@ -166,7 +166,7 @@ const WebsiteScreen: React.FC = () => {
   const activeProducts = useMemo(() => products.filter(p => p.status !== 'Archived'), [products]);
   
   const cartItemCount = useMemo(() => {
-    return Object.values(cart).reduce((sum, qty) => sum + qty, 0);
+    return Object.values(cart).reduce<number>((sum, qty) => sum + (Number(qty) || 0), 0);
   }, [cart]);
 
   // Extract unique categories

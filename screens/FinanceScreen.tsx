@@ -13,7 +13,7 @@ import {
   Plus, Search, Filter, Download, Printer, Edit2, Trash2, 
   TrendingUp, TrendingDown, DollarSign, Wallet, ArrowUpRight, 
   ArrowDownRight, PieChart as PieIcon, Calendar, CheckCircle2, 
-  AlertTriangle, X, Eye, FileText, Layers, ShieldCheck
+  AlertTriangle, AlertCircle, X, Eye, FileText, Layers, ShieldCheck
 } from 'lucide-react';
 
 const CATEGORY_COLORS: Record<string, string> = {

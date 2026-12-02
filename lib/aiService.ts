@@ -237,7 +237,7 @@ export async function askBusinessCopilot(
   const totalRevenue = orders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
   const totalOrdersCount = orders.length;
   const lowStockCount = products.filter(p => p.stock <= (p.lowStockThreshold || 5)).length;
-  const pendingDeliveries = deliveries.filter(d => d.status === 'Pending' || d.status === 'Assigned').length;
+  const pendingDeliveries = deliveries.filter(d => d.status === 'Pending' || (d.status as string) === 'Assigned').length;
 
   const summaryContext = {
     businessName: 'مودرن هاوس للتجارة (Modern House for Trading)',
@@ -576,7 +576,7 @@ export function calculateInventoryForecasts(
   const productSalesMap = new Map<string, number>();
 
   for (const order of orders) {
-    const oDate = new Date(order.date || order.createdAt || now);
+    const oDate = new Date(order.date || (order as any).createdAt || now);
     if (oDate >= sixtyDaysAgo && order.status !== 'Cancelled') {
       for (const item of (order.items || [])) {
         if (item.productId) {
@@ -685,7 +685,7 @@ export function optimizeBahrainDeliveryRoute(
     const cust = customerMap.get(del.customerId);
     const ord = orderMap.get(del.orderId);
 
-    const address = (del.deliveryAddress || cust?.address || '').trim();
+    const address = (del.address || (del as any).deliveryAddress || cust?.address || '').trim();
     let detectedArea = 'سوق واقف';
     let gov: any = 'الشمالية';
 
@@ -700,7 +700,7 @@ export function optimizeBahrainDeliveryRoute(
     stops.push({
       delivery: del,
       orderNumber: ord?.orderNumber || del.orderId,
-      customerName: cust?.name || del.customerName || 'عميل مودرن هاوس',
+      customerName: cust?.name || (del as any).customerName || 'عميل مودرن هاوس',
       area: detectedArea,
       governorate: gov,
       recommendedSequence: 0,

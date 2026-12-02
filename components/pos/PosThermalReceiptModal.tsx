@@ -56,7 +56,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
         customerName: customer?.name || order.customerName || 'عميل نقدي',
         customerPhone: customer?.phone || order.customerPhone || '',
         items: (order.items || []).map(it => {
-          const prod = productMap.get(it.productId);
+          const prod = products.find(p => p.id === it.productId);
           return {
             name: prod?.name || it.name || 'صنف',
             sku: prod?.sku || '',

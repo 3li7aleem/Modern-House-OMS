@@ -440,7 +440,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               }
             }
           });
-          const cleanOrderNumber = newOrderData.orderNumber || `ORD-${maxOrderSeq + 1}`;
+          const cleanOrderNumber = (newOrderData as Partial<Order>).orderNumber || `ORD-${maxOrderSeq + 1}`;
 
           const newOrder = {
               ...sanitizedOrderData,
