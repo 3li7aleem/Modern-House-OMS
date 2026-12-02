@@ -11,7 +11,7 @@
     "desktop:start": "electron src/desktop",
     "desktop:build": "node src/desktop/build.mjs",
     "desktop:dist": "npm --prefix src/desktop run dist",
-    "desktop:test": "node --test src/desktop/database.test.cjs src/desktop/backups.test.cjs src/desktop/frontend-workflows.test.cjs src/desktop/installation.test.cjs src/desktop/auth-flow.test.cjs src/desktop/cloudSync.test.cjs src/desktop/voiceGreeting.test.cjs src/desktop/whatsappAlerts.test.cjs"
+    "desktop:test": "node --test src/desktop/database.test.cjs src/desktop/backups.test.cjs src/desktop/frontend-workflows.test.cjs src/desktop/installation.test.cjs src/desktop/auth-flow.test.cjs src/desktop/cloudSync.test.cjs src/desktop/voiceGreeting.test.cjs src/desktop/whatsappAlerts.test.cjs src/desktop/invoiceCrypto.test.cjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

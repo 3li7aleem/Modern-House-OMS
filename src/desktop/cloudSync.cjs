@@ -67,6 +67,7 @@ function loadFirebaseConfig() {
 const firebaseConfig = loadFirebaseConfig();
 let syncInProgress = false;
 let syncDisabled = process.env.OMS_DISABLE_CLOUD_SYNC === '1';
+let quotaCooldownUntil = 0;
 
 function setCloudSyncDisabled(disabled) {
   syncDisabled = Boolean(disabled);
@@ -340,13 +341,18 @@ function normalizeForFirestore(collection, record, db = null) {
 
 async function queryFirestoreCollection(collection, limit = 2000) {
   const base = getFirestoreBaseUrl();
-  if (!base || syncDisabled) return null;
+  if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collection }], limit } })
   });
+  if (res.status === 429) {
+    quotaCooldownUntil = Date.now() + 15 * 60 * 1000;
+    console.warn(`[CloudSync] Firestore 429 Quota reached on ${collection}; pausing cloud sync for 15 minutes.`);
+    return null;
+  }
   if (!res.ok) return null;
   const data = await res.json();
   if (!Array.isArray(data)) return [];
@@ -389,6 +395,11 @@ async function pushRecordToFirestore(collection, record, db = null) {
     }
 
     const errText = await res.text().catch(() => '');
+    if (res.status === 429) {
+      quotaCooldownUntil = Date.now() + 15 * 60 * 1000;
+      console.warn(`[CloudSync] Firestore 429 Quota reached pushing ${collection}/${docId}; pausing background sync for 15m.`);
+      return { ok: false, status: 429 };
+    }
     if (res.status === 403 && (collection === 'contracts' || collection === 'requests')) {
       SKIP_REQUEST_PUSH_WHEN_UNAUTH.add(collection);
       console.warn(`[CloudSync] Firestore rules require authentication for ${collection} writes (${res.status}); skipping unauthenticated pushes for this session.`);
@@ -750,7 +761,7 @@ async function syncMutationToFirestore({ method, collection, args = [], result, 
 }
 
 async function syncBidirectional(db, win, broadcastFn = null) {
-  if (syncInProgress || syncDisabled || !firebaseConfig || !db || !db.db) {
+  if (syncInProgress || syncDisabled || Date.now() < quotaCooldownUntil || !firebaseConfig || !db || !db.db) {
     return { skipped: true, changedCollections: [] };
   }
   syncInProgress = true;

@@ -5,6 +5,8 @@ import { useAppContext } from '../../contexts/AppContext';
 import InvoiceTemplate from '../settings/InvoiceTemplate';
 import { useSettings } from '../../contexts/SettingsContext';
 import { Share2 } from 'lucide-react';
+import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
+import { cleanPhoneForWhatsApp } from '../../lib/whatsappService';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 
@@ -28,8 +30,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
   };
 
   const handleWhatsAppShare = () => {
-    const rawPhone = customer?.phone || '';
-    const phone = rawPhone.replace(/[^0-9]/g, '');
+    const phone = cleanPhoneForWhatsApp(customer?.phone || '');
     const itemsList = order.items
       .map((item, idx) => {
         const prod = products.find(p => p.id === item.productId);
@@ -38,17 +39,12 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
       })
       .join('\n');
 
-    let base = settings.invoiceSettings?.publicServerUrl?.trim();
-    if (!base || base.includes('trycloudflare.com')) {
-      if (typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost') && !window.location.origin.startsWith('file:')) {
-        base = window.location.origin;
-      } else {
-        base = 'https://modern-house-oms.vercel.app';
-      }
-    }
-    base = base.replace(/\/+$/, '');
-    const invoiceNum = order.orderNumber || order.id;
-    const invoiceUrl = `${base}/?invoice=${encodeURIComponent(invoiceNum)}`;
+    const invoiceUrl = buildOrderVerificationUrl(
+      order,
+      customers,
+      products,
+      settings.invoiceSettings?.publicServerUrl
+    );
 
     const message = isAr
       ? `مرحباً ${customer?.name || 'عزيزنا العميل'}،\nشكراً لتسوقك وثقتك بـ مودرن هاوس للتجارة!\n\n🧾 *تفاصيل فاتورة المبيعات رقم:* *${order.orderNumber}*\n${itemsList}\n\n💰 *المبلغ الإجمالي:* *${formatCurrency(order.total)}*\n💳 *طريقة الدفع:* ${order.paymentMethod}\n📅 *تاريخ الفاتورة:* ${formatDate(order.date)}\n🔗 *رابط الفاتورة السحابية:* ${invoiceUrl}\n\nنتمنى لك يوماً سعيداً ويسعدنا دائماً خدمتك! 🤍✨`

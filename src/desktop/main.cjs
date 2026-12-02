@@ -171,8 +171,8 @@ if (locked) app.whenReady().then(async () => {
   backups.start();
   if (!smokeTest) {
     const runCloudSync = () => syncBidirectional(db, win, cols => tabletServer && tabletServer.broadcastChange(cols)).catch(() => {});
-    setTimeout(runCloudSync, 1500);
-    setInterval(runCloudSync, 5000);
+    setTimeout(runCloudSync, 3000);
+    setInterval(runCloudSync, 5 * 60 * 1000);
   }
   if (!smokeTest && typeof createTabletServer === 'function') {
     try {

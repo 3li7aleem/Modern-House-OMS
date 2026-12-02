@@ -372,35 +372,35 @@ const OrdersScreen: React.FC = () => {
 
       <div className="mt-4 bg-card shadow-lg rounded-lg overflow-hidden dark:bg-dark-card">
          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left text-text-secondary dark:text-dark-text-secondary">
+            <table className="w-full text-xs sm:text-sm text-left rtl:text-right text-text-secondary dark:text-dark-text-secondary">
                 <thead className="text-xs uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
                     <tr>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.order')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.date')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.customer')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.salesperson')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.total')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.discount')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.net_profit')}</th>
-                        <th scope="col" className="px-6 py-3">{t('orders.table.payment')}</th>
-                        <th scope="col" className="px-4 py-3 text-center">{isAr ? 'الحالة' : 'Status'}</th>
-                        <th scope="col" className="px-6 py-3 text-center">{t('orders.table.actions')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.order')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.date')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.customer')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.salesperson')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.total')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.discount')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.net_profit')}</th>
+                        <th scope="col" className="px-3.5 py-3">{t('orders.table.payment')}</th>
+                        <th scope="col" className="px-3 py-3 text-center">{isAr ? 'الحالة' : 'Status'}</th>
+                        <th scope="col" className="px-3.5 py-3 text-center">{t('orders.table.actions')}</th>
                     </tr>
                 </thead>
                 <tbody>
                     {filteredOrders.map((order: Order) => (
                         <tr key={order.id} className="bg-card border-b dark:bg-dark-card dark:border-dark-border hover:bg-gray-50 dark:hover:bg-gray-600">
-                            <td className="px-6 py-4 font-medium text-text-primary whitespace-nowrap dark:text-white">{order.orderNumber}</td>
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-3.5 py-3.5 font-medium text-text-primary whitespace-nowrap dark:text-white">{order.orderNumber}</td>
+                            <td className="px-3.5 py-3.5 whitespace-nowrap">
                                 <div>{formatDate(order.date)}</div>
                                 <div className="text-xs text-text-secondary dark:text-gray-400">{formatTime(order.date)}</div>
                             </td>
-                            <td className="px-6 py-4">{getCustomerName(order.customerId)}</td>
-                            <td className="px-6 py-4">{getEmployeeName(order.employeeId)}</td>
-                            <td className="px-6 py-4 font-semibold text-green-600">{formatCurrency(order.total)}</td>
-                            <td className="px-6 py-4 text-red-500">{formatCurrency(order.subtotal * (order.discount / 100))}</td>
-                            <td className="px-6 py-4 font-semibold text-blue-600">{formatCurrency(calculateOrderProfit(order))}</td>
-                            <td className="px-6 py-4">
+                            <td className="px-3.5 py-3.5">{getCustomerName(order.customerId)}</td>
+                            <td className="px-3.5 py-3.5">{getEmployeeName(order.employeeId)}</td>
+                            <td className="px-3.5 py-3.5 font-semibold text-green-600 whitespace-nowrap">{formatCurrency(order.total)}</td>
+                            <td className="px-3.5 py-3.5 text-red-500 whitespace-nowrap">{formatCurrency(order.subtotal * (order.discount / 100))}</td>
+                            <td className="px-3.5 py-3.5 font-semibold text-blue-600 whitespace-nowrap">{formatCurrency(calculateOrderProfit(order))}</td>
+                            <td className="px-3.5 py-3.5">
                                 <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                                     order.paymentMethod === 'Card' ? 'bg-blue-100 text-blue-800' :
                                     order.paymentMethod === 'Cash' ? 'bg-green-100 text-green-800' :
@@ -410,7 +410,7 @@ const OrdersScreen: React.FC = () => {
                                 </span>
                                 {order.benefitPayRef && <div className="text-xs text-gray-500 mt-1">Ref: {order.benefitPayRef}</div>}
                             </td>
-                            <td className="px-4 py-4 text-center whitespace-nowrap">
+                            <td className="px-3 py-3.5 text-center whitespace-nowrap">
                                 <select
                                   value={order.status || 'Completed'}
                                   onChange={(e) => handleOrderStatusChange(order, e.target.value as Order['status'])}

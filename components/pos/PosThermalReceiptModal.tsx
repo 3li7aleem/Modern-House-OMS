@@ -5,6 +5,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import QRCode from 'qrcode';
 import { Printer, FileText, Share2, Check, X } from 'lucide-react';
 import { sendWhatsAppMessage } from '../../lib/whatsappService';
+import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
 
 interface PosThermalReceiptModalProps {
   order: Order;
@@ -35,50 +36,17 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
   const [isCopied, setIsCopied] = useState(false);
 
   useEffect(() => {
-    // Generate QR code with full items summary + digital invoice view link
-    let base = invSettings?.publicServerUrl?.trim();
-    if (!base || base.includes('trycloudflare.com')) {
-      if (typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost') && !window.location.origin.startsWith('file:')) {
-        base = window.location.origin;
-      } else {
-        base = 'https://modern-house-oms.vercel.app';
-      }
-    }
-    base = base.replace(/\/+$/, '');
-    const invoiceNum = order.orderNumber || order.id;
+    const customersList = customer ? [customer] : [];
+    const invoiceUrl = buildOrderVerificationUrl(
+      order,
+      customersList,
+      products,
+      invSettings?.publicServerUrl
+    );
 
-    // Compact order snapshot for instant zero-dependency QR code verification
-    let inlineData = '';
-    try {
-      const compact = {
-        orderNumber: invoiceNum,
-        date: order.date,
-        customerName: customer?.name || order.customerName || 'عميل نقدي',
-        customerPhone: customer?.phone || order.customerPhone || '',
-        items: (order.items || []).map(it => {
-          const prod = products.find(p => p.id === it.productId);
-          return {
-            name: prod?.name || it.name || 'صنف',
-            sku: prod?.sku || '',
-            price: it.price,
-            quantity: it.quantity
-          };
-        }),
-        subtotal: order.subtotal || order.total,
-        discount: order.discount || 0,
-        total: order.total,
-        paymentMethod: order.paymentMethod || 'Cash'
-      };
-      inlineData = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
-    } catch {}
-
-    const invoiceUrl = inlineData && inlineData.length < 1400
-      ? `${base}/?invoice=${encodeURIComponent(invoiceNum)}&d=${encodeURIComponent(inlineData)}`
-      : `${base}/?invoice=${encodeURIComponent(invoiceNum)}`;
-
-    // Use direct clickable URL so mobile camera scan opens digital receipt immediately
+    // Use encrypted verification link inside QR code
     QRCode.toDataURL(invoiceUrl, { 
-      width: 140, 
+      width: 150, 
       margin: 1, 
       errorCorrectionLevel: 'M',
       color: {
@@ -88,7 +56,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
     })
       .then(url => setQrCodeDataUrl(url))
       .catch(err => console.error('Failed to generate QR code', err));
-  }, [order, invSettings?.publicServerUrl, products]);
+  }, [order, invSettings?.publicServerUrl, products, customer]);
 
   const handlePrint = () => {
     window.print();
@@ -109,45 +77,13 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
       })
       .join('\n');
 
-    let base = invSettings?.publicServerUrl?.trim();
-    if (!base || base.includes('trycloudflare.com')) {
-      if (typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost') && !window.location.origin.startsWith('file:')) {
-        base = window.location.origin;
-      } else {
-        base = 'https://modern-house-oms.vercel.app';
-      }
-    }
-    base = base.replace(/\/+$/, '');
-    const invoiceNum = order.orderNumber || order.id;
-
-    // Compact order snapshot for instant zero-dependency QR code verification
-    let inlineData = '';
-    try {
-      const compact = {
-        orderNumber: invoiceNum,
-        date: order.date,
-        customerName: customer?.name || order.customerName || 'عميل نقدي',
-        customerPhone: customer?.phone || order.customerPhone || '',
-        items: (order.items || []).map(it => {
-          const prod = products.find(p => p.id === it.productId);
-          return {
-            name: prod?.name || it.name || 'صنف',
-            sku: prod?.sku || '',
-            price: it.price,
-            quantity: it.quantity
-          };
-        }),
-        subtotal: order.subtotal || order.total,
-        discount: order.discount || 0,
-        total: order.total,
-        paymentMethod: order.paymentMethod || 'Cash'
-      };
-      inlineData = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
-    } catch {}
-
-    const invoiceUrl = inlineData && inlineData.length < 1400
-      ? `${base}/?invoice=${encodeURIComponent(invoiceNum)}&d=${encodeURIComponent(inlineData)}`
-      : `${base}/?invoice=${encodeURIComponent(invoiceNum)}`;
+    const customersList = customer ? [customer] : [];
+    const invoiceUrl = buildOrderVerificationUrl(
+      order,
+      customersList,
+      products,
+      invSettings?.publicServerUrl
+    );
 
     const message = language === 'ar'
       ? `مرحباً ${customer?.name || 'عزيزنا العميل'}،\nشكراً لتعاملك مع مودرن هاوس للتجارة!\n\n🧾 إيصال مبيعات #${order.orderNumber}:\n${itemsSummary}\n\n💰 الإجمالي: ${formatCurrency(order.total)}\n💳 طريقة الدفع: ${order.paymentMethod}\n📅 التاريخ: ${formatDate(order.date)}\n🔗 الرابط الرقمي: ${invoiceUrl}\n\nنتمنى لك يوماً سعيداً!`

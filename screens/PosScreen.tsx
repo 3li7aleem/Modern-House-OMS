@@ -83,7 +83,7 @@ const PosScreen: React.FC = () => {
   // Pricing & Discounts
   const [discountType, setDiscountType] = useState<'percent' | 'fixed'>('percent');
   const [discountValue, setDiscountValue] = useState<number>(0);
-  const [isVatEnabled, setIsVatEnabled] = useState<boolean>(true);
+  const [isVatEnabled, setIsVatEnabled] = useState<boolean>(false);
   const [vatPercent, setVatPercent] = useState<number>(10);
 
   // Payments & Cash Tender
@@ -645,7 +645,14 @@ const PosScreen: React.FC = () => {
     } catch (error: any) {
       console.error(error);
       playErrorTone();
-      alert(`Error: ${error.message}`);
+      const rawMsg = String(error?.message || error || '');
+      if (/quota|resource-exhausted|429/i.test(rawMsg)) {
+        alert(language === 'ar'
+          ? 'انتهت الحصة اليومية المجانية لخادم السحابة (Firebase Quota Exceeded). يُرجى استخدام تطبيق سطح المكتب أو المحاولة بعد تصفير الحصة.'
+          : 'Daily cloud database quota exceeded. Please use the offline Desktop app or retry after reset.');
+      } else {
+        alert(`Error: ${rawMsg}`);
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -1667,7 +1674,8 @@ const PosScreen: React.FC = () => {
                   {language === 'ar' ? 'المبلغ النهائي المطلوب' : 'Total Amount Due'}
                 </span>
                 <span className="text-[9.5px] font-medium text-slate-300">
-                  {cartItems.reduce((acc, it) => acc + it.quantity, 0)} {language === 'ar' ? 'قطع شاملة الضريبة' : 'items incl. VAT'}
+                  {cartItems.reduce((acc, it) => acc + it.quantity, 0)}{' '}
+                  {language === 'ar' ? (isVatEnabled ? 'قطع شاملة الضريبة' : 'إجمالي القطع') : (isVatEnabled ? 'items incl. VAT' : 'total items')}
                 </span>
               </div>
               <div className="text-right rtl:text-left">

@@ -1,14 +1,25 @@
-import React, { useEffect, useState } from 'react';
-import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, QrCode, Package } from 'lucide-react';
+import React, { useContext, useEffect, useState } from 'react';
+import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, QrCode, Package, Lock } from 'lucide-react';
 import QRCode from 'qrcode';
+import { queryFirestoreDocFirst, readFirestoreDocById } from '../../src/firebase';
+import { AppContext } from '../../contexts/AppContext';
+import {
+  buildOrderVerificationUrl,
+  decryptInvoicePayload,
+  expandCompactVerificationOrder
+} from '../../lib/invoiceCrypto';
 
 const FIREBASE_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0614424142/databases/ai-studio-f833b07f-9a07-4ddd-a63f-6b1a71f36c61/documents';
 const FIREBASE_API_KEY = 'AIzaSyABamXstcHvlPePlo0Agf5FFBY05Dx8FE8';
 
-async function fetchFirestoreDocById(collection: string, docId: string): Promise<any | null> {
+async function fetchFirestoreDocById(collectionName: string, docId: string): Promise<any | null> {
   if (!docId) return null;
   try {
-    const res = await fetch(`${FIREBASE_REST_BASE}/${collection}/${encodeURIComponent(docId)}?key=${FIREBASE_API_KEY}`);
+    const sdkResult = await readFirestoreDocById(collectionName, docId);
+    if (sdkResult) return sdkResult;
+  } catch {}
+  try {
+    const res = await fetch(`${FIREBASE_REST_BASE}/${collectionName}/${encodeURIComponent(docId)}?key=${FIREBASE_API_KEY}`);
     if (!res.ok) return null;
     const json = await res.json();
     if (json?.fields) return { id: docId, ...parseFirestoreDoc(json.fields) };
@@ -16,8 +27,12 @@ async function fetchFirestoreDocById(collection: string, docId: string): Promise
   return null;
 }
 
-async function queryFirestoreDocByField(collection: string, fieldPath: string, value: string): Promise<any | null> {
+async function queryFirestoreDocByField(collectionName: string, fieldPath: string, value: string): Promise<any | null> {
   if (!value) return null;
+  try {
+    const sdkResult = await queryFirestoreDocFirst(collectionName, fieldPath, value);
+    if (sdkResult) return sdkResult;
+  } catch {}
   try {
     const queryUrl = `${FIREBASE_REST_BASE}:runQuery?key=${FIREBASE_API_KEY}`;
     const res = await fetch(queryUrl, {
@@ -25,7 +40,7 @@ async function queryFirestoreDocByField(collection: string, fieldPath: string, v
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         structuredQuery: {
-          from: [{ collectionId: collection }],
+          from: [{ collectionId: collectionName }],
           where: {
             fieldFilter: {
               field: { fieldPath },
@@ -49,20 +64,51 @@ async function queryFirestoreDocByField(collection: string, fieldPath: string, v
   return null;
 }
 
-async function enrichOrderWithProductsAndCustomer(rawOrder: any): Promise<any> {
+function enrichOrderFromLocalData(
+  rawOrder: any,
+  localProducts: any[] = [],
+  localCustomers: any[] = []
+): any {
+  if (!rawOrder || typeof rawOrder !== 'object') return rawOrder;
+  const cust = localCustomers.find(c => c.id === rawOrder.customerId);
+  const items = Array.isArray(rawOrder.items) ? rawOrder.items : [];
+  return {
+    ...rawOrder,
+    customerName: rawOrder.customerName || cust?.name,
+    customerPhone: rawOrder.customerPhone || cust?.phone,
+    items: items.map((item: any) => {
+      const prod = localProducts.find(
+        p => p.id === item.productId || (item.sku && p.sku === item.sku) || (item.productId && p.sku === item.productId)
+      );
+      return {
+        ...item,
+        name: item.name || item.productName || prod?.name,
+        sku: item.sku || prod?.sku,
+        imageUrl: item.imageUrl || prod?.imageUrl || ''
+      };
+    })
+  };
+}
+
+async function enrichOrderWithProductsAndCustomer(
+  rawOrder: any,
+  localProducts: any[] = [],
+  localCustomers: any[] = []
+): Promise<any> {
   if (!rawOrder || typeof rawOrder !== 'object') return rawOrder;
 
-  let customerName = rawOrder.customerName;
-  let customerPhone = rawOrder.customerPhone;
-  if ((!customerName || !customerPhone) && rawOrder.customerId && rawOrder.customerId !== 'Walk-in' && rawOrder.customerId !== 'cash') {
-    const cust = await fetchFirestoreDocById('customers', String(rawOrder.customerId));
+  const preEnriched = enrichOrderFromLocalData(rawOrder, localProducts, localCustomers);
+  let customerName = preEnriched.customerName;
+  let customerPhone = preEnriched.customerPhone;
+  if ((!customerName || !customerPhone) && preEnriched.customerId && preEnriched.customerId !== 'Walk-in' && preEnriched.customerId !== 'cash') {
+    const cust = await fetchFirestoreDocById('customers', String(preEnriched.customerId));
     if (cust) {
       customerName = customerName || cust.name;
       customerPhone = customerPhone || cust.phone;
     }
   }
 
-  const rawItems: any[] = Array.isArray(rawOrder.items) ? rawOrder.items : [];
+  const rawItems: any[] = Array.isArray(preEnriched.items) ? preEnriched.items : [];
   const enrichedItems = await Promise.all(
     rawItems.map(async (item) => {
       if (item.name && item.imageUrl) return item;
@@ -80,9 +126,9 @@ async function enrichOrderWithProductsAndCustomer(rawOrder: any): Promise<any> {
   );
 
   return {
-    ...rawOrder,
-    customerName: customerName || rawOrder.customerName,
-    customerPhone: customerPhone || rawOrder.customerPhone,
+    ...preEnriched,
+    customerName: customerName || preEnriched.customerName,
+    customerPhone: customerPhone || preEnriched.customerPhone,
     items: enrichedItems
   };
 }
@@ -113,6 +159,11 @@ function parseFirestoreDoc(fields: any): any {
 }
 
 export const PublicInvoiceScreen: React.FC = () => {
+  const appCtx = useContext(AppContext);
+  const ctxOrders = appCtx?.orders || [];
+  const ctxProducts = appCtx?.products || [];
+  const ctxCustomers = appCtx?.customers || [];
+
   const [invoiceHtml, setInvoiceHtml] = useState<string | null>(null);
   const [orderData, setOrderData] = useState<any | null>(null);
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
@@ -122,17 +173,19 @@ export const PublicInvoiceScreen: React.FC = () => {
   let orderId = '';
   let hubUrl = '';
   let inlineData = '';
+  let verifyToken = '';
 
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
     const q = params.get('invoice') || params.get('id') || params.get('order');
     hubUrl = params.get('hub') || '';
     inlineData = params.get('d') || '';
+    verifyToken = params.get('verify') || params.get('v') || '';
 
     if (q) {
       orderId = q.trim();
     } else {
-      const match = window.location.pathname.match(/\/invoice\/([^/?#]+)/) || window.location.hash.match(/invoice\/([^/?#]+)/);
+      const match = window.location.pathname.match(/\/(?:invoice|verify)\/([^/?#]+)/) || window.location.hash.match(/(?:invoice|verify)\/([^/?#]+)/);
       if (match) orderId = decodeURIComponent(match[1].trim());
     }
   }
@@ -141,35 +194,54 @@ export const PublicInvoiceScreen: React.FC = () => {
     let active = true;
 
     const tryFetchInvoice = async () => {
-      // 1. If inline compressed data is provided, render immediately then enrich product names & images from Firestore
+      // 1. Encrypted QR / Verification link (`?verify=MH1...` or `?v=MH1...`)
+      if (verifyToken) {
+        const decrypted = decryptInvoicePayload(verifyToken);
+        if (decrypted) {
+          const expanded = enrichOrderFromLocalData(
+            expandCompactVerificationOrder(decrypted),
+            ctxProducts,
+            ctxCustomers
+          );
+          if (active) {
+            setOrderData(expanded);
+            setError(null);
+            setLoading(false);
+          }
+          // Silently enrich missing product images if any without ever failing on HTTP 429
+          if (expanded.items?.some((it: any) => !it.imageUrl && it.productId)) {
+            enrichOrderWithProductsAndCustomer(expanded, ctxProducts, ctxCustomers)
+              .then(enriched => {
+                if (active && enriched) setOrderData(enriched);
+              })
+              .catch(() => {});
+          }
+          return;
+        }
+        if (active) {
+          setError('رابط التحقق المشفر غير صالح أو تم التلاعب به.');
+          setLoading(false);
+        }
+        return;
+      }
+
+      // 2. Legacy base64 inline snapshot (`?d=...`)
       if (inlineData) {
         try {
           const decodedStr = decodeURIComponent(escape(atob(inlineData)));
           const parsed = JSON.parse(decodedStr);
           if (parsed && (parsed.orderNumber || parsed.total)) {
+            const immediate = enrichOrderFromLocalData(parsed, ctxProducts, ctxCustomers);
             if (active) {
-              setOrderData(parsed);
+              setOrderData(immediate);
+              setError(null);
               setLoading(false);
             }
-            const lookupNumber = parsed.orderNumber || orderId;
-            let fullOrder: any = parsed;
-            if ((!Array.isArray(parsed.items) || parsed.items.some((it: any) => !it.imageUrl || !it.productId)) && lookupNumber) {
-              const cloudOrder =
-                (await fetchFirestoreDocById('orders', String(lookupNumber))) ||
-                (await queryFirestoreDocByField('orders', 'orderNumber', String(lookupNumber)));
-              if (cloudOrder) {
-                fullOrder = {
-                  ...cloudOrder,
-                  ...parsed,
-                  items: (parsed.items || []).map((it: any, idx: number) => ({
-                    ...(cloudOrder.items?.[idx] || {}),
-                    ...it
-                  }))
-                };
-              }
-            }
-            const enriched = await enrichOrderWithProductsAndCustomer(fullOrder);
-            if (active && enriched) setOrderData(enriched);
+            enrichOrderWithProductsAndCustomer(immediate, ctxProducts, ctxCustomers)
+              .then(enriched => {
+                if (active && enriched) setOrderData(enriched);
+              })
+              .catch(() => {});
             return;
           }
         } catch (e) {
@@ -185,13 +257,66 @@ export const PublicInvoiceScreen: React.FC = () => {
         return;
       }
 
-      // 2. Try Firestore lookup directly via REST API (and enrich items with product names/images + customer)
+      // 3. Fast zero-network match from in-memory AppContext orders or recent local cache
+      const inMemoryOrder = ctxOrders.find(
+        o => o.orderNumber === orderId || o.id === orderId
+      );
+      if (inMemoryOrder) {
+        const enriched = enrichOrderFromLocalData(inMemoryOrder, ctxProducts, ctxCustomers);
+        if (active) {
+          setOrderData(enriched);
+          setError(null);
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const cachedRaw = localStorage.getItem('oms_recent_verified_orders');
+        if (cachedRaw) {
+          const cachedList = JSON.parse(cachedRaw);
+          if (Array.isArray(cachedList)) {
+            const found = cachedList.find((o: any) => o?.orderNumber === orderId || o?.id === orderId);
+            if (found) {
+              const enriched = enrichOrderFromLocalData(found, ctxProducts, ctxCustomers);
+              if (active) {
+                setOrderData(enriched);
+                setError(null);
+                setLoading(false);
+              }
+              return;
+            }
+          }
+        }
+      } catch {}
+
+      // 4. Desktop SQLite IPC direct lookup if running inside Desktop app
+      if (typeof window !== 'undefined' && (window as any).omsDesktop) {
+        try {
+          const list = await (window as any).omsDesktop.call('list', 'orders');
+          const match = Array.isArray(list) ? list.find((o: any) => o.orderNumber === orderId || o.id === orderId) : null;
+          if (match) {
+            const prods = await (window as any).omsDesktop.call('list', 'products').catch(() => []);
+            const custs = await (window as any).omsDesktop.call('list', 'customers').catch(() => []);
+            const enriched = enrichOrderFromLocalData(match, prods || [], custs || []);
+            if (active) {
+              setOrderData(enriched);
+              setError(null);
+              setLoading(false);
+            }
+            return;
+          }
+        } catch {}
+      }
+
+      // 5. Try Firestore JS SDK / REST lookup directly
       try {
         const directOrder = await fetchFirestoreDocById('orders', orderId);
         if (directOrder) {
-          const enriched = await enrichOrderWithProductsAndCustomer(directOrder);
+          const enriched = await enrichOrderWithProductsAndCustomer(directOrder, ctxProducts, ctxCustomers);
           if (active) {
             setOrderData(enriched);
+            setError(null);
             setLoading(false);
           }
           return;
@@ -199,9 +324,10 @@ export const PublicInvoiceScreen: React.FC = () => {
 
         const queriedOrder = await queryFirestoreDocByField('orders', 'orderNumber', orderId);
         if (queriedOrder) {
-          const enriched = await enrichOrderWithProductsAndCustomer(queriedOrder);
+          const enriched = await enrichOrderWithProductsAndCustomer(queriedOrder, ctxProducts, ctxCustomers);
           if (active) {
             setOrderData(enriched);
+            setError(null);
             setLoading(false);
           }
           return;
@@ -210,7 +336,7 @@ export const PublicInvoiceScreen: React.FC = () => {
         console.warn('Firestore invoice lookup error:', fireErr);
       }
 
-      // 3. Try candidate endpoints (hub or local desktop server)
+      // 6. Try candidate endpoints (hub or local desktop server)
       const candidateBases = [
         hubUrl,
         'http://localhost:3050',
@@ -225,6 +351,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             if (html && html.includes('فاتورة مبيعات') && !html.includes('<div id="root"></div>')) {
               if (active) {
                 setInvoiceHtml(html);
+                setError(null);
                 setLoading(false);
               }
               return;
@@ -236,35 +363,29 @@ export const PublicInvoiceScreen: React.FC = () => {
       }
 
       if (active) {
-        setError(`تعذر العثور على الفاتورة رقم "${orderId}". يرجى التأكد من الرقم أو مراجعة إدارة المعرض.`);
+        setError(`تعذر العثور على الفاتورة رقم "${orderId}". يرجى مسح رمز الـ QR المشفر من الفاتورة أو مراجعة إدارة المعرض.`);
         setLoading(false);
       }
     };
 
     tryFetchInvoice();
     return () => { active = false; };
-  }, [orderId, hubUrl, inlineData]);
+  }, [orderId, hubUrl, inlineData, verifyToken, ctxOrders.length, ctxProducts.length]);
 
   useEffect(() => {
-    const invNumber = orderData?.orderNumber || orderData?.id || orderId;
-    if (!invNumber) return;
-    const origin =
-      typeof window !== 'undefined' &&
-      window.location.origin &&
-      !window.location.origin.startsWith('file:') &&
-      !window.location.origin.includes('localhost')
-        ? window.location.origin
-        : 'https://modern-house-oms.vercel.app';
-    const verifyUrl = `${origin.replace(/\/+$/, '')}/?invoice=${encodeURIComponent(invNumber)}`;
+    if (!orderData && !orderId) return;
+    const verifyUrl = orderData
+      ? buildOrderVerificationUrl(orderData, ctxCustomers, ctxProducts)
+      : `https://modern-house-oms.vercel.app/?invoice=${encodeURIComponent(orderId)}`;
     QRCode.toDataURL(verifyUrl, {
-      width: 140,
+      width: 150,
       margin: 1,
       errorCorrectionLevel: 'M',
       color: { dark: '#0f172a', light: '#ffffff' }
     })
       .then(setQrCodeUrl)
       .catch(() => {});
-  }, [orderData?.orderNumber, orderData?.id, orderId]);
+  }, [orderData, orderId, ctxCustomers, ctxProducts]);
 
   if (loading) {
     return (
@@ -384,6 +505,12 @@ export const PublicInvoiceScreen: React.FC = () => {
               <div className="inline-flex items-center gap-2 bg-amber-500/20 text-amber-300 border border-amber-500/30 px-3 py-1 rounded-full text-xs font-bold mb-3">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
                 <span>فاتورة مبيعات موثقة</span>
+                {order.verifiedSignature && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px]">
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>تحقق مشفر</span>
+                  </span>
+                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">مودرن هاوس للتجارة</h1>
               <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">

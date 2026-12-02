@@ -27,7 +27,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
   const [benefitPayRef, setBenefitPayRef] = useState('');
   const [items, setItems] = useState<Partial<OrderItem>[]>([{ productId: '', quantity: 1 }]);
   const [discount, setDiscount] = useState(0);
-  const [isVatEnabled, setIsVatEnabled] = useState(true);
+  const [isVatEnabled, setIsVatEnabled] = useState(false);
   const [vatPercent, setVatPercent] = useState(10);
   const [isAddCustomerModalOpen, setIsAddCustomerModalOpen] = useState(false);
   const [deliveryOption, setDeliveryOption] = useState<'none' | 'charge' | 'free'>('none');
@@ -51,7 +51,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
         setBenefitPayRef(orderToEdit.benefitPayRef || '');
         setItems(orderToEdit.items);
         setDiscount(orderToEdit.discount);
-        setIsVatEnabled(orderToEdit.items[0]?.vatPercent !== undefined ? (orderToEdit.items[0]?.vatPercent > 0) : true);
+        setIsVatEnabled(orderToEdit.items[0]?.vatPercent !== undefined ? (orderToEdit.items[0]?.vatPercent > 0) : false);
         setVatPercent(orderToEdit.items[0]?.vatPercent || 10);
         if (orderToEdit.deliveryFee === 0) {
             setDeliveryOption('free');
@@ -329,8 +329,13 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
     }
 
 
-    if (!finalCustomerId || !employeeId || items.every(i => !i.productId)) {
-        alert('Please fill all required fields and add at least one item.');
+    const effectiveEmployeeId = employeeId || currentUser?.id || employees[0]?.id || 'local-admin';
+    if (!finalCustomerId) {
+      finalCustomerId = 'Walk-in';
+    }
+
+    if (items.every(i => !i.productId)) {
+        alert('يرجى إضافة صنف واحد على الأقل للفاتورة / Please add at least one item.');
         return;
     }
 
@@ -342,12 +347,13 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
     const finalItems: OrderItem[] = items
       .filter(item => item.productId && item.quantity && item.price !== undefined && item.price >= 0 && item.quantity > 0)
       .map(item => {
+          const prod = products.find(p => p.id === item.productId);
           const discountFactor = 1 - (discount / 100);
           const itemNetTotal = (item.price! * item.quantity!) * discountFactor;
           const itemVatAmount = isVatEnabled ? itemNetTotal * (vatPercent / 100) : 0;
           return {
               productId: item.productId!,
-              ...(item.name ? { name: item.name } : {}),
+              ...(item.name || prod?.name ? { name: item.name || prod?.name } : {}),
               quantity: item.quantity!,
               price: item.price!,
               vatPercent: isVatEnabled ? vatPercent : 0,
@@ -356,7 +362,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
       });
 
     if(finalItems.length === 0) {
-        alert('Please add at least one product with a quantity greater than 0.');
+        alert('يرجى إضافة صنف واحد بكمية صالحة / Please add at least one product with a quantity greater than 0.');
         return;
     }
 
@@ -368,7 +374,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
         discount,
         total,
         paymentMethod,
-        employeeId,
+        employeeId: effectiveEmployeeId,
     };
     
     if (paymentMethod === 'BenefitPay' && benefitPayRef) {

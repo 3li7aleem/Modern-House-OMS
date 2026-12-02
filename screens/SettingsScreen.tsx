@@ -441,9 +441,9 @@ const SettingsScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Categorized 4x2 Responsive Navigation Card Grid (Zero Overflow) */}
+      {/* Categorized 4x2 Responsive Navigation Card Grid (Zero Overflow & Full Readability) */}
       <div
-        className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3"
+        className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3"
         role="tablist"
         aria-label="Settings Sections"
       >
@@ -456,17 +456,17 @@ const SettingsScreen: React.FC = () => {
               role="tab"
               aria-selected={isActive}
               onClick={() => setActiveTab(tab.id)}
-              className={`group text-start p-3 sm:p-3.5 rounded-2xl border-2 transition-all duration-150 flex items-center gap-3 cursor-pointer ${
+              className={`group text-start p-3 sm:p-3.5 rounded-2xl border-2 transition-all duration-150 flex items-center gap-2.5 cursor-pointer ${
                 isActive
                   ? `${tab.activeAccent} shadow-sm`
                   : 'border-border dark:border-dark-border bg-card dark:bg-dark-card hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-xs'
               }`}
             >
-              <div className={`p-2.5 rounded-xl shrink-0 transition-transform group-hover:scale-105 ${tab.iconBg}`}>
+              <div className={`p-2 rounded-xl shrink-0 transition-transform group-hover:scale-105 ${tab.iconBg}`}>
                 {tab.icon}
               </div>
               <div className="min-w-0 flex-1">
-                <div className={`text-xs sm:text-[13px] truncate ${isActive ? 'font-black text-text-primary dark:text-white' : 'font-bold text-text-primary dark:text-dark-text-primary'}`}>
+                <div className={`text-xs leading-snug ${isActive ? 'font-black text-text-primary dark:text-white' : 'font-bold text-text-primary dark:text-dark-text-primary'}`}>
                   {tab.title}
                 </div>
                 <div className="text-[11px] text-text-secondary dark:text-dark-text-secondary truncate mt-0.5">

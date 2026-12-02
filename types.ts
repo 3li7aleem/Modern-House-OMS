@@ -166,6 +166,8 @@ export interface Order {
   pointsEarned?: number;
   pointsRedeemed?: number;
   loyaltyDiscount?: number;
+  customerName?: string;
+  verificationToken?: string;
 }
 
 export interface Customer {

@@ -29,6 +29,7 @@ import {
 import { initializeApp, deleteApp } from 'firebase/app';
 import { db, auth, firebaseConfig } from './firebase';
 import { compressAndResizeImage } from './utils/imageUtils';
+import { buildOrderVerificationToken } from '../lib/invoiceCrypto';
 import { 
   Product, Order, Customer, Expense, Supplier, Driver, Delivery, User, PurchaseOrder, AppNotification, Request, RepairInvoice, Quotation, KitchenContract 
 } from '../types';
@@ -274,23 +275,25 @@ export const ProductService = {
   add: (product: Omit<Product, 'id'>) => createItem('products', product),
   update: (id: string, product: Partial<Product>) => updateItem('products', id, product),
   adjustStock: async (id: string, delta: number, fallbackStock = 0): Promise<number> => {
+    const computed = Math.max(0, Math.round(Number(fallbackStock || 0) + Number(delta || 0)));
     try {
       const docRef = doc(db, 'products', id);
-      const nextStock = await runTransaction(db, async (tx) => {
-        const snap = await tx.get(docRef);
-        const currentStock = snap.exists()
-          ? Number(snap.data()?.stock ?? fallbackStock)
-          : Number(fallbackStock);
-        const computed = Math.max(0, Math.round(currentStock + Number(delta || 0)));
-        if (snap.exists()) {
-          tx.update(docRef, { stock: computed, updatedAt: serverTimestamp() });
-        }
-        return computed;
-      });
-      return nextStock;
+      await updateDoc(docRef, { stock: computed, updatedAt: serverTimestamp() });
+      return computed;
     } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      const code = (error as any)?.code || '';
+      if (
+        code === 'resource-exhausted' ||
+        /quota\s*exceeded/i.test(msg) ||
+        code === 'unavailable' ||
+        /offline/i.test(msg)
+      ) {
+        console.warn(`[ProductService.adjustStock] Deferred cloud stock sync for ${id}: ${msg}`);
+        return computed;
+      }
       handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
-      return Math.max(0, Math.round(fallbackStock + delta));
+      return computed;
     }
   },
   delete: (id: string) => deleteItem('products', id),
@@ -298,22 +301,34 @@ export const ProductService = {
 
 export const OrderService = {
   add: async (order: Omit<Order, 'id'>) => {
-    const created = await createItem('orders', order);
+    const verificationToken =
+      (order as Partial<Order>).verificationToken ||
+      buildOrderVerificationToken(order as any);
+    const created = await createItem('orders', { ...order, verificationToken });
     if (created && created.id) {
       recentOrdersCache.set(created.id, created as Order);
+      try {
+        if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
+          const prev = JSON.parse(localStorage.getItem('oms_recent_verified_orders') || '[]');
+          const next = [created, ...(Array.isArray(prev) ? prev.filter((o: any) => o?.id !== created.id) : [])].slice(0, 20);
+          localStorage.setItem('oms_recent_verified_orders', JSON.stringify(next));
+        }
+      } catch {}
     }
     return created;
   },
   allocateNextOrderNumber: async (fallbackOrders: Order[] = []): Promise<string> => {
     let docsToScan: Array<{ orderNumber?: string }> = fallbackOrders || [];
-    try {
-      const snap = await getDocsFromServer(collection(db, 'orders'));
-      docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
-    } catch {
+    if (!docsToScan.length) {
       try {
         const snap = await getDocs(collection(db, 'orders'));
         docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
-      } catch {}
+      } catch {
+        try {
+          const snap = await getDocsFromServer(collection(db, 'orders'));
+          docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
+        } catch {}
+      }
     }
     let maxOrderSeq = 1000;
     for (const o of docsToScan) {

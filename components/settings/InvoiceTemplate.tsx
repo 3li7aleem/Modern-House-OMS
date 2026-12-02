@@ -5,6 +5,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import QRCode from 'qrcode';
 import { StorageImage } from '../StorageImage';
+import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
 
 interface InvoiceTemplateProps {
   order: Order;
@@ -43,55 +44,16 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
 
   useEffect(() => {
-    let base = publicServerUrl?.trim();
-    if (!base || base.includes('trycloudflare.com')) {
-      if (typeof window !== 'undefined' && window.location.origin && !window.location.origin.includes('localhost') && !window.location.origin.startsWith('file:')) {
-        base = window.location.origin;
-      } else {
-        base = 'https://modern-house-oms.vercel.app';
-      }
-    }
-    base = base.replace(/\/+$/, '');
-    const invoiceNum = order.orderNumber || order.id;
+    const invoiceUrl = buildOrderVerificationUrl(
+      order,
+      customers,
+      products,
+      publicServerUrl
+    );
 
-    // Compact order snapshot for instant zero-dependency QR code verification
-    let inlineData = '';
-    try {
-      const compact = {
-        orderNumber: invoiceNum,
-        date: order.date,
-        customerId: order.customerId,
-        customerName: customer?.name || (order as any).customerName || 'عميل نقدي',
-        customerPhone: customer?.phone || (order as any).customerPhone || '',
-        items: (order.items || []).map(it => {
-          const prod = products.find(p => p.id === it.productId);
-          const safeHttpImg = prod?.imageUrl && /^https?:\/\//i.test(prod.imageUrl) && prod.imageUrl.length < 220
-            ? prod.imageUrl
-            : undefined;
-          return {
-            productId: it.productId,
-            name: prod?.name || it.name || 'صنف',
-            sku: prod?.sku || '',
-            price: it.price,
-            quantity: it.quantity,
-            ...(safeHttpImg ? { imageUrl: safeHttpImg } : {})
-          };
-        }),
-        subtotal: order.subtotal || order.total,
-        discount: order.discount || 0,
-        total: order.total,
-        paymentMethod: order.paymentMethod || 'Cash'
-      };
-      inlineData = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
-    } catch {}
-
-    const invoiceUrl = inlineData && inlineData.length < 1400
-      ? `${base}/?invoice=${encodeURIComponent(invoiceNum)}&d=${encodeURIComponent(inlineData)}`
-      : `${base}/?invoice=${encodeURIComponent(invoiceNum)}`;
-
-    // Use direct clickable URL for the QR code so smartphone cameras immediately open the invoice web page
+    // Use encrypted verification link inside the QR code to protect customer & invoice data
     QRCode.toDataURL(invoiceUrl, { 
-      width: 140, 
+      width: 150, 
       margin: 1, 
       errorCorrectionLevel: 'M',
       color: {
@@ -101,7 +63,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
     })
       .then(setQrCodeUrl)
       .catch(() => {});
-  }, [order, publicServerUrl, products, customer]);
+  }, [order, publicServerUrl, products, customers]);
 
   return (
     <div

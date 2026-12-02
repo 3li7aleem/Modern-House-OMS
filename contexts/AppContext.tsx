@@ -124,7 +124,7 @@ interface AppContextType {
   isAdmin: () => boolean;
 }
 
-const AppContext = createContext<AppContextType | undefined>(undefined);
+export const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const generateId = () => Math.random().toString(36).substring(2, 9);
 const PENDING_WEB_LOGIN_LOGS_KEY = 'oms_pending_web_login_logs';
@@ -663,33 +663,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           
           const notificationParams = { orderNumber: newOrder.orderNumber, customerName: resolvedCustomerName };
           
-          await addNotification(
-              'header.notifications.new_order', 
-              'orders', 
-              notificationParams, 
-              data.id
-          );
+          try {
+            await addNotification(
+                'header.notifications.new_order', 
+                'orders', 
+                notificationParams, 
+                data.id
+            );
 
-          if (deliveryOption === 'charge' || deliveryOption === 'free') {
-              await DeliveryService.add({
-                  orderId: data.id,
-                  status: 'Pending',
-                  customerId: newOrderData.customerId,
-                  address: customer?.address || 'Unknown Address',
-                  recipientPhone: customer?.phone || '',
-                  deliveryFee: deliveryOption === 'charge' ? ((newOrderData as any).deliveryFee ?? 2) : 0
-              } as any);
-              
-              await addNotification(
-                  'header.notifications.new_delivery_request', 
-                  'delivery', 
-                  notificationParams, 
-                  data.id
-              );
-          }
+            if (deliveryOption === 'charge' || deliveryOption === 'free') {
+                await DeliveryService.add({
+                    orderId: data.id,
+                    status: 'Pending',
+                    customerId: newOrderData.customerId,
+                    address: customer?.address || 'Unknown Address',
+                    recipientPhone: customer?.phone || '',
+                    deliveryFee: deliveryOption === 'charge' ? ((newOrderData as any).deliveryFee ?? 2) : 0
+                } as any);
+                
+                await addNotification(
+                    'header.notifications.new_delivery_request', 
+                    'delivery', 
+                    notificationParams, 
+                    data.id
+                );
+            }
 
-          if (creatingFromRequestId) {
-              await RequestService.update(creatingFromRequestId, { status: 'Completed' } as any);
+            if (creatingFromRequestId) {
+                await RequestService.update(creatingFromRequestId, { status: 'Completed' } as any);
+            }
+          } catch (postSaveErr) {
+            console.warn('Order saved, post-save notification/delivery sync deferred:', postSaveErr);
           }
           
           return data.id;

@@ -214,8 +214,12 @@ const App: React.FC = () => {
   // Public Invoice View on Vercel without requiring authentication
   const isInvoiceRoute = typeof window !== 'undefined' && (
     window.location.pathname.startsWith('/invoice/') ||
+    window.location.pathname.startsWith('/verify') ||
     window.location.search.includes('invoice=') ||
-    window.location.hash.includes('invoice')
+    window.location.search.includes('verify=') ||
+    window.location.search.includes('v=') ||
+    window.location.hash.includes('invoice') ||
+    window.location.hash.includes('verify')
   );
   if (isInvoiceRoute) {
     return <PublicInvoiceScreen />;
