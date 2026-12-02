@@ -3,9 +3,9 @@ import { Order } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import QRCode from 'qrcode';
 import { StorageImage } from '../StorageImage';
 import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
+import { generateBrandedQrDataUrl } from '../../lib/qrWithLogo';
 
 interface InvoiceTemplateProps {
   order: Order;
@@ -51,19 +51,17 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
       publicServerUrl
     );
 
-    // Use encrypted verification link inside the QR code to protect customer & invoice data
-    QRCode.toDataURL(invoiceUrl, { 
-      width: 150, 
-      margin: 1, 
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff'
-      }
+    generateBrandedQrDataUrl(invoiceUrl, {
+      logoUrl: logoUrl || undefined,
+      size: 420,
+      margin: 3,
+      darkColor: '#0f172a',
+      borderColor: '#cbd5e1',
+      includeLogo: true
     })
       .then(setQrCodeUrl)
       .catch(() => {});
-  }, [order, publicServerUrl, products, customers]);
+  }, [order, publicServerUrl, products, customers, logoUrl]);
 
   return (
     <div
@@ -196,9 +194,9 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
           {showQrCode !== false ? (
             <div className="flex items-center gap-3.5 bg-slate-50 p-4 rounded-xl border border-slate-200">
               {qrCodeUrl ? (
-                <img src={qrCodeUrl} alt="Tax Verification QR" className="w-24 h-24 rounded border border-slate-200 bg-white shrink-0" />
+                <img src={qrCodeUrl} alt="Tax Verification QR" className="w-28 h-28 rounded-lg border border-slate-200 bg-white p-1 shrink-0 object-contain" />
               ) : (
-                <div className="w-24 h-24 bg-slate-200 animate-pulse rounded shrink-0" />
+                <div className="w-28 h-28 bg-slate-200 animate-pulse rounded-lg shrink-0" />
               )}
               <div className="text-[11px] text-slate-500 max-w-[180px] space-y-1">
                 <p className="font-bold text-slate-700">{isAr ? 'امسح الرمز لعرض الفاتورة' : 'Scan to View Invoice'}</p>

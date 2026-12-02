@@ -184,7 +184,7 @@ export async function callGeminiApi(
       rawMsg.includes('NOT_FOUND');
 
     if (isRecoverableError) {
-      const fallbacks = ['gemini-3.1-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
+      const fallbacks = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-3.8-flash'];
       for (const fb of fallbacks) {
         if (fb !== model) {
           try {
@@ -218,9 +218,62 @@ export async function callGeminiApi(
   return text;
 }
 
+/**
+ * Transcribes recorded voice audio (Arabic/English) via Free Gemini Multimodal Audio
+ * so voice input works seamlessly even on Electron Desktop or browsers without Chrome Speech API.
+ */
+export async function transcribeAudioForOms(
+  audioBase64: string,
+  mimeType: string = 'audio/webm'
+): Promise<string> {
+  const transcript = await callGeminiApi(
+    'استمع إلى التسجيل الصوتي التالي بدقة وحوّله إلى نص عربي واضح (أو إنجليزي لأسماء الموديلات والأكواد فقط) بدون أي مقدمات أو شروحات أو علامات إضافية — أرجع النص المنطوق فقط. مصطلحات متوقعة: مودرن هاوس، فاتورة، عرض سعر، باقة مطبخ، موقد بلت إن، شفاط، فرن، ميكروويف، حوض استانلس ستيل، خلاط، دينار بحريني.',
+    {
+      images: [{ mimeType, base64Data: audioBase64 }],
+      systemInstruction: 'أنت مفرّغ صوتي دقيق باللغة العربية والإنجليزية لنظام إدارة مبيعات المطابخ والأجهزة المنزلية. أعد النص المنطوق فقط كما قيل.'
+    }
+  );
+  return (transcript || '').trim();
+}
+
 // =========================================================================
-// 1. Business Copilot ("Chat With Store Data")
+// 1. Business Copilot ("Chat With Store Data" - Strict System-Only Scope)
 // =========================================================================
+export function answerLocalOmsCopilotFallback(
+  userQuery: string,
+  storeContext: {
+    products: Product[];
+    orders: Order[];
+    customers: Customer[];
+    deliveries?: Delivery[];
+  }
+): string {
+  const { products = [], orders = [], customers = [], deliveries = [] } = storeContext;
+  const q = userQuery.toLowerCase();
+  const isOmsRelated = /(مبيع|بيع|إيراد|ربح|طلب|فواتير|فاتورة|منتج|صنف|مخزون|نواقص|نقص|عميل|عملاء|توصيل|سائق|عرض|عروض|سعر|باقة|مطبخ|نظام|مودرن هاوس|تقرير|مصروف|كم|احصائ|ملخص|أفضل|الاكثر)/i.test(q);
+
+  if (!isOmsRelated) {
+    return 'عذراً، أنا مساعد تنفيذي مخصص حصرياً لنظام مودرن هاوس لإدارة العمليات والمبيعات ولا أُجيب على أي استفسارات خارج نطاق النظام.';
+  }
+
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const todayOrders = orders.filter(o => String(o.date || '').startsWith(todayPrefix));
+  const todayRevenue = todayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const totalRevenue = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+  const lowStock = products.filter(p => Number(p.stock) <= Number(p.lowStockThreshold || 5));
+  const pendingDel = deliveries.filter(d => d.status === 'Pending' || (d.status as string) === 'Assigned' || d.status === 'Out for Delivery');
+
+  return [
+    '📊 **ملخص نظام مودرن هاوس الفوري (تحليل محلي مجاني):**',
+    `- **مبيعات اليوم:** ${todayRevenue.toFixed(3)} د.ب (${todayOrders.length} طلبات)`,
+    `- **إجمالي الفواتير المسجلة:** ${orders.length} طلب بقيمة ${totalRevenue.toFixed(3)} د.ب`,
+    `- **المخزون الحرج (النواقص):** ${lowStock.length} أصناف (${lowStock.slice(0, 4).map(p => `${p.name} [${p.stock}]`).join('، ') || 'لا يوجد'})`,
+    `- **التوصيلات قيد المتابعة:** ${pendingDel.length} شحنات · **إجمالي العملاء:** ${customers.length}`,
+    '',
+    '💡 *لتفعيل المحادثة التحليلية الأعمق أو التفريغ الصوتي بالذكاء الاصطناعي في نسخة سطح المكتب، أضف مفتاح Google AI Studio المجاني في الإعدادات.*'
+  ].join('\n');
+}
+
 export async function askBusinessCopilot(
   userQuery: string,
   storeContext: {
@@ -231,6 +284,10 @@ export async function askBusinessCopilot(
     expenses?: any[];
   }
 ): Promise<string> {
+  if (!getEffectiveApiKey()) {
+    return answerLocalOmsCopilotFallback(userQuery, storeContext);
+  }
+
   const { products = [], orders = [], customers = [], deliveries = [], expenses = [] } = storeContext;
 
   // Calculate quick metrics to ground the model
@@ -265,9 +322,12 @@ export async function askBusinessCopilot(
   };
 
   const systemInstruction = `أنت المساعد الإداري والتنفيذي الذكي لنظام إدارة العمليات (OMS) لمؤسسة "مودرن هاوس للتجارة" في مملكة البحرين.
-عملك هو تحليل البيانات بدقة متناهية، وتقديم إجابات واضحة، محترفة، وموجزة باللغة العربية مع إحصاءات وأرقام حقيقية من البيانات المرفقة.
-العملة هي الدينار البحريني (BHD).
-استخدم الجداول والنقاط لتوضيح الحسابات، وقدم اقتراحات تنفيذية عملية للمدير العام.`;
+قاعدة نطاق صارمة لا استثناء فيها:
+- أنت مخصص حصرياً لنظام Modern House OMS، وبيانات مبيعاته، الفواتير، المخزون، عروض الأسعار، باقات المطابخ، العملاء، الموردين، التوصيل، الصيانة، والإعدادات.
+- يُمنع منعاً باتاً الإجابة على أي أسئلة عامة أو خارجية لا تخص عمل المؤسسة والنظام (مثل السياسة، الدين، الرياضة، الطقس، البرمجة العامة، التاريخ، الطبخ، أو الدردشة العامة).
+- إذا كان السؤال خارج نطاق النظام أو بيانات المعرض، اعتذر فوراً في سطر واحد فقط بالصيغة التالية دون إضافات:
+"عذراً، أنا مساعد تنفيذي مخصص حصرياً لنظام مودرن هاوس لإدارة العمليات والمبيعات ولا أُجيب على أي استفسارات خارج نطاق النظام."
+عندما يكون السؤال ضمن النظام، قدّم إجابات دقيقة وموجزة باللغة العربية بالاعتماد على البيانات المرفقة والعملة هي الدينار البحريني (BHD).`;
 
   const prompt = `سياق بيانات المعرض الحالية:
 ${JSON.stringify(summaryContext, null, 2)}

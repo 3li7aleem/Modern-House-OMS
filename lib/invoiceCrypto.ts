@@ -315,32 +315,73 @@ export function buildCompactVerificationPayload(
   };
 }
 
+const SHORT_SIG_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function computeShortOrderSignature(orderNumber: string, total: number = 0): string {
+  const normNum = String(orderNumber || '').trim().toUpperCase();
+  const totalFils = Math.round(Number(total || 0) * 1000);
+  const hash = sha256Bytes(utf8Encode(`${VERIFICATION_SECRET}:v3:${normNum}:${totalFils}`));
+  let code = '';
+  for (let i = 0; i < 10; i++) {
+    code += SHORT_SIG_ALPHABET[hash[i] & 31];
+  }
+  return code;
+}
+
+export function buildShortOrderVerificationCode(order: InvoiceSourceOrder): string {
+  const existing = String(order.verificationToken || '').trim();
+  const parsedExisting = parseShortVerificationCode(existing);
+  const expectedOrderNum = String(order.orderNumber || order.id || 'INV').trim();
+  if (parsedExisting && parsedExisting.orderNumber.toUpperCase() === expectedOrderNum.toUpperCase()) {
+    return `${expectedOrderNum}-${parsedExisting.sig}`;
+  }
+  return `${expectedOrderNum}-${computeShortOrderSignature(expectedOrderNum, order.total)}`;
+}
+
+export function parseShortVerificationCode(raw: string): { orderNumber: string; sig: string } | null {
+  try {
+    const clean = decodeURIComponent(String(raw || '').trim());
+    const match = clean.match(/^(.+)-([23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10})$/i);
+    if (!match) return null;
+    return {
+      orderNumber: match[1].trim(),
+      sig: match[2].toUpperCase()
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function verifyShortOrderSignature(order: InvoiceSourceOrder | null | undefined, rawCode: string): boolean {
+  if (!order) return false;
+  const parsed = parseShortVerificationCode(rawCode);
+  if (!parsed) return false;
+  const actualOrderNum = String(order.orderNumber || order.id || '').trim();
+  if (!actualOrderNum || actualOrderNum.toUpperCase() !== parsed.orderNumber.toUpperCase()) {
+    return false;
+  }
+  if (order.verificationToken && order.verificationToken.trim().toUpperCase() === `${actualOrderNum.toUpperCase()}-${parsed.sig}`) {
+    return true;
+  }
+  const expected = computeShortOrderSignature(actualOrderNum, order.total);
+  return parsed.sig === expected;
+}
+
 export function buildOrderVerificationToken(
   order: InvoiceSourceOrder,
-  customers: Array<{ id?: string; name?: string; phone?: string }> = [],
-  products: Array<{ id?: string; name?: string; sku?: string; imageUrl?: string }> = []
+  _customers: Array<{ id?: string; name?: string; phone?: string }> = [],
+  _products: Array<{ id?: string; name?: string; sku?: string; imageUrl?: string }> = []
 ): string {
-  const payload = buildCompactVerificationPayload(order, customers, products);
-  let token = encryptInvoicePayload(payload);
-  if (token.length > 1550) {
-    token = encryptInvoicePayload({
-      ...payload,
-      i: payload.i.map(({ img: _img, ...rest }) => rest)
-    });
-  }
-  return token;
+  return buildShortOrderVerificationCode(order);
 }
 
 export function buildOrderVerificationUrl(
   order: InvoiceSourceOrder,
-  customers: Array<{ id?: string; name?: string; phone?: string }> = [],
-  products: Array<{ id?: string; name?: string; sku?: string; imageUrl?: string }> = [],
+  _customers: Array<{ id?: string; name?: string; phone?: string }> = [],
+  _products: Array<{ id?: string; name?: string; sku?: string; imageUrl?: string }> = [],
   publicServerUrl?: string
 ): string {
-  if (order.verificationToken && decryptInvoicePayload(order.verificationToken)) {
-    const cleanOrigin = resolvePublicOrigin(publicServerUrl);
-    return `${cleanOrigin}/?verify=${encodeURIComponent(order.verificationToken)}`;
-  }
-  const payload = buildCompactVerificationPayload(order, customers, products);
-  return buildEncryptedVerificationUrl(resolvePublicOrigin(publicServerUrl), payload);
+  const cleanOrigin = resolvePublicOrigin(publicServerUrl);
+  const code = buildShortOrderVerificationCode(order);
+  return `${cleanOrigin}/?v=${encodeURIComponent(code)}`;
 }

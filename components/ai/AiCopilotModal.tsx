@@ -5,18 +5,21 @@ import {
   Send, 
   Bot, 
   User, 
-  TrendingUp, 
-  AlertTriangle, 
-  DollarSign, 
-  Truck, 
   RefreshCw,
   Copy,
   Check,
   Zap,
-  KeyRound
+  KeyRound,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import { useAppContext } from '../../contexts/AppContext';
-import { askBusinessCopilot, getEffectiveApiKey } from '../../lib/aiService';
+import { askBusinessCopilot, getEffectiveApiKey, getStoredAiConfig } from '../../lib/aiService';
+import { useVoiceInput } from '../../lib/voiceInput';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -41,8 +44,36 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const hasApiKey = Boolean(getEffectiveApiKey());
+  const activeModelName = getStoredAiConfig().model || 'gemini-3.1-flash-lite';
+  const activeModelBadge = activeModelName
+    .replace('gemini-', 'Gemini ')
+    .replace('-flash-lite', ' Flash-Lite')
+    .replace('-flash', ' Flash');
+
+  const speakReply = (rawText: string) => {
+    if (!voiceReplyEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const plain = rawText.replace(/[*#_`📊⚠️🏆🚚💡]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!plain) return;
+      const utter = new SpeechSynthesisUtterance(plain.slice(0, 500));
+      utter.lang = 'ar-SA';
+      utter.rate = 0.98;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  };
+
+  const { isRecording, isTranscribing, voiceError, clearVoiceError, toggleRecording } = useVoiceInput({
+    lang: 'ar-SA',
+    onTranscript: (spokenText) => {
+      if (spokenText.trim()) {
+        void handleSend(spokenText.trim());
+      }
+    }
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -51,6 +82,10 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
   useEffect(() => {
     if (isOpen) {
       setTimeout(scrollToBottom, 100);
+    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch {}
     }
   }, [isOpen, messages]);
 
@@ -85,6 +120,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
         timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
       };
       setMessages(prev => [...prev, assistantMsg]);
+      speakReply(response);
     } catch (err: any) {
       const errorMsg: Message = {
         role: 'assistant',
@@ -121,21 +157,48 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
               <Sparkles className="w-5 h-5 text-amber-400 animate-pulse" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-black text-sm sm:text-base text-white">مساعد مودرن هاوس التنفيذي (AI Copilot)</h3>
                 <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                  Gemini 2.5
+                  {activeModelBadge}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                  <ShieldCheck className="w-2.5 h-2.5" />
+                  <span>خاص بالنظام فقط</span>
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300">مربوط لحظياً بقاعدة بيانات المبيعات والمخزون والتوصيل</p>
+              <p className="text-[11px] text-slate-300">مربوط لحظياً ببيانات المبيعات والمخزون والتوصيل • يدعم الصوت المجاني</p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setVoiceReplyEnabled(v => {
+                  const next = !v;
+                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    try { window.speechSynthesis.cancel(); } catch {}
+                  }
+                  return next;
+                });
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-[10px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                voiceReplyEnabled
+                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                  : 'bg-white/10 text-slate-300'
+              }`}
+              title="تشغيل / كتم الرد الصوتي التلقائي"
+            >
+              {voiceReplyEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{voiceReplyEnabled ? 'رد صوتي مفعّل' : 'رد صوتي صامت'}</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Missing API Key Warning Banner */}
@@ -245,7 +308,13 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
         </div>
 
         {/* Input Bar */}
-        <div className="p-3 sm:p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex-shrink-0">
+        <div className="p-3 sm:p-4 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex-shrink-0 space-y-2">
+          {voiceError && (
+            <div className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-[11px] text-rose-700 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{voiceError}</span>
+            </div>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -253,11 +322,32 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
             }}
             className="flex items-center gap-2"
           >
+            <button
+              type="button"
+              onClick={() => {
+                clearVoiceError();
+                toggleRecording();
+              }}
+              disabled={loading || isTranscribing}
+              title={isRecording ? 'إيقاف والإرسال صوتياً' : 'اسأل بالصوت (مباشر ومجاني)'}
+              className={`p-2.5 px-3 rounded-xl font-bold text-xs flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
+                isRecording
+                  ? 'bg-rose-500 text-white animate-pulse shadow-md shadow-rose-500/30'
+                  : isTranscribing
+                  ? 'bg-amber-500 text-slate-950'
+                  : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
+            >
+              {isRecording ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-amber-500" />}
+              <span className="hidden sm:inline">
+                {isRecording ? 'إيقاف...' : isTranscribing ? 'تفريغ...' : 'صوت'}
+              </span>
+            </button>
             <input
               type="text"
               value={inputQuery}
               onChange={(e) => setInputQuery(e.target.value)}
-              placeholder="اكتب سؤالك حول المبيعات، المنتجات، النواقص، أو العملاء..."
+              placeholder="اسأل صوتياً أو كتابياً حول مبيعات النظام، المنتجات، النواقص، أو العملاء..."
               className="flex-1 py-2.5 px-4 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/30"
               disabled={loading}
             />

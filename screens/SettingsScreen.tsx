@@ -1889,7 +1889,8 @@ const SettingsScreen: React.FC = () => {
                   onChange={(e) => setAiConfig(prev => ({ ...prev, model: e.target.value }))}
                   className="w-full px-4 py-3 rounded-2xl bg-background dark:bg-dark-background border border-border dark:border-dark-border text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none text-text-primary dark:text-dark-text-primary"
                 >
-                  <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (فائق السرعة، استجابة لحظية وبدون ضغط خوادم - موصى به)</option>
+                  <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (فائق السرعة، مجاني ضمن الحصة وموصى به)</option>
+                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (بديل مجاني سريع ومستقر)</option>
                   <option value="gemini-3.5-flash">Gemini 3.5 Flash (متوازن وعالي الذكاء)</option>
                   <option value="gemini-3.8-flash">Gemini 3.8 Flash (النموذج الأعلى قدرة للتحليلات المتقدمة)</option>
                 </select>

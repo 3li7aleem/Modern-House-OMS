@@ -204,7 +204,8 @@ if (locked) app.whenReady().then(async () => {
   }
   win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 600, title: 'Modern House OMS — محلي', show: !process.argv.includes('--smoke-test'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
-  win.webContents.session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
+  win.webContents.session.setPermissionCheckHandler((_wc, permission) => permission === 'media');
   // Allow product images, Google Gemini AI API, and Google Firestore REST API
   win.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (details, callback) => {
     if (details.resourceType === 'image' || /\.(png|jpe?g|webp|svg|gif|avif)(\?.*)?$/i.test(details.url)) {

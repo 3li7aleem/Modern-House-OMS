@@ -76,3 +76,18 @@ test('decryptInvoicePayload rejects any tampered ciphertext or signature', () =>
   assert.equal(mod.decryptInvoicePayload(tamperedToken), null);
   assert.equal(mod.decryptInvoicePayload('not-a-valid-token'), null);
 });
+
+test('buildOrderVerificationUrl creates compact invoice+10char signed link and validates tampering', () => {
+  const mod = loadCryptoModule();
+  const order = { id: 'doc-1020', orderNumber: 'ORD-1020', total: 26.4 };
+  const url = mod.buildOrderVerificationUrl(order, [], [], 'https://modern-house-oms.vercel.app');
+
+  assert.match(url, /^https:\/\/modern-house-oms\.vercel\.app\/\?v=ORD-1020-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+  assert.equal(url.length < 70, true);
+
+  const code = decodeURIComponent(url.split('?v=')[1]);
+  assert.equal(mod.verifyShortOrderSignature(order, code), true);
+  assert.equal(mod.verifyShortOrderSignature({ ...order, total: 99.9 }, code), false);
+  assert.equal(mod.verifyShortOrderSignature({ id: 'doc-1019', orderNumber: 'ORD-1019', total: 26.4 }, code), false);
+  assert.equal(mod.verifyShortOrderSignature(order, 'ORD-1020-AAAAAAAAAB'), false);
+});

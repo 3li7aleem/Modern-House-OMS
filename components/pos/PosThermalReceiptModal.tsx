@@ -2,10 +2,10 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Order, Customer, Employee, Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useSettings } from '../../contexts/SettingsContext';
-import QRCode from 'qrcode';
 import { Printer, FileText, Share2, Check, X } from 'lucide-react';
 import { sendWhatsAppMessage } from '../../lib/whatsappService';
 import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
+import { generateBrandedQrDataUrl } from '../../lib/qrWithLogo';
 
 interface PosThermalReceiptModalProps {
   order: Order;
@@ -44,19 +44,17 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
       invSettings?.publicServerUrl
     );
 
-    // Use encrypted verification link inside QR code
-    QRCode.toDataURL(invoiceUrl, { 
-      width: 150, 
-      margin: 1, 
-      errorCorrectionLevel: 'M',
-      color: {
-        dark: '#0f172a',
-        light: '#ffffff'
-      }
+    generateBrandedQrDataUrl(invoiceUrl, {
+      logoUrl: settings.logoUrl || undefined,
+      size: 380,
+      margin: 3,
+      darkColor: '#000000',
+      borderColor: '#000000',
+      includeLogo: true
     })
       .then(url => setQrCodeDataUrl(url))
       .catch(err => console.error('Failed to generate QR code', err));
-  }, [order, invSettings?.publicServerUrl, products, customer]);
+  }, [order, invSettings?.publicServerUrl, products, customer, settings.logoUrl]);
 
   const handlePrint = () => {
     window.print();
@@ -302,7 +300,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
                   <img
                     src={qrCodeDataUrl}
                     alt="Invoice QR"
-                    className="w-20 h-20 mx-auto rounded border border-gray-200"
+                    className="w-28 h-28 mx-auto rounded-lg border border-gray-300 bg-white p-1 object-contain"
                   />
                 )}
                 <div className="text-[9px] text-gray-600 font-bold">
