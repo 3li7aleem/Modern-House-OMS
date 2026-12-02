@@ -42,6 +42,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
   const vatPercent = order.items[0]?.vatPercent || 10;
   const vatAmount = order.items.reduce((sum, item) => sum + (item.vatAmount || 0), 0);
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
+  const [verificationUrl, setVerificationUrl] = useState<string>('');
 
   useEffect(() => {
     const invoiceUrl = buildOrderVerificationUrl(
@@ -50,6 +51,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
       products,
       publicServerUrl
     );
+    setVerificationUrl(invoiceUrl);
 
     generateBrandedQrDataUrl(invoiceUrl, {
       logoUrl: logoUrl || undefined,
@@ -80,9 +82,24 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
                 <h1 className="text-2xl font-black tracking-tight" style={{ color: accentColor }}>
                   {isAr ? (companyNameAr || 'مودرن هاوس للتجارة') : companyNameEn}
                 </h1>
-                <p className="text-xs text-slate-500 font-medium mt-0.5">
-                  {address} • {isAr ? 'هاتف: ' : 'Tel: '}{phone} • {isAr ? 'س.ت: ' : 'CR: '}{crNumber}
-                </p>
+                <div className="text-xs text-slate-500 font-medium mt-1 space-y-0.5 leading-snug">
+                  <p>{address}</p>
+                  <p>
+                    {isAr ? 'هاتف: ' : 'Tel: '}
+                    <span dir="ltr" className="inline-block font-mono">{phone}</span>
+                  </p>
+                  <p>
+                    {isAr ? 'س.ت: ' : 'CR: '}
+                    <span dir="ltr" className="inline-block font-mono">{crNumber}</span>
+                    {vatNumber ? (
+                      <>
+                        {' • '}
+                        {isAr ? 'الرقم الضريبي: ' : 'VAT: '}
+                        <span dir="ltr" className="inline-block font-mono">{vatNumber}</span>
+                      </>
+                    ) : null}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -111,8 +128,8 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
             <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-1">
               {isAr ? 'بيانات العميل (فاتورة إلى)' : 'Billed To (Customer)'}
             </span>
-            <p className="font-bold text-sm text-slate-900">{customer?.name || t('general.not_applicable')}</p>
-            {customer?.phone && <p className="text-slate-600 mt-0.5">{isAr ? 'الهاتف: ' : 'Phone: '} {customer.phone}</p>}
+            <p className="font-bold text-sm text-slate-900">{customer?.name || order.customerName || t('general.not_applicable')}</p>
+            {(customer?.phone || order.customerPhone) && <p className="text-slate-600 mt-0.5">{isAr ? 'الهاتف: ' : 'Phone: '} {customer?.phone || order.customerPhone}</p>}
             {customer?.address && <p className="text-slate-600 mt-0.5">{isAr ? 'العنوان: ' : 'Address: '} {customer.address}</p>}
           </div>
           <div className="text-left rtl:text-left space-y-1">
@@ -165,11 +182,35 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
                       )}
                       <td className="px-3 py-3.5 font-semibold text-slate-900">
                         <div>{product?.name || item.name || 'N/A'}</div>
-                        {product?.sku && <div className="text-[10px] text-slate-400 font-mono mt-0.5">SKU: {product.sku}</div>}
+                        <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-400 font-mono mt-0.5">
+                          {product?.sku && <span>SKU: {product.sku}</span>}
+                          {item.serialNumber && (
+                            <span className="text-slate-600 font-bold bg-slate-100 px-1.5 py-0.5 rounded">
+                              S/N: {item.serialNumber}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       {invoiceSettings?.showWarranty && (
                         <td className="px-3 py-3.5 text-center text-slate-600">
-                          {product?.warrantyMonths ? `${formatNumber(product.warrantyMonths)} ${t('orders.print_modal.months')}` : '-'}
+                          {product?.warrantyMonths ? (
+                            <div className="space-y-0.5">
+                              <div className="font-semibold">
+                                {`${formatNumber(product.warrantyMonths)} ${t('orders.print_modal.months')}`}
+                              </div>
+                              {(item.warrantyEndDate || order.date) && (
+                                <div className="text-[10px] font-mono text-slate-400">
+                                  {isAr ? 'حتى ' : 'Until '}
+                                  {item.warrantyEndDate || (() => {
+                                    const d = new Date(order.date);
+                                    if (Number.isNaN(d.getTime())) return '';
+                                    d.setMonth(d.getMonth() + (product.warrantyMonths || 0));
+                                    return d.toISOString().slice(0, 10);
+                                  })()}
+                                </div>
+                              )}
+                            </div>
+                          ) : '-'}
                         </td>
                       )}
                       <td className="px-3 py-3.5 text-center font-bold text-slate-800 tabular-nums">{formatNumber(item.quantity)}</td>
@@ -198,9 +239,19 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings }) =>
               ) : (
                 <div className="w-28 h-28 bg-slate-200 animate-pulse rounded-lg shrink-0" />
               )}
-              <div className="text-[11px] text-slate-500 max-w-[180px] space-y-1">
-                <p className="font-bold text-slate-700">{isAr ? 'امسح الرمز لعرض الفاتورة' : 'Scan to View Invoice'}</p>
+              <div className="text-[11px] text-slate-500 max-w-[210px] space-y-1">
+                <p className="font-bold text-slate-700">{isAr ? 'امسح الرمز لعرض الفاتورة السحابية' : 'Scan for Cloud Verified Invoice'}</p>
                 <p>{isAr ? 'امسح بكاميرا الجوال لعرض الفاتورة الرسمية الموثقة.' : 'Scan with phone camera to view full verified invoice.'}</p>
+                {verificationUrl && (
+                  <a
+                    href={verificationUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block text-[10px] font-mono font-bold text-[#14213D] hover:underline break-all"
+                  >
+                    {verificationUrl.replace(/^https?:\/\//, '')}
+                  </a>
+                )}
               </div>
             </div>
           ) : <div />}

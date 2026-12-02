@@ -58,6 +58,28 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { StorageImage } from '../components/StorageImage';
 
+const POS_CATEGORY_LABELS_AR: Record<string, string> = {
+  'Built-in Appliances': 'أجهزة مدمجة (Built-in)',
+  Sinks: 'أحواض المطابخ',
+  'Accessories & Hinges': 'إكسسوارات ومفصلات',
+  Ovens: 'أفران',
+  Hobs: 'مسطحات غاز وكهرباء',
+  Hoods: 'شفاطات',
+  Microwaves: 'ميكروويف',
+  Other: 'أخرى',
+};
+
+const translateCategoryLabel = (category: string, isAr: boolean): string =>
+  !isAr ? category : (POS_CATEGORY_LABELS_AR[category] || category);
+
+const computeWarrantyEndDate = (purchaseDateIso: string, warrantyMonths?: number): string | null => {
+  if (!warrantyMonths || warrantyMonths <= 0 || !purchaseDateIso) return null;
+  const dt = new Date(purchaseDateIso);
+  if (Number.isNaN(dt.getTime())) return null;
+  dt.setMonth(dt.getMonth() + warrantyMonths);
+  return dt.toISOString().slice(0, 10);
+};
+
 const HELD_ORDERS_STORAGE_KEY = 'pos_held_orders_v1';
 
 const PosScreen: React.FC = () => {
@@ -72,7 +94,7 @@ const PosScreen: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Cart state
-  const [cartItems, setCartItems] = useState<{ product: Product; quantity: number }[]>([]);
+  const [cartItems, setCartItems] = useState<{ product: Product; quantity: number; serialNumber?: string }[]>([]);
   const lastAddedIdRef = useRef<string | null>(null);
   const [customerId, setCustomerId] = useState<string>('');
   const [customerSearchQuery, setCustomerSearchQuery] = useState<string>('');
@@ -140,6 +162,11 @@ const PosScreen: React.FC = () => {
   // Customer loyalty redemption
   const [redeemLoyalty, setRedeemLoyalty] = useState(false);
 
+  // Additional quick walk-in customer & appliance serial tracking state (placed after core receipt hook slots)
+  const [editingSerialProductId, setEditingSerialProductId] = useState<string | null>(null);
+  const [walkInName, setWalkInName] = useState<string>('');
+  const [walkInPhone, setWalkInPhone] = useState<string>('');
+
   const DELIVERY_FEE = 2;
 
   // Persist held orders
@@ -164,23 +191,25 @@ const PosScreen: React.FC = () => {
     return ['All', ...Array.from(cats).sort()];
   }, [products]);
 
-  // Filtered products
+  // Filtered products (sorted cleanly with in-stock items first and out-of-stock at bottom)
   const filteredProducts = useMemo(() => {
-    return products.filter(product => {
-      if (product.status !== 'Active') return false;
+    return products
+      .filter(product => {
+        if (product.status !== 'Active') return false;
 
-      const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
-      const q = searchQuery.trim().toLowerCase();
-      if (!q) return matchesCategory;
+        const matchesCategory = selectedCategory === 'All' || product.category === selectedCategory;
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return matchesCategory;
 
-      const matchesSearch =
-        product.name.toLowerCase().includes(q) ||
-        product.sku.toLowerCase().includes(q) ||
-        (product.barcode && product.barcode.includes(q)) ||
-        product.category.toLowerCase().includes(q);
+        const matchesSearch =
+          product.name.toLowerCase().includes(q) ||
+          product.sku.toLowerCase().includes(q) ||
+          (product.barcode && product.barcode.includes(q)) ||
+          product.category.toLowerCase().includes(q);
 
-      return matchesCategory && matchesSearch;
-    });
+        return matchesCategory && matchesSearch;
+      })
+      .sort((a, b) => (b.stock > 0 ? 1 : 0) - (a.stock > 0 ? 1 : 0));
   }, [products, selectedCategory, searchQuery]);
 
   // Cart Calculations
@@ -561,24 +590,62 @@ const PosScreen: React.FC = () => {
       return;
     }
 
-    const finalCustomerId = customerId || 'Walk-in';
+    let finalCustomerId = customerId || 'Walk-in';
+    const trimmedWalkInName = walkInName.trim();
+    const trimmedWalkInPhone = walkInPhone.trim();
+
+    if (!customerId && trimmedWalkInPhone) {
+      const existingWalkIn = customers.find(
+        c => (c.phone || '').replace(/\D/g, '') === trimmedWalkInPhone.replace(/\D/g, '')
+      );
+      if (existingWalkIn) {
+        finalCustomerId = existingWalkIn.id;
+      } else {
+        try {
+          const createdId = await addCustomer({
+            name: trimmedWalkInName || `${language === 'ar' ? 'عميل' : 'Customer'} ${trimmedWalkInPhone}`,
+            phone: trimmedWalkInPhone,
+            category: 'Individual',
+          });
+          if (typeof createdId === 'string' && createdId) {
+            finalCustomerId = createdId;
+          }
+        } catch (custErr) {
+          console.warn('Quick customer creation skipped cleanly:', custErr);
+        }
+      }
+    }
+
+    const orderDateIso = new Date().toISOString();
 
     const finalItems: OrderItem[] = cartItems.map(item => {
       const discountFactor = subtotal > 0 ? 1 - discountAmount / subtotal : 1;
       const itemNetTotal = item.product.salePrice * item.quantity * discountFactor;
       const itemVatAmount = isVatEnabled ? itemNetTotal * (vatPercent / 100) : 0;
+      const cleanSerial = item.serialNumber?.trim();
+      const warrantyMonths = item.product.warrantyMonths;
+      const warrantyEndDate = computeWarrantyEndDate(orderDateIso, warrantyMonths) || undefined;
       return {
         productId: item.product.id,
         quantity: item.quantity,
         price: item.product.salePrice,
         vatPercent: isVatEnabled ? vatPercent : 0,
         vatAmount: itemVatAmount,
+        ...(cleanSerial ? { serialNumber: cleanSerial } : {}),
+        ...(warrantyMonths ? { warrantyMonths } : {}),
+        ...(warrantyEndDate ? { warrantyEndDate } : {}),
       };
     });
 
+    const selectedCustObj = customers.find(c => c.id === finalCustomerId);
+    const resolvedCustomerName = selectedCustObj?.name || trimmedWalkInName || undefined;
+    const resolvedCustomerPhone = selectedCustObj?.phone || trimmedWalkInPhone || undefined;
+
     const orderData: Omit<Order, 'id' | 'orderNumber' | 'status'> = {
-      date: new Date().toISOString(),
+      date: orderDateIso,
       customerId: finalCustomerId,
+      ...(resolvedCustomerName ? { customerName: resolvedCustomerName } : {}),
+      ...(resolvedCustomerPhone ? { customerPhone: resolvedCustomerPhone } : {}),
       items: finalItems,
       subtotal,
       discount: effectiveDiscountPercent,
@@ -634,9 +701,12 @@ const PosScreen: React.FC = () => {
 
         // Reset cart for next order
         setCartItems([]);
+        setEditingSerialProductId(null);
         setDiscountValue(0);
         setCustomerId('');
         setCustomerSearchQuery('');
+        setWalkInName('');
+        setWalkInPhone('');
         setSearchQuery('');
         setBenefitPayRefPos('');
         setCashTendered('');
@@ -881,7 +951,7 @@ const PosScreen: React.FC = () => {
                     : 'bg-card dark:bg-dark-card text-text-secondary dark:text-dark-text-secondary hover:bg-gray-100 dark:hover:bg-gray-800 border border-border dark:border-dark-border'
                 }`}
               >
-                <span>{cat === 'All' ? (language === 'ar' ? 'الكل' : 'All') : cat}</span>
+                <span>{cat === 'All' ? (language === 'ar' ? 'الكل' : 'All') : translateCategoryLabel(cat, language === 'ar')}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.2 rounded-full ${
                     isSelected
@@ -897,9 +967,9 @@ const PosScreen: React.FC = () => {
         </div>
 
         {/* Products Grid / List View */}
-        <div className="flex-1 overflow-y-auto lg:h-0 pr-1">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden lg:h-0 pe-1">
           {viewMode === 'grid' ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-3 pb-8">
+            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3 pb-8">
               {filteredProducts.map(product => {
                 const inCartItem = cartItems.find(it => it.product.id === product.id);
                 const inCartQty = inCartItem?.quantity || 0;
@@ -912,76 +982,73 @@ const PosScreen: React.FC = () => {
                     onClick={() => !isOutOfStock && addToCart(product)}
                     className={`group bg-card dark:bg-dark-card rounded-2xl p-2.5 shadow-xs border transition-all duration-200 flex flex-col justify-between select-none relative card-glow btn-press ${
                       isOutOfStock
-                        ? 'opacity-45 cursor-not-allowed border-dashed border-red-300 dark:border-red-900/50'
+                        ? 'cursor-not-allowed border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60'
                         : lastAddedIdRef.current === product.id
-                        ? 'border-primary ring-2 ring-primary/60 scale-[1.03] shadow-lg animate-glow-pulse'
-                        : 'border-border dark:border-dark-border hover:border-primary/80 hover:shadow-md cursor-pointer'
+                        ? 'border-amber-500 ring-2 ring-amber-500/40 scale-[1.02] shadow-lg'
+                        : 'border-slate-200/90 dark:border-dark-border hover:border-amber-500/70 hover:shadow-md cursor-pointer'
                     }`}
                   >
                     {/* Badge: Items currently in cart */}
                     {inCartQty > 0 && (
-                      <span className="absolute top-2 left-2 rtl:left-auto rtl:right-2 z-10 bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1">
+                      <span className="absolute top-2 start-2 z-10 bg-[#14213D] text-amber-400 text-[10px] font-black px-2 py-0.5 rounded-full shadow-sm flex items-center gap-1 border border-amber-500/30">
                         <Check className="w-2.5 h-2.5" />
                         {inCartQty}
                       </span>
                     )}
 
-                    {/* Stock Alert Badge */}
+                    {/* Clean Stock Status Badge */}
                     <span
-                      className={`absolute top-2 right-2 rtl:right-auto rtl:left-2 z-10 text-[9px] font-bold px-2 py-0.5 rounded-lg shadow-sm flex items-center gap-1 ${
+                      className={`absolute top-2 end-2 z-10 text-[10px] font-black px-2 py-0.5 rounded-lg shadow-2xs ${
                         isOutOfStock
                           ? 'bg-rose-600 text-white'
                           : isLowStock
-                          ? 'bg-amber-500 text-slate-950 font-black'
-                          : 'bg-emerald-600/90 text-white backdrop-blur-xs'
+                          ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                       }`}
                     >
-                      <span className={`w-1.5 h-1.5 rounded-full ${isOutOfStock ? 'bg-white' : isLowStock ? 'bg-slate-950 animate-ping' : 'bg-emerald-200'}`} />
-                      <span>
-                        {isOutOfStock
-                          ? (language === 'ar' ? 'نفدت الكمية' : 'Out of Stock')
-                          : isLowStock
-                          ? (language === 'ar' ? `متبقي ${product.stock}` : `Only ${product.stock}`)
-                          : (language === 'ar' ? `متوفر (${product.stock})` : `${product.stock} in stock`)}
-                      </span>
+                      {isOutOfStock
+                        ? (language === 'ar' ? 'نفد' : 'Out')
+                        : (language === 'ar' ? `متبقي ${product.stock}` : `Left ${product.stock}`)}
                     </span>
 
-                    {/* Product Image */}
-                    <div className="h-28 sm:h-32 bg-gray-50 dark:bg-gray-800/60 rounded-xl overflow-hidden flex items-center justify-center relative mb-2">
-                      {product.imageUrl ? (
-                        <StorageImage
-                          src={product.imageUrl}
-                          alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      ) : (
-                        <span className="text-gray-300 dark:text-gray-600 text-[10px] font-mono">
-                          {product.category || 'Product'}
-                        </span>
-                      )}
+                    {/* Unified Pure White Product Image Container */}
+                    <div className="h-28 sm:h-32 bg-white rounded-xl border border-slate-100 dark:border-slate-800 overflow-hidden flex items-center justify-center relative mb-2 p-2">
+                      <StorageImage
+                        src={product.imageUrl}
+                        alt={product.name}
+                        fallbackLabel={language === 'ar' ? 'لا توجد صورة' : 'No Image'}
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                      />
                     </div>
 
-                    {/* Info */}
-                    <div className="space-y-1">
-                      <h4 className="text-xs font-bold text-text-primary dark:text-dark-text-primary line-clamp-2 leading-tight">
+                    {/* Decluttered Info: Max 2-line title + Subtle Muted SKU */}
+                    <div className="space-y-0.5">
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] leading-snug" title={product.name}>
                         {product.name}
                       </h4>
-                      <p className="text-[10px] text-text-secondary dark:text-dark-text-secondary truncate font-mono">
-                        {product.barcode || product.sku}
+                      <p className="text-[10px] text-slate-400 truncate font-mono">
+                        {product.sku || product.barcode}
                       </p>
                     </div>
 
-                    {/* Price & Action */}
-                    <div className="mt-2.5 pt-2 border-t border-border/50 dark:border-dark-border/50 flex items-center justify-between">
-                      <span className="text-primary font-bold text-sm">
+                    {/* Prominent Gold Price & Action Button */}
+                    <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5 min-w-0">
+                      <span className={`font-black font-mono text-[13px] sm:text-sm xl:text-[15px] tracking-tight truncate min-w-0 ${
+                        isOutOfStock ? 'text-slate-400' : 'text-amber-600 dark:text-amber-400'
+                      }`}>
                         {formatCurrency(product.salePrice)}
                       </span>
                       <button
                         type="button"
                         disabled={isOutOfStock}
-                        className="w-7 h-7 rounded-lg bg-gray-100 dark:bg-gray-800 group-hover:bg-primary group-hover:text-white text-text-secondary flex items-center justify-center transition-colors"
+                        aria-label={language === 'ar' ? `إضافة ${product.name}` : `Add ${product.name}`}
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                          isOutOfStock
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                            : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
+                        }`}
                       >
-                        <Plus className="w-3.5 h-3.5" />
+                        <Plus className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
@@ -1012,50 +1079,62 @@ const PosScreen: React.FC = () => {
                   <div
                     key={product.id}
                     onClick={() => !isOutOfStock && addToCart(product)}
-                    className={`bg-card dark:bg-dark-card p-2.5 rounded-xl border border-border dark:border-dark-border flex items-center justify-between gap-3 transition-colors ${
+                    className={`bg-card dark:bg-dark-card p-2.5 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
                       isOutOfStock
-                        ? 'opacity-40 cursor-not-allowed'
-                        : 'hover:border-primary cursor-pointer'
+                        ? 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 cursor-not-allowed'
+                        : 'border-border dark:border-dark-border hover:border-amber-500/70 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 overflow-hidden flex-shrink-0 flex items-center justify-center text-[9px] text-gray-400">
-                        {product.imageUrl ? (
-                          <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
-                        ) : (
-                          'IMG'
-                        )}
+                      <div className="w-11 h-11 rounded-lg bg-white border border-slate-100 dark:border-slate-700 overflow-hidden flex-shrink-0 flex items-center justify-center p-1">
+                        <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <h4 className="text-xs font-bold text-text-primary dark:text-dark-text-primary truncate">
                             {product.name}
                           </h4>
+                          {isOutOfStock && (
+                            <span className="bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0">
+                              {language === 'ar' ? 'نفد' : 'Out'}
+                            </span>
+                          )}
                           {inCartQty > 0 && (
-                            <span className="bg-primary text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full">
+                            <span className="bg-[#14213D] text-amber-400 text-[9px] font-black px-1.5 py-0.2 rounded-full">
                               x{inCartQty}
                             </span>
                           )}
                         </div>
-                        <div className="text-[10px] text-text-secondary dark:text-dark-text-secondary font-mono flex items-center gap-2">
+                        <div className="text-[10px] text-slate-400 font-mono flex items-center gap-2">
                           <span>{product.sku}</span>
                           <span>•</span>
                           <span>{product.category}</span>
-                          <span>•</span>
-                          <span className={product.stock <= 3 ? 'text-amber-500 font-bold' : ''}>
-                            {language === 'ar' ? `المتبقي: ${product.stock}` : `Stock: ${product.stock}`}
-                          </span>
+                          {!isOutOfStock && (
+                            <>
+                              <span>•</span>
+                              <span className={product.stock <= 3 ? 'text-amber-600 font-bold' : 'text-emerald-600 font-semibold'}>
+                                {language === 'ar' ? `متبقي: ${product.stock}` : `Stock: ${product.stock}`}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-3">
-                      <span className="font-bold text-primary text-sm whitespace-nowrap">
+                      <span className={`font-black font-mono text-sm whitespace-nowrap ${
+                        isOutOfStock ? 'text-slate-400' : 'text-amber-600 dark:text-amber-400'
+                      }`}>
                         {formatCurrency(product.salePrice)}
                       </span>
                       <button
+                        type="button"
                         disabled={isOutOfStock}
-                        className="p-1.5 rounded-lg bg-primary text-white hover:bg-primary-hover transition-colors"
+                        className={`p-2 rounded-lg transition-colors ${
+                          isOutOfStock
+                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                            : 'bg-amber-500 text-white hover:bg-amber-600 shadow-xs'
+                        }`}
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -1233,6 +1312,25 @@ const PosScreen: React.FC = () => {
                 )}
               </div>
             )}
+            {/* Optional Quick Walk-in Customer Name & Mobile (for receipts, WhatsApp & warranty tracking) */}
+            {!customerId && (
+              <div className="grid grid-cols-2 gap-1.5 mt-2">
+                <input
+                  type="text"
+                  value={walkInName}
+                  onChange={e => setWalkInName(e.target.value)}
+                  placeholder={language === 'ar' ? 'اسم العميل السريع (اختياري)' : 'Quick name (optional)'}
+                  className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-medium outline-none focus:border-amber-500 placeholder:text-slate-400 dark:text-white"
+                />
+                <input
+                  type="tel"
+                  value={walkInPhone}
+                  onChange={e => setWalkInPhone(e.target.value)}
+                  placeholder={language === 'ar' ? 'جوال العميل للواتساب والضمان' : 'Mobile (WhatsApp/Warranty)'}
+                  className="px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-mono outline-none focus:border-amber-500 placeholder:text-slate-400 dark:text-white"
+                />
+              </div>
+            )}
           </div>
 
           {/* Cashier & Delivery Selectors Row */}
@@ -1275,26 +1373,24 @@ const PosScreen: React.FC = () => {
           {cartItems.map(item => {
             const isRecentlyAdded = lastAddedIdRef.current === item.product.id;
             const itemTotal = item.product.salePrice * item.quantity;
+            const isEditingSerial = editingSerialProductId === item.product.id;
             return (
               <div
                 key={item.product.id}
-                className={`p-2.5 rounded-2xl bg-white dark:bg-slate-800/80 border transition-all duration-300 shadow-xs hover:shadow-md flex items-center gap-2.5 group ${
+                className={`p-2.5 rounded-2xl bg-white dark:bg-slate-800/80 border transition-all duration-300 shadow-xs hover:shadow-md flex flex-col gap-2 group ${
                   isRecentlyAdded
                     ? 'border-amber-500 ring-2 ring-amber-500/30 bg-amber-50/40 dark:bg-amber-950/20'
                     : 'border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600'
                 }`}
               >
+                <div className="flex items-center gap-2.5">
                 {/* Product Thumbnail */}
-                <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center flex-shrink-0 relative">
-                  {item.product.imageUrl ? (
-                    <StorageImage
-                      src={item.product.imageUrl}
-                      alt={item.product.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                  ) : (
-                    <Package className="w-5 h-5 text-slate-400" />
-                  )}
+                <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center flex-shrink-0 relative p-1">
+                  <StorageImage
+                    src={item.product.imageUrl}
+                    alt={item.product.name}
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                  />
                 </div>
 
                 {/* Product Details */}
@@ -1303,7 +1399,7 @@ const PosScreen: React.FC = () => {
                     {item.product.name}
                   </h5>
                   <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
-                    <span className="font-extrabold text-blue-600 dark:text-blue-400 font-mono">
+                    <span className="font-extrabold text-amber-600 dark:text-amber-400 font-mono">
                       {formatCurrency(item.product.salePrice)}
                     </span>
                     <span className="text-slate-400">×</span>
@@ -1312,6 +1408,25 @@ const PosScreen: React.FC = () => {
                     <span className="font-black text-slate-950 dark:text-white font-mono">
                       {formatCurrency(itemTotal)}
                     </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                    {item.product.warrantyMonths ? (
+                      <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                        {language === 'ar' ? `ضمان ${item.product.warrantyMonths} ش` : `${item.product.warrantyMonths}m Warranty`}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => setEditingSerialProductId(isEditingSerial ? null : item.product.id)}
+                      className={`text-[9.5px] font-mono font-bold px-1.5 py-0.2 rounded border transition cursor-pointer ${
+                        item.serialNumber
+                          ? 'bg-[#14213D] text-amber-400 border-[#14213D]'
+                          : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:border-amber-500/60'
+                      }`}
+                      title={language === 'ar' ? 'تسجيل الرقم التسلسلي (S/N) للضمان' : 'Attach Serial Number (S/N)'}
+                    >
+                      {item.serialNumber ? `S/N: ${item.serialNumber}` : (language === 'ar' ? '+ رقم تسلسلي' : '+ S/N')}
+                    </button>
                   </div>
                 </div>
 
@@ -1351,6 +1466,34 @@ const PosScreen: React.FC = () => {
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
+                </div>
+
+                {isEditingSerial && (
+                  <div className="flex items-center gap-1.5 pt-1.5 border-t border-slate-100 dark:border-slate-700/60">
+                    <input
+                      type="text"
+                      value={item.serialNumber || ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setCartItems(prev =>
+                          prev.map(ci =>
+                            ci.product.id === item.product.id ? { ...ci, serialNumber: val } : ci
+                          )
+                        );
+                      }}
+                      placeholder={language === 'ar' ? 'أدخل الرقم التسلسلي (S/N)...' : 'Enter Serial Number (S/N)...'}
+                      className="flex-1 px-2.5 py-1 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-[11px] font-mono outline-none focus:border-amber-500 text-slate-800 dark:text-white"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setEditingSerialProductId(null)}
+                      className="px-2 py-1 rounded-lg bg-[#14213D] text-amber-400 text-[10px] font-bold"
+                    >
+                      {language === 'ar' ? 'حفظ' : 'Done'}
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
@@ -1473,32 +1616,66 @@ const PosScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Payment Method Selector Compact */}
-          <div className="grid grid-cols-4 gap-1">
-            {[
-              { id: 'Cash', label: language === 'ar' ? 'نقداً (كاش)' : 'Cash', icon: Banknote },
-              { id: 'Card', label: language === 'ar' ? 'بطاقة' : 'Card', icon: CreditCard },
-              { id: 'BenefitPay', label: 'بنفت بي', icon: QrCode },
-              { id: 'Split', label: language === 'ar' ? 'دفع مزدوج' : 'Split', icon: Layers },
-            ].map(method => {
-              const Icon = method.icon;
-              const isSelected = paymentMethod === method.id;
-              return (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => setPaymentMethod(method.id as any)}
-                  className={`py-1 px-1 rounded-lg border font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-slate-900 dark:bg-blue-600 text-white border-slate-900 dark:border-blue-600 shadow-2xs ring-1 ring-primary/30'
-                      : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-750'
-                  }`}
-                >
-                  <Icon className="w-3 h-3 flex-shrink-0" />
-                  <span className="text-[9.5px] truncate">{method.label}</span>
-                </button>
-              );
-            })}
+          {/* Large Cashier-Friendly Payment Method Buttons */}
+          <div className="space-y-1.5">
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                {
+                  id: 'Cash',
+                  label: language === 'ar' ? 'نقداً' : 'Cash',
+                  sub: language === 'ar' ? 'كاش' : 'BHD Cash',
+                  icon: Banknote,
+                },
+                {
+                  id: 'Card',
+                  label: language === 'ar' ? 'بطاقة' : 'Card',
+                  sub: language === 'ar' ? 'شبكة / Card' : 'POS Terminal',
+                  icon: CreditCard,
+                },
+                {
+                  id: 'BenefitPay',
+                  label: language === 'ar' ? 'بنفت بي' : 'Benefit',
+                  sub: 'BenefitPay',
+                  icon: QrCode,
+                },
+              ].map(method => {
+                const Icon = method.icon;
+                const isSelected = paymentMethod === method.id;
+                return (
+                  <button
+                    key={method.id}
+                    type="button"
+                    onClick={() => setPaymentMethod(method.id as any)}
+                    className={`py-2.5 px-2 rounded-xl border-2 font-bold flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer active:scale-[0.98] ${
+                      isSelected
+                        ? 'bg-[#14213D] border-[#14213D] text-white shadow-md ring-2 ring-amber-400/50'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-amber-500/60 hover:bg-amber-50/40 dark:hover:bg-slate-750'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Icon className={`w-4 h-4 flex-shrink-0 ${isSelected ? 'text-amber-400' : 'text-slate-500 dark:text-slate-300'}`} />
+                      <span className="text-xs sm:text-sm font-black leading-tight">{method.label}</span>
+                    </div>
+                    <span className={`text-[10px] font-semibold leading-none ${isSelected ? 'text-amber-300/90' : 'text-slate-400'}`}>
+                      {method.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setPaymentMethod('Split')}
+              className={`w-full py-1.5 px-3 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                paymentMethod === 'Split'
+                  ? 'bg-[#14213D] border-[#14213D] text-amber-400 ring-1 ring-amber-400/50 shadow-xs'
+                  : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>{language === 'ar' ? 'دفع مزدوج (كاش + إلكتروني)' : 'Split Payment (Cash + Digital)'}</span>
+            </button>
           </div>
 
           {/* BenefitPay Reference Number & QR Button */}
@@ -1686,28 +1863,28 @@ const PosScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Pay Button Compact */}
+          {/* Primary Checkout CTA (Unified Navy + Gold) */}
           <button
             onClick={handleCheckout}
             disabled={cartItems.length === 0 || isProcessing}
-            className="w-full py-2 px-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:from-slate-300 disabled:to-slate-300 dark:disabled:from-slate-800 dark:disabled:to-slate-800 text-white rounded-lg font-black text-xs sm:text-sm transition-all shadow-sm shadow-emerald-600/20 hover:shadow-md hover:shadow-emerald-600/30 active:scale-[0.99] flex items-center justify-between cursor-pointer disabled:cursor-not-allowed disabled:shadow-none"
+            className="w-full py-2.5 px-3.5 bg-[#14213D] hover:bg-[#1F2E4D] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md shadow-[#14213D]/20 hover:shadow-lg active:scale-[0.99] flex items-center justify-between cursor-pointer disabled:cursor-not-allowed disabled:shadow-none border border-amber-500/35 disabled:border-transparent"
           >
             {isProcessing ? (
               <div className="w-full flex items-center justify-center gap-2">
-                <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                <span className="w-3.5 h-3.5 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
                 <span>{language === 'ar' ? 'جاري تسجيل الفاتورة والدفع...' : 'Processing Sale...'}</span>
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-4 h-4 rounded bg-white/20 flex items-center justify-center">
-                    <Check className="w-3 h-3 text-white" />
+                <div className="flex items-center gap-2">
+                  <div className={`w-5 h-5 rounded-lg flex items-center justify-center ${cartItems.length === 0 ? 'bg-slate-300 dark:bg-slate-700 text-slate-500' : 'bg-amber-500 text-slate-950'}`}>
+                    <Check className="w-3.5 h-3.5" />
                   </div>
                   <span>{language === 'ar' ? 'إتمام البيع والدفع' : 'Complete Sale & Pay'}</span>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-black text-sm">{formatCurrency(total)}</span>
-                  <span className="text-[8.5px] font-mono px-1 py-0.2 rounded bg-white/20 text-white/90">F10</span>
+                  <span className={`font-mono font-black text-sm ${cartItems.length === 0 ? 'text-slate-400' : 'text-amber-400'}`}>{formatCurrency(total)}</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-white/15 text-white/90">F10</span>
                 </div>
               </>
             )}

@@ -593,10 +593,10 @@ const SettingsScreen: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <button 
                           type="button" 
-                          onClick={() => updateInvoiceSettings({ publicServerUrl: 'https://washer-lines-shop-shark.trycloudflare.com' })}
+                          onClick={() => updateInvoiceSettings({ publicServerUrl: 'https://modern-house-oms.vercel.app' })}
                           className="text-[11px] text-amber-500 hover:underline font-bold"
                         >
-                          {isAr ? 'السحابة الحالية' : 'Cloud URL'}
+                          {isAr ? 'السحابة الرسمية' : 'Cloud URL'}
                         </button>
                         <span className="text-slate-300">|</span>
                         <button 
@@ -612,14 +612,14 @@ const SettingsScreen: React.FC = () => {
                       type="url" 
                       value={settings.invoiceSettings?.publicServerUrl ?? ''} 
                       onChange={e => updateInvoiceSettings({ publicServerUrl: e.target.value })}
-                      placeholder="https://washer-lines-shop-shark.trycloudflare.com"
+                      placeholder="https://modern-house-oms.vercel.app"
                       className="bg-background border border-border text-text-primary text-xs rounded-xl focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white font-mono"
                     />
                     <span className="text-[10px] text-text-secondary dark:text-dark-text-secondary mt-1 block">
                       {isAr 
                         ? 'مسار الفاتورة يولد تلقائياً: ' 
                         : 'Generated path: '} 
-                      <code className="text-amber-500 font-mono">{`${settings.invoiceSettings?.publicServerUrl || (typeof window !== 'undefined' ? window.location.origin : 'https://modern-house-oms.vercel.app')}/invoice/{id}`}</code>
+                      <code className="text-amber-500 font-mono">{`${(settings.invoiceSettings?.publicServerUrl && !settings.invoiceSettings.publicServerUrl.includes('trycloudflare.com')) ? settings.invoiceSettings.publicServerUrl : 'https://modern-house-oms.vercel.app'}/?v={code}`}</code>
                     </span>
                   </div>
                 </div>

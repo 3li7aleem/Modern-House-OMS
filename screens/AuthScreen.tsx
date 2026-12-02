@@ -9,26 +9,27 @@ const AuthScreen: React.FC = () => {
 
   return (
     <div 
-      className="min-h-screen bg-slate-950 flex flex-col justify-center items-center p-4 relative overflow-hidden font-sans selection:bg-amber-500 selection:text-slate-950" 
+      className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B132B] flex flex-col justify-center items-center p-4 relative overflow-hidden font-sans selection:bg-amber-500 selection:text-slate-950 transition-colors" 
       dir={isAr ? 'rtl' : 'ltr'}
     >
-      {/* Background ambient lighting and subtle textured grid */}
-      <div className="absolute inset-0 pointer-events-none opacity-25 bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:24px_24px]" />
-      <div className="absolute top-1/4 -right-24 w-96 h-96 bg-amber-500/15 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-1/4 -left-24 w-96 h-96 bg-sky-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Unified Light & Deep Navy/Gold Architectural Backdrop */}
+      <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-[#14213D] via-amber-500 to-[#14213D] pointer-events-none" />
+      <div className="absolute inset-0 pointer-events-none opacity-[0.06] dark:opacity-20 bg-[radial-gradient(#14213D_1.2px,transparent_1.2px)] dark:bg-[radial-gradient(#d97706_1px,transparent_1px)] [background-size:24px_24px]" />
+      <div className="absolute -top-28 -right-28 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-28 -left-28 w-96 h-96 bg-[#14213D]/10 dark:bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
 
-      {/* Modern House Luxury Branding Header */}
+      {/* Modern House Unified Branding Header */}
       <div className="mb-6 flex flex-col items-center text-center z-10">
-        <div className="mb-3 transform hover:scale-105 transition-transform duration-300">
-          <Logo className="h-14 w-auto" showText={false} />
+        <div className="mb-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm transform hover:scale-105 transition-transform duration-300">
+          <Logo className="h-12 w-auto" showText={false} />
         </div>
-        <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+        <h1 className="text-2xl md:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
           <span>{isAr ? 'مودرن هاوس للتجارة' : 'Modern House for Trading'}</span>
-          <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">
+          <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#14213D] text-amber-400 border border-amber-500/30 font-bold">
             OMS
           </span>
         </h1>
-        <p className="text-xs md:text-sm text-slate-400 font-medium mt-1">
+        <p className="text-xs md:text-sm text-slate-500 dark:text-slate-400 font-medium mt-1.5">
           {isAr 
             ? 'إدارة مبيعات مودرن هاوس • أجهزة Built-in • إكسسوارات وأحواض المطابخ استانلس ستيل' 
             : 'Modern House Sales Management • Built-in Appliances • Kitchen Accessories & Stainless Sinks'}

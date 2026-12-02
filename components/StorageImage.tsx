@@ -1,44 +1,106 @@
 import React, { useState, useEffect } from 'react';
+import { Image as ImageIcon } from 'lucide-react';
 import { getSignedUrl } from '../src/firebaseService';
 
 interface StorageImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
     src?: string | null;
     fallback?: string;
+    fallbackLabel?: string | null;
+    placeholderClassName?: string;
 }
 
-export const StorageImage: React.FC<StorageImageProps> = ({ 
-    src, 
-    fallback, 
-    ...props 
+const isEmptyOrPlaceholder = (value?: string | null): boolean => {
+    if (!value || !value.trim()) return true;
+    const normalized = value.trim().toLowerCase();
+    return normalized.includes('via.placeholder.com') || normalized === 'no-image';
+};
+
+export const StorageImage: React.FC<StorageImageProps> = ({
+    src,
+    fallback,
+    fallbackLabel,
+    placeholderClassName = '',
+    className = '',
+    alt,
+    ...props
 }) => {
-    const localFallback = 'data:image/svg+xml,' + encodeURIComponent(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="100%" height="100%" fill="#f1f5f9"/><text x="50%" y="50%" text-anchor="middle" fill="#64748b" font-family="sans-serif" font-size="20">Modern House</text></svg>'
+    const validFallback = !isEmptyOrPlaceholder(fallback) ? fallback : null;
+    const [signedUrl, setSignedUrl] = useState<string | null>(
+        !isEmptyOrPlaceholder(src) ? src! : validFallback
     );
-    const defaultFallback = fallback || localFallback;
-    const [signedUrl, setSignedUrl] = useState<string | null>(src || defaultFallback);
     const [hasError, setHasError] = useState(false);
 
     useEffect(() => {
         let isMounted = true;
         setHasError(false);
-        if (src && !src.startsWith('http') && !src.startsWith('data:') && !src.startsWith('/') && !src.startsWith('blob:')) {
-            getSignedUrl(src).then(url => {
-                if (isMounted && url) setSignedUrl(url);
-            }).catch(() => {
-                if (isMounted) setSignedUrl(defaultFallback);
-            });
-        } else {
-            setSignedUrl(src || defaultFallback);
+
+        if (isEmptyOrPlaceholder(src)) {
+            setSignedUrl(validFallback);
+            return () => { isMounted = false; };
         }
+
+        const cleanSrc = src!.trim();
+        if (
+            !cleanSrc.startsWith('http') &&
+            !cleanSrc.startsWith('data:') &&
+            !cleanSrc.startsWith('/') &&
+            !cleanSrc.startsWith('blob:')
+        ) {
+            getSignedUrl(cleanSrc)
+                .then(url => {
+                    if (!isMounted) return;
+                    if (url && !isEmptyOrPlaceholder(url)) {
+                        setSignedUrl(url);
+                    } else {
+                        setHasError(true);
+                    }
+                })
+                .catch(() => {
+                    if (isMounted) {
+                        if (validFallback) setSignedUrl(validFallback);
+                        else setHasError(true);
+                    }
+                });
+        } else {
+            setSignedUrl(cleanSrc);
+        }
+
         return () => { isMounted = false; };
-    }, [src, defaultFallback]);
+    }, [src, validFallback]);
+
+    const handleImgError = () => {
+        if (validFallback && signedUrl !== validFallback) {
+            setSignedUrl(validFallback);
+            return;
+        }
+        setHasError(true);
+    };
+
+    if (hasError || !signedUrl) {
+        return (
+            <div
+                role="img"
+                aria-label={alt || fallbackLabel || 'No image'}
+                className={`w-full h-full flex flex-col items-center justify-center bg-white dark:bg-slate-800/50 text-slate-300 dark:text-slate-600 select-none ${placeholderClassName}`}
+            >
+                <ImageIcon className="w-7 h-7 max-w-[60%] max-h-[60%] stroke-[1.6] text-slate-300 dark:text-slate-500" />
+                {fallbackLabel && (
+                    <span className="mt-1 px-1 text-center text-[10px] font-semibold text-slate-400 dark:text-slate-500 leading-tight">
+                        {fallbackLabel}
+                    </span>
+                )}
+            </div>
+        );
+    }
 
     return (
-        <img 
-            src={hasError ? defaultFallback : (signedUrl || defaultFallback)} 
-            onError={() => setHasError(true)}
+        <img
+            src={signedUrl}
+            alt={alt}
+            className={className}
+            onError={handleImgError}
             loading="lazy"
-            {...props} 
+            {...props}
         />
     );
 };

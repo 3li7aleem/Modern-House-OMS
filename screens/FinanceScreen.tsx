@@ -5,9 +5,10 @@ import { useTranslation } from '../contexts/LanguageContext';
 import AddExpenseModal from '../components/finance/AddExpenseModal';
 import ExpenseDetailModal from '../components/finance/ExpenseDetailModal';
 import { 
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, 
   Tooltip, Cell, PieChart, Pie, Legend, AreaChart, Area 
 } from 'recharts';
+import { ChartContainer } from '../components/common/ChartContainer';
 import { useTheme } from '../contexts/ThemeContext';
 import { 
   Plus, Search, Filter, Download, Printer, Edit2, Trash2, 
@@ -606,8 +607,8 @@ const FinanceScreen: React.FC = () => {
             </div>
 
             {/* Chart Container */}
-            <div className="h-72 w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-72 w-full min-w-0">
+              <ChartContainer height={288}>
                 {chartView === 'monthly' ? (
                   <BarChart data={monthlyTimelineData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
@@ -637,7 +638,7 @@ const FinanceScreen: React.FC = () => {
                         </span>
                       )}
                     />
-                    <Bar dataKey="revenue" fill="#3b82f6" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="revenue" fill="#14213D" radius={[6, 6, 0, 0]} maxBarSize={28} />
                     <Bar dataKey="expenses" fill="#f43f5e" radius={[6, 6, 0, 0]} maxBarSize={28} />
                     <Bar dataKey="netProfit" fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} />
                   </BarChart>
@@ -645,8 +646,8 @@ const FinanceScreen: React.FC = () => {
                   <AreaChart data={monthlyTimelineData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="colorRev" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#14213D" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#14213D" stopOpacity={0}/>
                       </linearGradient>
                       <linearGradient id="colorNet" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
@@ -664,11 +665,11 @@ const FinanceScreen: React.FC = () => {
                         borderRadius: '12px'
                       }}
                     />
-                    <Area type="monotone" dataKey="revenue" stroke="#3b82f6" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRev)" />
+                    <Area type="monotone" dataKey="revenue" stroke="#14213D" strokeWidth={2.5} fillOpacity={1} fill="url(#colorRev)" />
                     <Area type="monotone" dataKey="netProfit" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorNet)" />
                   </AreaChart>
                 )}
-              </ResponsiveContainer>
+              </ChartContainer>
             </div>
           </div>
 
@@ -730,8 +731,8 @@ const FinanceScreen: React.FC = () => {
             </div>
 
             {/* Donut Chart */}
-            <div className="h-52 w-full relative">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-52 w-full min-w-0 relative">
+              <ChartContainer height={208}>
                 <PieChart>
                   <Pie
                     data={categoryData}
@@ -756,7 +757,7 @@ const FinanceScreen: React.FC = () => {
                     }}
                   />
                 </PieChart>
-              </ResponsiveContainer>
+              </ChartContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span className="text-xs text-slate-400 font-medium">{isRtl ? 'الإجمالي' : 'Total'}</span>
                 <span className="text-sm font-bold font-mono text-slate-800 dark:text-slate-100">

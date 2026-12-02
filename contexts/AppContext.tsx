@@ -24,6 +24,12 @@ import {
 import { auth } from '../src/firebase';
 import { compressAndResizeImage } from '../src/utils/imageUtils';
 
+export interface NavigationFilter {
+  screen: Screen;
+  filter: string;
+  payload?: any;
+}
+
 interface AppContextType {
   // State
   isLoading: boolean;
@@ -31,6 +37,7 @@ interface AppContextType {
   view: 'website' | 'oms';
   activeScreen: Screen;
   selectedItemId: string | null;
+  navigationFilter: NavigationFilter | null;
   globalSearchQuery: string;
   isSidebarOpen: boolean;
   isMobileMenuOpen: boolean;
@@ -55,6 +62,8 @@ interface AppContextType {
   setView: (view: 'website' | 'oms') => void;
   setActiveScreen: (screen: Screen) => void;
   setSelectedItemId: (id: string | null) => void;
+  setNavigationFilter: (nav: NavigationFilter | null) => void;
+  navigateWithFilter: (screen: Screen, filter: string, payload?: any) => void;
   setGlobalSearchQuery: (query: string) => void;
   toggleSidebar: () => void;
   toggleMobileMenu: () => void;
@@ -222,7 +231,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeScreen, setActiveScreen] = useState<Screen>('dashboard');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [navigationFilter, setNavigationFilter] = useState<NavigationFilter | null>(null);
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+
+  const navigateWithFilter = useCallback((screen: Screen, filter: string, payload?: any) => {
+    setNavigationFilter({ screen, filter, payload });
+    setActiveScreen(screen);
+  }, []);
   const [contracts, setContracts] = useState<KitchenContract[]>([]);
 
   const sessionGenerationRef = useRef(0);
@@ -677,7 +692,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     status: 'Pending',
                     customerId: newOrderData.customerId,
                     address: customer?.address || 'Unknown Address',
-                    recipientPhone: customer?.phone || '',
+                    recipientPhone: customer?.phone || (sanitizedOrderData as any).customerPhone || '',
                     deliveryFee: deliveryOption === 'charge' ? ((newOrderData as any).deliveryFee ?? 2) : 0
                 } as any);
                 
@@ -1400,6 +1415,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const value = useMemo(() => ({
     isLoading, currentUser, view, setView, activeScreen, setActiveScreen, selectedItemId, setSelectedItemId,
+    navigationFilter, setNavigationFilter, navigateWithFilter,
     globalSearchQuery, setGlobalSearchQuery,
     isSidebarOpen, toggleSidebar, isMobileMenuOpen, toggleMobileMenu,
     products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, loginLogs, requests, repairs, quotations, contracts,
@@ -1413,7 +1429,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addContract, updateContract, deleteContract, recordMilestonePayment, updateCustomerLoyalty,
     hasPermission, isAdmin: isAdminFlag
   }), [
-    isLoading, currentUser, view, activeScreen, selectedItemId, globalSearchQuery, isSidebarOpen, isMobileMenuOpen,
+    isLoading, currentUser, view, activeScreen, selectedItemId, navigationFilter, navigateWithFilter, globalSearchQuery, isSidebarOpen, isMobileMenuOpen,
     products, orders, customers, expenses, suppliers, employees, drivers, deliveries, users, purchaseOrders, notifications, loginLogs, requests, repairs, quotations, contracts,
     toggleSidebar, toggleMobileMenu, hasPermission, isAdminFlag
   ]);

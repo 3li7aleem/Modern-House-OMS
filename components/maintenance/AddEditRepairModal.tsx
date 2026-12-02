@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Customer, Employee, RepairInvoice } from '../../types';
+import { useAppContext } from '../../contexts/AppContext';
+import { findWarrantyBySerialOrOrder } from '../../lib/arabicHelpers';
 import { 
     X, 
     Wrench, 
@@ -14,7 +16,8 @@ import {
     Clock, 
     Coins, 
     Check, 
-    FileText 
+    FileText,
+    Search
 } from 'lucide-react';
 
 interface AddEditRepairModalProps {
@@ -51,6 +54,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
     language,
     formatCurrency
 }) => {
+    const { orders = [], products = [] } = useAppContext();
     const isAr = language === 'ar';
 
     const [customerId, setCustomerId] = useState('');
@@ -60,6 +64,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
     const [deviceType, setDeviceType] = useState('');
     const [brandModel, setBrandModel] = useState('');
     const [serialNumber, setSerialNumber] = useState('');
+    const [warrantyLookupMessage, setWarrantyLookupMessage] = useState<{ found: boolean; underWarranty?: boolean; text: string } | null>(null);
     const [problemDescription, setProblemDescription] = useState('');
     const [technicianName, setTechnicianName] = useState('');
     const [priority, setPriority] = useState<'Normal' | 'High' | 'Urgent'>('Normal');
@@ -324,16 +329,65 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                                    {isAr ? 'الرقم التسلسلي (Serial Number)' : 'Serial Number'}
-                                </label>
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                        {isAr ? 'الرقم التسلسلي (Serial Number)' : 'Serial Number'}
+                                    </label>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const hit = findWarrantyBySerialOrOrder(orders, products, serialNumber);
+                                            if (!hit) {
+                                                setWarrantyLookupMessage({
+                                                    found: false,
+                                                    text: isAr
+                                                        ? 'لم يُعثر على فاتورة مطابقة لهذا الرقم التسلسلي أو رقم الفاتورة.'
+                                                        : 'No matching invoice found for that Serial / Order #.'
+                                                });
+                                                return;
+                                            }
+                                            if (hit.order.customerId && customers.some(c => c.id === hit.order.customerId)) {
+                                                setCustomerId(hit.order.customerId);
+                                            }
+                                            if (!brandModel && hit.product?.name) {
+                                                setBrandModel(hit.product.name);
+                                            }
+                                            setWarrantyStatus(hit.isUnderWarranty ? 'Under Warranty' : 'Out of Warranty');
+                                            setWarrantyLookupMessage({
+                                                found: true,
+                                                underWarranty: hit.isUnderWarranty,
+                                                text: isAr
+                                                    ? `فاتورة ${hit.order.orderNumber} (${hit.product?.name || ''}) — ${hit.isUnderWarranty ? 'ساري الضمان' : 'منتهي الضمان'}${hit.warrantyEndDate ? ` حتى ${hit.warrantyEndDate}` : ''}`
+                                                    : `Invoice ${hit.order.orderNumber} (${hit.product?.name || ''}) — ${hit.isUnderWarranty ? 'Under Warranty' : 'Expired'}${hit.warrantyEndDate ? ` until ${hit.warrantyEndDate}` : ''}`
+                                            });
+                                        }}
+                                        className="text-[10px] font-bold text-[#14213D] dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 px-2 py-0.5 rounded-md flex items-center gap-1 transition cursor-pointer"
+                                    >
+                                        <Search className="w-3 h-3" />
+                                        <span>{isAr ? 'فحص الضمان من الفواتير' : 'Check Warranty'}</span>
+                                    </button>
+                                </div>
                                 <input
                                     type="text"
                                     value={serialNumber}
-                                    onChange={e => setSerialNumber(e.target.value)}
-                                    placeholder={isAr ? 'رقم السيريال إن وجد' : 'Serial number'}
+                                    onChange={e => {
+                                        setSerialNumber(e.target.value);
+                                        setWarrantyLookupMessage(null);
+                                    }}
+                                    placeholder={isAr ? 'رقم السيريال أو رقم الفاتورة للتحقق' : 'Serial number or invoice #'}
                                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-xs sm:text-sm font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary"
                                 />
+                                {warrantyLookupMessage && (
+                                    <p className={`mt-1 text-[11px] font-bold ${
+                                        warrantyLookupMessage.found
+                                            ? warrantyLookupMessage.underWarranty
+                                                ? 'text-emerald-600 dark:text-emerald-400'
+                                                : 'text-amber-600 dark:text-amber-400'
+                                            : 'text-rose-500'
+                                    }`}>
+                                        {warrantyLookupMessage.text}
+                                    </p>
+                                )}
                             </div>
                         </div>
 

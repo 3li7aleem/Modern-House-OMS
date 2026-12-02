@@ -35,7 +35,9 @@ export const QuotationsScreen: React.FC = () => {
     addQuotation, 
     updateQuotation, 
     deleteQuotation,
-    convertQuotationToOrder 
+    convertQuotationToOrder,
+    navigationFilter,
+    setNavigationFilter
   } = useAppContext();
   const { language, formatCurrency, formatDate } = useTranslation();
   const isAr = language === 'ar';
@@ -46,6 +48,33 @@ export const QuotationsScreen: React.FC = () => {
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [sortBy, setSortBy] = useState<'date' | 'total' | 'number'>('date');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [convertingQuoteId, setConvertingQuoteId] = useState<string | null>(null);
+  const [conversionNotice, setConversionNotice] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (navigationFilter?.screen === 'quotations' && navigationFilter.filter) {
+      setStatusFilter(navigationFilter.filter);
+      setNavigationFilter?.(null);
+    }
+  }, [navigationFilter, setNavigationFilter]);
+
+  const handleQuickConvert = async (quotation: Quotation, deliveryOption: 'none' | 'free') => {
+    if (quotation.status === 'Converted') return;
+    try {
+      setConvertingQuoteId(quotation.id);
+      await convertQuotationToOrder(quotation.id, deliveryOption);
+      setConversionNotice(
+        deliveryOption === 'free'
+          ? (isAr ? `تم تحويل العرض ${quotation.quotationNumber} إلى فاتورة وأمر توصيل وخصم المخزون!` : `Converted ${quotation.quotationNumber} to invoice & delivery order!`)
+          : (isAr ? `تم تحويل العرض ${quotation.quotationNumber} إلى فاتورة مبيعات وخصم المخزون!` : `Converted ${quotation.quotationNumber} to sales invoice!`)
+      );
+      setTimeout(() => setConversionNotice(null), 5000);
+    } catch (e: any) {
+      alert(e?.message || (isAr ? 'تعذر تحويل عرض السعر' : 'Failed to convert quotation'));
+    } finally {
+      setConvertingQuoteId(null);
+    }
+  };
 
   // Modals state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
@@ -83,7 +112,9 @@ export const QuotationsScreen: React.FC = () => {
       .filter(q => {
         // Status filter
         if (statusFilter !== 'All') {
-          if (statusFilter === 'Expired') {
+          if (statusFilter === 'PendingQuotes') {
+            if (q.status !== 'Draft' && q.status !== 'Sent') return false;
+          } else if (statusFilter === 'Expired') {
             const isExp = new Date(q.validUntil) < new Date() && q.status !== 'Converted' && q.status !== 'Accepted';
             if (!isExp) return false;
           } else if (q.status !== statusFilter) {
@@ -404,6 +435,7 @@ export const QuotationsScreen: React.FC = () => {
           </span>
           {[
             { id: 'All', label: isAr ? 'الكل' : 'All' },
+            { id: 'PendingQuotes', label: isAr ? 'عروض معلقة' : 'Pending' },
             { id: 'Draft', label: isAr ? 'مسودة' : 'Draft' },
             { id: 'Sent', label: isAr ? 'تم الإرسال' : 'Sent' },
             { id: 'Accepted', label: isAr ? 'مقبول' : 'Accepted' },
@@ -425,6 +457,19 @@ export const QuotationsScreen: React.FC = () => {
           ))}
         </div>
       </div>
+
+      {conversionNotice && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2">
+          <span>{conversionNotice}</span>
+          <button
+            type="button"
+            onClick={() => setConversionNotice(null)}
+            className="text-emerald-700 dark:text-emerald-300 font-black px-2"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Main Content Area */}
       {filteredQuotations.length === 0 ? (
@@ -549,16 +594,26 @@ export const QuotationsScreen: React.FC = () => {
                           </button>
 
                           {quotation.status !== 'Converted' && (
-                            <button
-                              onClick={() => {
-                                setSelectedQuotation(quotation);
-                                setIsDetailsOpen(true);
-                              }}
-                              title={isAr ? 'تحويل إلى طلب مبيعات' : 'Convert to Order'}
-                              className="p-1.5 text-purple-600 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-lg transition"
-                            >
-                              <ShoppingCart className="w-4 h-4" />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                disabled={convertingQuoteId === quotation.id}
+                                onClick={() => handleQuickConvert(quotation, 'none')}
+                                title={isAr ? 'تحويل بضغطة زر إلى فاتورة مبيعات وخصم المخزون' : '1-Click Convert to Sales Invoice'}
+                                className="px-2 py-1 text-[10px] font-bold text-white bg-[#14213D] hover:bg-[#1F2E4D] rounded-lg transition disabled:opacity-50"
+                              >
+                                {isAr ? 'فاتورة' : 'Invoice'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={convertingQuoteId === quotation.id}
+                                onClick={() => handleQuickConvert(quotation, 'free')}
+                                title={isAr ? 'تحويل إلى فاتورة + أمر توصيل' : 'Convert to Invoice + Delivery'}
+                                className="px-2 py-1 text-[10px] font-bold text-amber-700 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-lg transition disabled:opacity-50"
+                              >
+                                {isAr ? '+ توصيل' : '+ Delivery'}
+                              </button>
+                            </>
                           )}
 
                           <button
@@ -641,6 +696,16 @@ export const QuotationsScreen: React.FC = () => {
                     >
                       {isAr ? 'عرض' : 'Details'}
                     </button>
+                    {quotation.status !== 'Converted' && (
+                      <button
+                        type="button"
+                        disabled={convertingQuoteId === quotation.id}
+                        onClick={() => handleQuickConvert(quotation, 'none')}
+                        className="px-2.5 py-2 text-xs font-bold text-white bg-[#14213D] hover:bg-[#1F2E4D] rounded-xl transition disabled:opacity-50"
+                      >
+                        {isAr ? 'تحويل لفاتورة' : 'Convert'}
+                      </button>
+                    )}
                     <button
                       onClick={() => handleOpenPrint(quotation)}
                       className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-xl transition"

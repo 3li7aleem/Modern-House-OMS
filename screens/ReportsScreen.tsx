@@ -4,9 +4,10 @@ import { useTranslation } from '../contexts/LanguageContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, 
   Legend, PieChart, Pie, Cell, AreaChart, Area 
 } from 'recharts';
+import { ChartContainer } from '../components/common/ChartContainer';
 import { 
   Download, Users, Package, TrendingUp, Calendar, 
   ArrowUpRight, ArrowDownRight, Award, DollarSign, Printer,
@@ -699,13 +700,13 @@ const ReportsScreen: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <div className="h-72 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="h-72 w-full min-w-0">
+                <ChartContainer height={288}>
                   <AreaChart data={salesMetrics.trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.35}/>
-                        <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#14213D" stopOpacity={0.35}/>
+                        <stop offset="95%" stopColor="#14213D" stopOpacity={0}/>
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
@@ -719,21 +720,21 @@ const ReportsScreen: React.FC = () => {
                         borderRadius: '12px'
                       }}
                     />
-                    <Area type="monotone" dataKey="total" stroke="#4f46e5" strokeWidth={3} fillOpacity={1} fill="url(#salesGrad)" />
+                    <Area type="monotone" dataKey="total" stroke="#14213D" strokeWidth={3} fillOpacity={1} fill="url(#salesGrad)" />
                   </AreaChart>
-                </ResponsiveContainer>
+                </ChartContainer>
               </div>
             </div>
 
             {/* Payment Methods Distribution (1 Col) */}
-            <div className="p-6 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex flex-col justify-between">
+            <div className="p-6 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm flex flex-col justify-between min-w-0">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2 mb-4">
                   <Wallet className="w-5 h-5 text-emerald-500" />
                   <span>{isRtl ? 'طرق الدفع والتحصيل' : 'Payment Distribution'}</span>
                 </h3>
-                <div className="h-52 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
+                <div className="h-52 w-full min-w-0">
+                  <ChartContainer height={208}>
                     <PieChart>
                       <Pie
                         data={salesMetrics.paymentData}
@@ -751,7 +752,7 @@ const ReportsScreen: React.FC = () => {
                       </Pie>
                       <Tooltip formatter={(v: number) => formatCurrency(v)} />
                     </PieChart>
-                  </ResponsiveContainer>
+                  </ChartContainer>
                 </div>
                 <div className="space-y-2 mt-2">
                   {salesMetrics.paymentData.map((pm, i) => (
@@ -857,21 +858,21 @@ const ReportsScreen: React.FC = () => {
 
           {/* Category Valuation Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="p-6 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm">
+            <div className="p-6 bg-white dark:bg-slate-800 rounded-3xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm min-w-0">
               <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-4">
                 {isRtl ? 'تقييم رأس المال حسب التصنيف' : 'Capital Allocation by Category'}
               </h3>
-              <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
+              <div className="h-64 w-full min-w-0">
+                <ChartContainer height={256}>
                   <BarChart data={inventoryMetrics.categoryBreakdown.slice(0, 6)} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
                     <XAxis dataKey="category" stroke={tickColor} fontSize={11} tickLine={false} />
                     <YAxis stroke={tickColor} fontSize={11} tickLine={false} tickFormatter={(v) => `${v}`} />
                     <Tooltip formatter={(v: number) => formatCurrency(v)} />
-                    <Bar dataKey="costVal" name={isRtl ? 'سعر التكلفة' : 'Cost Value'} fill="#6366f1" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="costVal" name={isRtl ? 'سعر التكلفة' : 'Cost Value'} fill="#14213D" radius={[6, 6, 0, 0]} maxBarSize={28} />
                     <Bar dataKey="retailVal" name={isRtl ? 'سعر البيع' : 'Retail Value'} fill="#10b981" radius={[6, 6, 0, 0]} maxBarSize={28} />
                   </BarChart>
-                </ResponsiveContainer>
+                </ChartContainer>
               </div>
             </div>
 

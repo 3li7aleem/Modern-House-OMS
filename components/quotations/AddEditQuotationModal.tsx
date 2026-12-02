@@ -192,10 +192,42 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
     setItems(prev => prev.filter((_, i) => i !== index));
   };
 
-  // Calculations
+  // Calculations & Kitchen Project Profitability
   const subtotal = items.reduce((acc, item) => acc + ((item.quantity * item.unitPrice) - (item.discount || 0)), 0);
   const vatTotal = items.reduce((acc, item) => acc + (item.vatAmount || 0), 0);
   const grandTotal = Math.max(0, (subtotal - (overallDiscount || 0)) + vatTotal);
+
+  const projectCost = items.reduce((acc, item) => {
+    const prod = products.find(p => p.id === item.productId);
+    return acc + (prod ? (prod.purchasePrice || 0) * (item.quantity || 1) : 0);
+  }, 0);
+  const netProjectProfit = Math.max(0, (subtotal - (overallDiscount || 0)) - projectCost);
+  const projectMarginPct = subtotal > 0 ? Math.round((netProjectProfit / Math.max(1, subtotal - (overallDiscount || 0))) * 100) : 0;
+
+  const handleAddKitchenBundle = () => {
+    const activeBuiltIn = products.filter(p => p.status === 'Active' && (p.stock || 0) > 0).slice(0, 4);
+    if (activeBuiltIn.length === 0) return;
+    const bundleItems: QuotationItem[] = activeBuiltIn.map(p => {
+      const unitPrice = p.salePrice || 0;
+      const vatPercent = 10;
+      const vatAmount = Number((unitPrice * (vatPercent / 100)).toFixed(3));
+      return {
+        productId: p.id,
+        name: p.name,
+        sku: p.sku,
+        quantity: 1,
+        unitPrice,
+        discount: 0,
+        vatPercent,
+        vatAmount,
+        total: Number((unitPrice + vatAmount).toFixed(3)),
+      };
+    });
+    setItems(prev => {
+      const nonEmpty = prev.filter(i => i.name.trim() || i.productId);
+      return [...nonEmpty, ...bundleItems];
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -463,21 +495,47 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
             </div>
           </div>
 
-          {/* Section 3: Line Items Table */}
+          {/* Section 3: Line Items Table + Kitchen Project Bundle Calculator */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                 <DollarSign className="w-4 h-4 text-primary" />
                 <span>{isAr ? 'الأصناف والخدمات في العرض' : 'Quotation Line Items'}</span>
               </h4>
-              <button
-                type="button"
-                onClick={addItemRow}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 rounded-xl transition"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{isAr ? '+ إضافة بند جديد' : '+ Add Item'}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddKitchenBundle}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-xl transition"
+                  title={isAr ? 'إضافة مجموعة أجهزة مدمجة جاهزة من المخزون المتوفر' : 'Add quick kitchen appliance bundle from stock'}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'حاسبة باقة مشروع (+4 أجهزة)' : 'Project Bundle (+4)'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={addItemRow}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 rounded-xl transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isAr ? '+ إضافة بند جديد' : '+ Add Item'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-[11px]">
+              <div>
+                <span className="text-slate-400 block">{isAr ? 'إجمالي التكلفة التقديرية' : 'Estimated Cost'}</span>
+                <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{formatCurrency(projectCost)}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">{isAr ? 'صافي الربح التقديري' : 'Estimated Profit'}</span>
+                <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">{formatCurrency(netProjectProfit)}</span>
+              </div>
+              <div>
+                <span className="text-slate-400 block">{isAr ? 'هامش ربح المشروع' : 'Project Margin'}</span>
+                <span className="font-bold font-mono text-[#14213D] dark:text-amber-400">{projectMarginPct}%</span>
+              </div>
             </div>
 
             <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900">

@@ -7,14 +7,23 @@ import { PurchaseOrder, PurchaseOrderItem } from '../../types';
 interface AddPurchaseOrderModalProps {
   onClose: () => void;
   onSave: (poData: Omit<PurchaseOrder, 'id' | 'poNumber'>) => void;
+  initialSupplierId?: string;
+  initialItems?: Partial<PurchaseOrderItem>[];
 }
 
-const AddPurchaseOrderModal: React.FC<AddPurchaseOrderModalProps> = ({ onClose, onSave }) => {
+const AddPurchaseOrderModal: React.FC<AddPurchaseOrderModalProps> = ({
+  onClose,
+  onSave,
+  initialSupplierId = '',
+  initialItems,
+}) => {
   const { t, formatCurrency } = useTranslation();
   const { products, suppliers } = useAppContext();
   
-  const [supplierId, setSupplierId] = useState('');
-  const [items, setItems] = useState<Partial<PurchaseOrderItem>[]>([{ productId: '', quantity: 1 }]);
+  const [supplierId, setSupplierId] = useState(initialSupplierId);
+  const [items, setItems] = useState<Partial<PurchaseOrderItem>[]>(
+    initialItems && initialItems.length > 0 ? initialItems : [{ productId: '', quantity: 1 }]
+  );
   
   const activeProducts = useMemo(() => products.filter(p => p.status === 'Active'), [products]);
 

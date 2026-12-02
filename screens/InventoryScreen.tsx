@@ -47,8 +47,11 @@ import AddEditProductModal from '../components/inventory/AddEditProductModal';
 import PrintInventoryModal from '../components/inventory/PrintInventoryModal';
 import { QuickStockModal } from '../components/inventory/QuickStockModal';
 import { BarcodeScannerModal } from '../components/inventory/BarcodeScannerModal';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
+import { ChartContainer } from '../components/common/ChartContainer';
 import { StorageImage } from '../components/StorageImage';
+
+import { translateCategoryLabel } from '../lib/arabicHelpers';
 
 declare const XLSX: any;
 
@@ -123,7 +126,9 @@ export const InventoryScreen: React.FC = () => {
     toggleProductStatus, 
     deleteProduct, 
     uploadProductImage, 
-    globalSearchQuery 
+    globalSearchQuery,
+    navigationFilter,
+    setNavigationFilter
   } = useAppContext();
 
   const { t, formatCurrency, formatDate, language } = useTranslation();
@@ -165,6 +170,16 @@ export const InventoryScreen: React.FC = () => {
       setSearchQuery(globalSearchQuery);
     }
   }, [globalSearchQuery]);
+
+  React.useEffect(() => {
+    if (navigationFilter?.screen === 'inventory' && navigationFilter.filter) {
+      if (['all', 'in_stock', 'low_stock', 'out_of_stock', 'inactive'].includes(navigationFilter.filter)) {
+        setStockStatusFilter(navigationFilter.filter as any);
+        setActiveTab('products');
+      }
+      setNavigationFilter?.(null);
+    }
+  }, [navigationFilter, setNavigationFilter]);
 
   const getSupplierName = (id: string) => suppliers.find(s => s.id === id)?.name || t('general.not_applicable');
 
@@ -319,8 +334,10 @@ export const InventoryScreen: React.FC = () => {
             const profitB = (b.salePrice || 0) - (b.purchasePrice || 0);
             return profitB - profitA;
           }
-          default:
-            return 0;
+          default: {
+            const rank = (p: Product) => (p.status === 'Inactive' ? 2 : (p.stock || 0) <= 0 ? 1 : 0);
+            return rank(a) - rank(b);
+          }
         }
       });
   }, [products, stockStatusFilter, selectedCategory, selectedSupplierId, searchQuery, sortOption, suppliers]);
@@ -1078,13 +1095,9 @@ export const InventoryScreen: React.FC = () => {
 
                           {/* Image */}
                           <td className="p-3">
-                            {product.imageUrl ? (
-                              <StorageImage src={product.imageUrl} alt={product.name} className="w-10 h-10 object-cover rounded-lg border border-slate-200 dark:border-slate-700" />
-                            ) : (
-                              <div className="w-10 h-10 bg-slate-100 dark:bg-slate-700 rounded-lg flex items-center justify-center text-slate-400">
-                                <Package className="w-5 h-5" />
-                              </div>
-                            )}
+                            <div className="w-11 h-11 bg-white rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center p-1">
+                              <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
+                            </div>
                           </td>
 
                           {/* QR Code */}
@@ -1113,7 +1126,7 @@ export const InventoryScreen: React.FC = () => {
                           {/* Category */}
                           <td className="p-3">
                             <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 text-[11px] font-medium">
-                              {product.category || '-'}
+                              {translateCategoryLabel(product.category, isAr)}
                             </span>
                           </td>
 
@@ -1247,64 +1260,65 @@ export const InventoryScreen: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredProducts.map(product => {
                 const isLowStock = product.status === 'Active' && product.stock <= (product.lowStockThreshold || 10) && product.stock > 0;
-                const isOutOfStock = product.status === 'Active' && product.stock === 0;
+                const isOutOfStock = product.status === 'Active' && product.stock <= 0;
                 const profitVal = (product.salePrice || 0) - (product.purchasePrice || 0);
 
                 return (
                   <div
                     key={product.id}
-                    className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm p-4 hover:border-primary/50 transition flex flex-col justify-between"
+                    className={`bg-white dark:bg-slate-800/80 rounded-2xl border shadow-sm p-3.5 transition flex flex-col justify-between ${
+                      isOutOfStock
+                        ? 'border-slate-200 dark:border-slate-700/80'
+                        : 'border-slate-200 dark:border-slate-700/60 hover:border-amber-500/60'
+                    }`}
                   >
                     <div>
-                      {/* Top Bar with SKU and Status */}
-                      <div className="flex items-center justify-between gap-2 mb-3">
-                        <span className="text-[11px] font-mono font-bold text-slate-400 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded">
-                          {product.sku}
-                        </span>
-                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border ${
-                          product.status === 'Inactive' ? 'bg-slate-100 text-slate-600 border-slate-300' :
-                          isOutOfStock ? 'bg-rose-50 text-rose-700 border-rose-200' :
-                          isLowStock ? 'bg-amber-50 text-amber-700 border-amber-200' :
-                          'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      {/* Image Container (Unified pure white frame + Status & QR badges) */}
+                      <div className="relative h-40 rounded-xl overflow-hidden bg-white border border-slate-100 dark:border-slate-700 mb-3 flex items-center justify-center p-2">
+                        <StorageImage
+                          src={product.imageUrl}
+                          alt={product.name}
+                          fallbackLabel={isAr ? 'لا توجد صورة' : 'No Image'}
+                          className="w-full h-full object-contain"
+                        />
+
+                        <span className={`absolute top-2 start-2 px-2.5 py-0.5 text-[10px] font-black rounded-lg shadow-xs ${
+                          product.status === 'Inactive' ? 'bg-slate-600 text-white' :
+                          isOutOfStock ? 'bg-rose-600 text-white' :
+                          isLowStock ? 'bg-amber-500 text-white' :
+                          'bg-emerald-600 text-white'
                         }`}>
                           {
                             product.status === 'Inactive' ? (isAr ? 'معطل' : 'Inactive') :
-                            isOutOfStock ? (isAr ? 'نفد' : 'Out of Stock') :
-                            isLowStock ? (isAr ? 'منخفض' : 'Low Stock') :
-                            (isAr ? 'متوفر' : 'In Stock')
+                            isOutOfStock ? (isAr ? 'نفد' : 'Out') :
+                            isLowStock ? (isAr ? `منخفض (${product.stock})` : `Low (${product.stock})`) :
+                            (isAr ? `متوفر (${product.stock})` : `In (${product.stock})`)
                           }
                         </span>
-                      </div>
 
-                      {/* Image Thumbnail */}
-                      <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-750 mb-3 flex items-center justify-center">
-                        {product.imageUrl ? (
-                          <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <Package className="w-10 h-10 text-slate-400" />
-                        )}
                         <button
                           type="button"
                           onClick={() => setSelectedProductForQr(product)}
-                          className="absolute top-2 right-2 rtl:right-auto rtl:left-2 p-1.5 bg-white/90 dark:bg-slate-900/90 rounded-lg shadow-sm text-slate-700 dark:text-slate-200 hover:scale-110 transition"
+                          className="absolute top-2 end-2 p-1.5 bg-slate-50/95 hover:bg-white rounded-lg border border-slate-200/80 shadow-xs text-slate-700 hover:scale-105 transition"
+                          title={isAr ? 'عرض رمز QR' : 'View QR Code'}
                         >
-                          <QrCode className="w-4 h-4" />
+                          <QrCode className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      {/* Product Name & Category */}
-                      <h4 className="font-bold text-sm text-slate-900 dark:text-white line-clamp-1 mb-1" title={product.name}>
+                      {/* Decluttered 2-line Title & Subtle SKU */}
+                      <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white line-clamp-2 min-h-[2.4rem] leading-snug mb-1" title={product.name}>
                         {product.name}
                       </h4>
-                      <p className="text-xs text-slate-500 mb-3">
-                        {product.category || (isAr ? 'غير مصنف' : 'Uncategorized')} • {getSupplierName(product.supplierId)}
+                      <p className="text-[10px] font-mono text-slate-400 truncate mb-2.5">
+                        {product.sku} • {product.category || (isAr ? 'غير مصنف' : 'Uncategorized')}
                       </p>
 
                       {/* Stock Level Card */}
-                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700/60 mb-3 flex items-center justify-between">
+                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700/60 mb-2.5 flex items-center justify-between">
                         <div>
-                          <span className="text-[10px] text-slate-400 block">{isAr ? 'الرصيد بالمستودع:' : 'Warehouse Stock:'}</span>
-                          <span className={`text-base font-black font-mono ${
+                          <span className="text-[10px] text-slate-400 block">{isAr ? 'المخزون:' : 'Stock:'}</span>
+                          <span className={`text-sm font-black font-mono ${
                             isOutOfStock ? 'text-rose-600' : isLowStock ? 'text-amber-600' : 'text-slate-900 dark:text-white'
                           }`}>
                             {product.stock || 0} {isAr ? 'قطعة' : 'units'}
@@ -1313,22 +1327,22 @@ export const InventoryScreen: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedProductForQuickStock(product)}
-                          className="px-2.5 py-1 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 rounded-lg transition"
+                          className="px-2.5 py-1 text-[11px] font-bold text-[#14213D] dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 rounded-lg transition"
                         >
                           {isAr ? 'تعديل + / -' : 'Adjust'}
                         </button>
                       </div>
 
-                      {/* Pricing Info */}
-                      <div className="flex justify-between items-baseline text-xs mb-3">
+                      {/* Prominent Price & Net Profit */}
+                      <div className="flex justify-between items-baseline text-xs mb-2.5">
                         <div>
                           <span className="text-slate-400 text-[10px] block">{isAr ? 'سعر البيع:' : 'Price:'}</span>
-                          <span className="font-black text-sm font-mono text-primary">
+                          <span className="font-black text-base font-mono text-amber-600 dark:text-amber-400">
                             {formatCurrency(product.salePrice)}
                           </span>
                         </div>
                         <div className="text-right rtl:text-left">
-                          <span className="text-slate-400 text-[10px] block">{isAr ? 'صافي الربح:' : 'Profit:'}</span>
+                          <span className="text-slate-400 text-[10px] block">{isAr ? 'الربح:' : 'Profit:'}</span>
                           <span className="font-bold text-xs font-mono text-emerald-600">
                             +{formatCurrency(profitVal)}
                           </span>
@@ -1398,7 +1412,7 @@ export const InventoryScreen: React.FC = () => {
                 </div>
                 <span className="text-xs font-bold text-indigo-600 uppercase tracking-wider">{t('inventory.total_purchase_value')}</span>
               </div>
-              <div className="text-3xl font-black font-mono text-slate-900 dark:text-white">
+              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
                 {formatCurrency(kpis.totalPurchaseValue)}
               </div>
               <p className="text-xs text-slate-400 mt-1">
@@ -1407,14 +1421,14 @@ export const InventoryScreen: React.FC = () => {
             </div>
 
             {/* Sale Value */}
-            <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm">
+            <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm min-w-0">
               <div className="flex items-center justify-between mb-4">
                 <div className="p-3 bg-emerald-50 dark:bg-emerald-900/30 rounded-xl text-emerald-600">
                   <DollarSign className="w-6 h-6" />
                 </div>
                 <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">{t('inventory.total_sale_value')}</span>
               </div>
-              <div className="text-3xl font-black font-mono text-slate-900 dark:text-white">
+              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
                 {formatCurrency(kpis.totalSaleValue)}
               </div>
               <p className="text-xs text-slate-400 mt-1">
@@ -1423,14 +1437,14 @@ export const InventoryScreen: React.FC = () => {
             </div>
 
             {/* Profit Margin */}
-            <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm">
+            <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm min-w-0">
               <div className="flex items-center justify-between mb-4">
                 <div className="p-3 bg-amber-50 dark:bg-amber-900/30 rounded-xl text-amber-600">
                   <TrendingUp className="w-6 h-6" />
                 </div>
                 <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">{t('inventory.total_potential_profit')}</span>
               </div>
-              <div className="text-3xl font-black font-mono text-slate-900 dark:text-white">
+              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
                 {formatCurrency(kpis.totalProfit)}
               </div>
               <p className="text-xs text-slate-400 mt-1">
@@ -1441,17 +1455,17 @@ export const InventoryScreen: React.FC = () => {
           </div>
 
           {/* Bar Chart Visual */}
-          <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm">
+          <div className="bg-white dark:bg-slate-800/80 p-6 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm min-w-0">
             <h4 className="text-sm font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider mb-6 flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-primary" />
               <span>{isAr ? 'مقارنة رأس المال والقيمة البيعية والأرباح' : 'Cost vs. Sale vs. Profit Comparison'}</span>
             </h4>
-            <div className="h-[280px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
+            <div className="h-[280px] w-full min-w-0">
+              <ChartContainer height={280}>
                 <BarChart 
                   data={kpis.chartData}
                   layout="vertical"
-                  margin={{ top: 5, right: 30, left: 40, bottom: 5 }}
+                  margin={{ top: 10, right: 28, left: 12, bottom: 10 }}
                 >
                   <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} strokeOpacity={0.1} />
                   <XAxis type="number" hide />
@@ -1460,8 +1474,8 @@ export const InventoryScreen: React.FC = () => {
                     type="category" 
                     axisLine={false} 
                     tickLine={false}
-                    width={120}
-                    tick={{ fill: '#6b7280', fontSize: 11, fontWeight: 600 }}
+                    width={125}
+                    tick={{ fill: '#64748b', fontSize: 12, fontWeight: 700 }}
                   />
                   <Tooltip 
                     contentStyle={{ 
@@ -1478,7 +1492,7 @@ export const InventoryScreen: React.FC = () => {
                     ))}
                   </Bar>
                 </BarChart>
-              </ResponsiveContainer>
+              </ChartContainer>
             </div>
           </div>
         </div>

@@ -36,7 +36,7 @@ import { AiMaintenanceDiagnoseModal } from '../components/ai/AiMaintenanceDiagno
 import { Sparkles } from 'lucide-react';
 
 const MaintenanceScreen: React.FC = () => {
-  const { customers, employees, repairs, deleteRepair, addRepair, updateRepair, updateRepairStatus } = useAppContext();
+  const { customers, employees, repairs, deleteRepair, addRepair, updateRepair, updateRepairStatus, navigationFilter, setNavigationFilter } = useAppContext();
   const { t, language, formatDate, formatCurrency } = useTranslation();
   const isAr = language === 'ar';
 
@@ -48,6 +48,15 @@ const MaintenanceScreen: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<RepairInvoice['status'] | 'All'>('All');
   const [priorityFilter, setPriorityFilter] = useState<'All' | 'Normal' | 'High' | 'Urgent'>('All');
   const [warrantyFilter, setWarrantyFilter] = useState<'All' | 'Under Warranty' | 'Out of Warranty'>('All');
+
+  React.useEffect(() => {
+    if (navigationFilter?.screen === 'maintenance' && navigationFilter.filter) {
+      if (['All', 'Pending', 'In Progress', 'Ready', 'Delivered', 'Cancelled'].includes(navigationFilter.filter)) {
+        setStatusFilter(navigationFilter.filter as any);
+      }
+      setNavigationFilter?.(null);
+    }
+  }, [navigationFilter, setNavigationFilter]);
 
   // Modals state
   const [isAddEditModalOpen, setIsAddEditModalOpen] = useState(false);

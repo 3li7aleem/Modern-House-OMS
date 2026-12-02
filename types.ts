@@ -142,6 +142,8 @@ export interface OrderItem {
   vatPercent?: number;
   vatAmount?: number;
   serialNumber?: string;
+  warrantyMonths?: number;
+  warrantyEndDate?: string;
 }
 
 export interface Order {
@@ -167,6 +169,7 @@ export interface Order {
   pointsRedeemed?: number;
   loyaltyDiscount?: number;
   customerName?: string;
+  customerPhone?: string;
   verificationToken?: string;
 }
 

@@ -24,7 +24,7 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
   onWhatsAppReady,
   isAdminUser
 }) => {
-  const { t, formatCurrency, formatDate, formatTime } = useTranslation();
+  const { t, language, formatCurrency, formatDate, formatTime } = useTranslation();
   const { customers, products, employees } = useAppContext();
 
   const customer = customers.find(c => c.id === order.customerId);
@@ -155,7 +155,25 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                           />
                           <div>
                             <div>{product?.name || item.name || 'Unknown Product'}</div>
-                            {product?.sku && <div className="text-[11px] font-mono text-gray-400">SKU: {product.sku}</div>}
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-gray-400 mt-0.5">
+                              {product?.sku && <span>SKU: {product.sku}</span>}
+                              {item.serialNumber && (
+                                <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold">
+                                  S/N: {item.serialNumber}
+                                </span>
+                              )}
+                              {(item.warrantyEndDate || (product?.warrantyMonths && order.date)) && (
+                                <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold">
+                                  {language === 'ar' ? 'ضمان حتى ' : 'Warranty until '}
+                                  {item.warrantyEndDate || (() => {
+                                    const d = new Date(order.date);
+                                    if (Number.isNaN(d.getTime())) return '';
+                                    d.setMonth(d.getMonth() + (product?.warrantyMonths || 0));
+                                    return d.toISOString().slice(0, 10);
+                                  })()}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>

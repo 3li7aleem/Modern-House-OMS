@@ -58,13 +58,18 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, suppli
           
           <div className="p-6 overflow-y-auto">
             <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start mb-6">
-              {product.imageUrl ? (
-                <div className="w-full sm:w-1/2">
-                  <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-56 object-contain rounded-lg bg-gray-100 dark:bg-gray-800 border border-border dark:border-dark-border" />
+              <div className="w-full sm:w-1/2">
+                <div className="w-full h-56 rounded-xl bg-white border border-border dark:border-dark-border overflow-hidden flex items-center justify-center p-3">
+                  <StorageImage
+                    src={product.imageUrl}
+                    alt={product.name}
+                    fallbackLabel={language === 'ar' ? 'لا توجد صورة' : 'No Image'}
+                    className="w-full h-full object-contain"
+                  />
                 </div>
-              ) : null}
+              </div>
               
-              <div className={`${product.imageUrl ? 'w-full sm:w-1/2' : 'w-full'} flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-border dark:border-dark-border text-center`}>
+              <div className="w-full sm:w-1/2 flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-border dark:border-dark-border text-center">
                 <div className="text-xs font-semibold text-text-secondary dark:text-dark-text-secondary uppercase tracking-wider mb-2">
                   {language === 'ar' ? 'رمز QR للمنتج' : 'Product QR Code'}
                 </div>

@@ -12,7 +12,7 @@ import OrderDetailsModal from '../components/sales/OrderDetailsModal';
 import { DollarSign, CalendarDays, Edit, Printer, Trash2, Eye, Download, MessageSquare, Bell, CheckCircle2, X } from 'lucide-react';
 
 const OrdersScreen: React.FC = () => {
-  const { orders, customers, employees, addOrder, updateOrder, updateOrderStatus, products, deleteOrder, isAdmin, globalSearchQuery } = useAppContext();
+  const { orders, customers, employees, addOrder, updateOrder, updateOrderStatus, products, deleteOrder, isAdmin, globalSearchQuery, navigationFilter, setNavigationFilter } = useAppContext();
   const { t, formatCurrency, formatDate, formatTime } = useTranslation();
   const { settings, whatsAppSettings } = useSettings();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -24,6 +24,15 @@ const OrdersScreen: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'ALL' | Order['status']>('ALL');
   const [whatsAppToast, setWhatsAppToast] = useState<string>('');
   const [readyPromptOrder, setReadyPromptOrder] = useState<Order | null>(null);
+
+  React.useEffect(() => {
+    if (navigationFilter?.screen === 'orders' && navigationFilter.filter) {
+      if (['ALL', 'Pending', 'Shipped', 'Completed', 'Cancelled'].includes(navigationFilter.filter)) {
+        setStatusFilter(navigationFilter.filter as any);
+      }
+      setNavigationFilter?.(null);
+    }
+  }, [navigationFilter, setNavigationFilter]);
 
   React.useEffect(() => {
         if (globalSearchQuery !== undefined) {
@@ -47,9 +56,12 @@ const OrdersScreen: React.FC = () => {
 
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const getCustomerName = (id: string) => {
-    if (!id || id === 'Walk-in' || id === 'cash') return isAr ? 'عميل نقدي' : 'Cash Customer';
-    return customers.find(c => c.id === id)?.name || (isAr ? 'عميل نقدي' : 'Cash Customer');
+  const getCustomerName = (id: string, fallbackName?: string) => {
+    if (fallbackName && fallbackName.trim() && fallbackName !== 'عميل نقدي' && fallbackName !== 'Cash Customer') {
+      return fallbackName;
+    }
+    if (!id || id === 'Walk-in' || id === 'cash') return fallbackName || (isAr ? 'عميل نقدي' : 'Cash Customer');
+    return customers.find(c => c.id === id)?.name || fallbackName || (isAr ? 'عميل نقدي' : 'Cash Customer');
   };
   const getEmployeeName = (id: string) => employees.find(e => e.id === id)?.name || (isAr ? 'مدير النظام' : 'Admin');
   
@@ -71,7 +83,8 @@ const OrdersScreen: React.FC = () => {
         return (
             order.id.toLowerCase().includes(lowercasedQuery) ||
             order.orderNumber.toLowerCase().includes(lowercasedQuery) ||
-            getCustomerName(order.customerId).toLowerCase().includes(lowercasedQuery)
+            (order.customerPhone || '').toLowerCase().includes(lowercasedQuery) ||
+            getCustomerName(order.customerId, order.customerName).toLowerCase().includes(lowercasedQuery)
         );
     });
   }, [orders, searchQuery, statusFilter, customers, getCustomerName]);
@@ -395,7 +408,12 @@ const OrdersScreen: React.FC = () => {
                                 <div>{formatDate(order.date)}</div>
                                 <div className="text-xs text-text-secondary dark:text-gray-400">{formatTime(order.date)}</div>
                             </td>
-                            <td className="px-3.5 py-3.5">{getCustomerName(order.customerId)}</td>
+                            <td className="px-3.5 py-3.5">
+                              <div className="font-medium text-slate-900 dark:text-white">{getCustomerName(order.customerId, order.customerName)}</div>
+                              {order.customerPhone && (
+                                <div className="text-[11px] font-mono text-slate-400">{order.customerPhone}</div>
+                              )}
+                            </td>
                             <td className="px-3.5 py-3.5">{getEmployeeName(order.employeeId)}</td>
                             <td className="px-3.5 py-3.5 font-semibold text-green-600 whitespace-nowrap">{formatCurrency(order.total)}</td>
                             <td className="px-3.5 py-3.5 text-red-500 whitespace-nowrap">{formatCurrency(order.subtotal * (order.discount / 100))}</td>

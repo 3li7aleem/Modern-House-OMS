@@ -257,7 +257,7 @@ const App: React.FC = () => {
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: -10 }}
         transition={{ duration: 0.2, ease: 'easeOut' }}
-        className="w-full h-full"
+        className="w-full min-w-0 h-full"
       >
         {(() => {
           switch (screenToRender) {
@@ -289,7 +289,7 @@ const App: React.FC = () => {
       <div className="flex h-[100dvh] min-h-[100dvh] text-foreground font-sans relative overflow-hidden">
         <MobileSidebar isMobileMenuOpen={isMobileMenuOpen} toggleMobileMenu={toggleMobileMenu} />
         <Sidebar />
-        <div className="flex-1 flex flex-col overflow-hidden relative z-10">
+        <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
           <Header />
           {availableUpdate && (
             <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-bold shadow-md relative z-40 border-b border-amber-400 animate-slide-in-top">
@@ -333,10 +333,10 @@ const App: React.FC = () => {
           <main className="flex-1 overflow-x-hidden overflow-y-auto no-scrollbar scroll-smooth relative bg-slate-50/40 dark:bg-slate-950/40">
             {/* Subtle textured background pattern & soft ambient gradient overlay for visual depth */}
             <div className="absolute inset-0 pointer-events-none opacity-40 dark:opacity-25 bg-[radial-gradient(#94a3b8_1.2px,transparent_1.2px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_100%)]" />
-            <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-gradient-to-br from-primary/10 via-indigo-500/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
-            <div className="absolute bottom-10 left-10 w-[450px] h-[450px] bg-gradient-to-tr from-sky-500/8 via-cyan-500/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+            <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-gradient-to-br from-[#14213D]/8 via-amber-500/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+            <div className="absolute bottom-10 left-10 w-[450px] h-[450px] bg-gradient-to-tr from-amber-500/6 via-[#14213D]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
 
-            <div className="container mx-auto px-2.5 sm:px-6 md:px-8 py-3 sm:py-6 lg:py-10 max-w-[1600px] relative z-10">
+            <div className="w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-5 lg:py-6 max-w-[1600px]">
               {renderScreen()}
             </div>
           </main>

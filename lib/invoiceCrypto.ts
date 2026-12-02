@@ -218,21 +218,27 @@ export function expandCompactVerificationOrder(compact: CompactVerificationPaylo
   };
 }
 
+const DEFAULT_CLOUD_ORIGIN = 'https://modern-house-oms.vercel.app';
+
+export function isNonPublicOrigin(url?: string): boolean {
+  const val = String(url || '').trim().toLowerCase();
+  if (!val) return true;
+  if (val.startsWith('file:')) return true;
+  if (val.includes('trycloudflare.com')) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(val);
+}
+
 export function resolvePublicOrigin(publicServerUrl?: string): string {
-  let base = publicServerUrl?.trim() || '';
-  if (!base || base.includes('trycloudflare.com')) {
-    if (
-      typeof window !== 'undefined' &&
-      window.location.origin &&
-      !window.location.origin.includes('localhost') &&
-      !window.location.origin.startsWith('file:')
-    ) {
-      base = window.location.origin;
-    } else {
-      base = 'https://modern-house-oms.vercel.app';
-    }
+  const configured = publicServerUrl?.trim() || '';
+  if (configured && !isNonPublicOrigin(configured)) {
+    return configured.replace(/\/+$/, '');
   }
-  return base.replace(/\/+$/, '');
+
+  if (typeof window !== 'undefined' && window.location?.origin && !isNonPublicOrigin(window.location.origin)) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+
+  return DEFAULT_CLOUD_ORIGIN;
 }
 
 export function buildEncryptedVerificationUrl(

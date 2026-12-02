@@ -63,6 +63,8 @@ const DeliveriesScreen: React.FC = () => {
     updateDelivery,
     deleteDelivery,
     currentUser,
+    navigationFilter,
+    setNavigationFilter,
   } = useAppContext();
 
   const { t, formatDate, formatCurrency, language } = useTranslation();
@@ -74,6 +76,15 @@ const DeliveriesScreen: React.FC = () => {
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'All' | 'Pending' | 'Out for Delivery' | 'Delivered'>('All');
+
+  React.useEffect(() => {
+    if (navigationFilter?.screen === 'delivery' && navigationFilter.filter) {
+      if (['All', 'Pending', 'Out for Delivery', 'Delivered'].includes(navigationFilter.filter)) {
+        setActiveTab(navigationFilter.filter as any);
+      }
+      setNavigationFilter?.(null);
+    }
+  }, [navigationFilter, setNavigationFilter]);
   const [selectedDriverFilter, setSelectedDriverFilter] = useState<string>('All');
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
   const [selectedAreaFilter, setSelectedAreaFilter] = useState<string>('all');

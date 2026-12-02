@@ -56,26 +56,29 @@ export function renderWhatsAppTemplate(
   });
 }
 
+const DEFAULT_CLOUD_ORIGIN = 'https://modern-house-oms.vercel.app';
+
+function isNonPublicOrigin(url?: string): boolean {
+  const val = String(url || '').trim().toLowerCase();
+  if (!val) return true;
+  if (val.startsWith('file:')) return true;
+  if (val.includes('trycloudflare.com')) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(val);
+}
+
 export function buildPublicOrderUrl(
   type: 'invoice' | 'track',
   orderNumber: string,
   publicServerUrl?: string
 ): string {
-  let base = publicServerUrl?.trim() || '';
-  if (!base || base.includes('trycloudflare.com')) {
-    if (
-      typeof window !== 'undefined' &&
-      window.location.origin &&
-      !window.location.origin.includes('localhost') &&
-      !window.location.origin.startsWith('file:')
-    ) {
-      base = window.location.origin;
-    } else {
-      base = 'https://modern-house-oms.vercel.app';
-    }
+  const configured = publicServerUrl?.trim() || '';
+  let base = DEFAULT_CLOUD_ORIGIN;
+  if (configured && !isNonPublicOrigin(configured)) {
+    base = configured;
+  } else if (typeof window !== 'undefined' && window.location?.origin && !isNonPublicOrigin(window.location.origin)) {
+    base = window.location.origin;
   }
-  base = base.replace(/\/+$/, '');
-  return `${base}/?${type}=${encodeURIComponent(orderNumber)}`;
+  return `${base.replace(/\/+$/, '')}/?${type}=${encodeURIComponent(orderNumber)}`;
 }
 
 /**

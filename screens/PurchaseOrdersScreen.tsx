@@ -10,12 +10,21 @@ import { AiInvoiceScannerModal } from '../components/ai/AiInvoiceScannerModal';
 import { Sparkles, Camera, Plus } from 'lucide-react';
 
 const PurchaseOrdersScreen: React.FC = () => {
-    const { purchaseOrders, suppliers, addPurchaseOrder, receivePurchaseOrder } = useAppContext();
+    const { purchaseOrders, suppliers, addPurchaseOrder, receivePurchaseOrder, navigationFilter, setNavigationFilter } = useAppContext();
     const { t, formatDate, formatCurrency } = useTranslation();
     const [isModalOpen, setIsModalOpen] = useState(false);
+    const [prefillPo, setPrefillPo] = useState<{ supplierId?: string; productId?: string; quantity?: number; purchasePrice?: number } | null>(null);
     const [isAiScannerOpen, setIsAiScannerOpen] = useState(false);
     const [receivingPoId, setReceivingPoId] = useState<string | null>(null);
     const [selectedPo, setSelectedPo] = useState<PurchaseOrder | null>(null);
+
+    React.useEffect(() => {
+        if (navigationFilter?.screen === 'purchaseOrders' && navigationFilter.filter === 'create_po') {
+            setPrefillPo(navigationFilter.payload || {});
+            setIsModalOpen(true);
+            setNavigationFilter?.(null);
+        }
+    }, [navigationFilter, setNavigationFilter]);
 
     const { language } = useTranslation();
     const isAr = language === 'ar';
@@ -116,8 +125,20 @@ const PurchaseOrdersScreen: React.FC = () => {
             </div>
             {isModalOpen && (
                 <AddPurchaseOrderModal
-                    onClose={() => setIsModalOpen(false)}
-                    onSave={handleSavePurchaseOrder}
+                    initialSupplierId={prefillPo?.supplierId}
+                    initialItems={prefillPo?.productId ? [{
+                        productId: prefillPo.productId,
+                        quantity: prefillPo.quantity || 10,
+                        purchasePrice: prefillPo.purchasePrice ?? 0,
+                    }] : undefined}
+                    onClose={() => {
+                        setIsModalOpen(false);
+                        setPrefillPo(null);
+                    }}
+                    onSave={(poData) => {
+                        handleSavePurchaseOrder(poData);
+                        setPrefillPo(null);
+                    }}
                 />
             )}
             {selectedPo && (

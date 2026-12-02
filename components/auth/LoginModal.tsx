@@ -51,15 +51,15 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
             className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all animate-fade-in-scale relative" 
             onClick={e => e.stopPropagation()}
         >
-            {/* Subtle textured background pattern & soft gradient overlay for visual depth */}
-            <div className="absolute inset-0 pointer-events-none opacity-30 dark:opacity-20 bg-[radial-gradient(#64748b_1.2px,transparent_1.2px)] [background-size:16px_16px] [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_100%)]" />
-            <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-primary/15 to-transparent rounded-full blur-2xl pointer-events-none" />
-            <div className="absolute -bottom-24 -left-24 w-60 h-60 bg-gradient-to-tr from-sky-500/10 to-transparent rounded-full blur-2xl pointer-events-none" />
+            {/* Subtle textured background pattern & unified Navy/Gold soft glow */}
+            <div className="absolute inset-0 pointer-events-none opacity-20 dark:opacity-15 bg-[radial-gradient(#14213D_1px,transparent_1px)] dark:bg-[radial-gradient(#64748b_1.2px,transparent_1.2px)] [background-size:16px_16px] [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_100%)]" />
+            <div className="absolute -top-24 -right-24 w-60 h-60 bg-gradient-to-br from-amber-500/15 to-transparent rounded-full blur-2xl pointer-events-none" />
+            <div className="absolute -bottom-24 -left-24 w-60 h-60 bg-gradient-to-tr from-[#14213D]/10 to-transparent rounded-full blur-2xl pointer-events-none" />
 
             {/* Header with Close */}
             <div className="relative px-7 pt-6 pb-4 bg-gradient-to-b from-slate-50 to-white dark:from-slate-800/40 dark:to-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                    <div className="p-2.5 bg-primary/10 dark:bg-primary/20 rounded-2xl text-primary flex items-center justify-center">
+                    <div className="p-2.5 bg-[#14213D] text-amber-400 rounded-2xl flex items-center justify-center shadow-xs">
                         {authMode === 'pin' ? <KeyRound className="w-5 h-5" /> : <LogIn className="w-5 h-5" />}
                     </div>
                     <div>
