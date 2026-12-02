@@ -41,7 +41,6 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
   const vatPercent = order.items[0]?.vatPercent || 10;
   const vatAmount = order.items.reduce((sum, item) => sum + (item.vatAmount || 0), 0);
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
-  const [verificationUrl, setVerificationUrl] = useState<string>('');
 
   useEffect(() => {
     const invoiceUrl = buildOrderVerificationUrl(
@@ -50,7 +49,6 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
       products,
       publicServerUrl
     );
-    setVerificationUrl(invoiceUrl);
 
     generateBrandedQrDataUrl(invoiceUrl, {
       logoUrl: logoUrl || undefined,
@@ -269,17 +267,6 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
               <p className="text-slate-500">
                 {isAr ? 'امسح بكاميرا الجوال لعرض الفاتورة الموثقة.' : 'Scan with phone camera to view verified invoice.'}
               </p>
-              {verificationUrl && (
-                <a
-                  href={verificationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  dir="ltr"
-                  className="inline-block text-[10px] font-mono font-bold text-[#0A222D] hover:underline break-all"
-                >
-                  {verificationUrl.replace(/^https?:\/\//, '')}
-                </a>
-              )}
             </div>
           </div>
         ) : (
