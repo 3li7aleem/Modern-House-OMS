@@ -15,11 +15,25 @@ import {
   Volume2,
   VolumeX,
   ShieldCheck,
-  AlertCircle
+  AlertCircle,
+  FileText,
+  Plus,
+  Minus,
+  Trash2,
+  CheckCircle2
 } from 'lucide-react';
 import { useAppContext } from '../../contexts/AppContext';
-import { askBusinessCopilot, getEffectiveApiKey, getStoredAiConfig } from '../../lib/aiService';
+import { useSettings } from '../../contexts/SettingsContext';
+import {
+  CopilotInvoiceDraft,
+  askBusinessCopilot,
+  getEffectiveApiKey,
+  getStoredAiConfig,
+  processCopilotInvoiceTurn,
+  recomputeCopilotDraftTotals
+} from '../../lib/aiService';
 import { useVoiceInput } from '../../lib/voiceInput';
+import { speakAssistantReply, stopVoiceSound } from '../../lib/voiceGreeting';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -33,16 +47,19 @@ interface AiCopilotModalProps {
 }
 
 export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose }) => {
-  const { products, orders, customers, deliveries, expenses, setActiveScreen } = useAppContext();
+  const { products, orders, customers, deliveries, expenses, employees, currentUser, addOrder, setActiveScreen } = useAppContext();
+  const { voiceConfig } = useSettings();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
-      content: `مرحباً بك! أنا **مساعد مودرن هاوس التنفيذي الذكي** ✨\nأنا مرتبط بقاعدة بيانات المعرض الحية لمساعدتك في:\n- تحليل المبيعات والإيرادات اليومية والشهرية.\n- فحص نواقص المخزون والتنبؤ بمواعيد النفاد.\n- متابعة التوصيلات وحسابات العملاء والموردين.\n\nكيف يمكنني خدمتك اليوم؟`,
+      content: `مرحباً بك! أنا **مساعد مودرن هاوس التنفيذي الذكي** ✨\nأنا مرتبط بقاعدة بيانات المعرض الحية لمساعدتك في:\n- تحليل المبيعات والإيرادات اليومية والشهرية.\n- فحص نواقص المخزون والتنبؤ بمواعيد النفاد.\n- تجهيز ومراجعة مسودات الفواتير بأمان (دون أي حفظ قبل قولك أو ضغطك على "اعتمد الفاتورة").\n\nكيف يمكنني خدمتك اليوم؟`,
       timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
     }
   ]);
   const [inputQuery, setInputQuery] = useState('');
   const [loading, setLoading] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<CopilotInvoiceDraft | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [voiceReplyEnabled, setVoiceReplyEnabled] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -54,16 +71,12 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
     .replace('-flash', ' Flash');
 
   const speakReply = (rawText: string) => {
-    if (!voiceReplyEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    try {
-      window.speechSynthesis.cancel();
-      const plain = rawText.replace(/[*#_`📊⚠️🏆🚚💡]/g, ' ').replace(/\s+/g, ' ').trim();
-      if (!plain) return;
-      const utter = new SpeechSynthesisUtterance(plain.slice(0, 500));
-      utter.lang = 'ar-SA';
-      utter.rate = 0.98;
-      window.speechSynthesis.speak(utter);
-    } catch {}
+    if (!voiceReplyEnabled) return;
+    speakAssistantReply(rawText, {
+      userId: currentUser?.id,
+      language: 'ar',
+      configOverride: voiceConfig
+    });
   };
 
   const { isRecording, isTranscribing, voiceError, clearVoiceError, toggleRecording } = useVoiceInput({
@@ -82,18 +95,83 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
   useEffect(() => {
     if (isOpen) {
       setTimeout(scrollToBottom, 100);
-    } else if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch {}
+    } else {
+      stopVoiceSound();
     }
-  }, [isOpen, messages]);
+  }, [isOpen, messages, pendingDraft]);
 
   if (!isOpen) return null;
 
+  const pushAssistantMessage = (content: string) => {
+    const msg: Message = {
+      role: 'assistant',
+      content,
+      timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
+    };
+    setMessages(prev => [...prev, msg]);
+    speakReply(content);
+  };
+
+  const handleApproveDraft = async (draftToCommit?: CopilotInvoiceDraft) => {
+    const targetDraft = draftToCommit || pendingDraft;
+    if (!targetDraft || targetDraft.items.length === 0 || savingDraft) return;
+    setSavingDraft(true);
+    try {
+      const normalized = recomputeCopilotDraftTotals(targetDraft);
+      const employeeId = currentUser?.id || employees[0]?.id || 'emp-1';
+      const orderPayload: any = {
+        customerId: normalized.customerId || 'Walk-in',
+        customerName: normalized.customerName || 'عميل نقدي',
+        employeeId,
+        date: new Date().toISOString(),
+        items: normalized.items.map(it => ({
+          productId: it.productId,
+          name: it.name,
+          quantity: it.quantity,
+          price: it.price,
+          vatPercent: normalized.isVatEnabled ? normalized.vatPercent : 0,
+          vatAmount: 0
+        })),
+        subtotal: normalized.subtotal,
+        discount: normalized.discount,
+        deliveryFee: normalized.deliveryOption === 'charge' ? normalized.deliveryFee : 0,
+        total: normalized.total,
+        paymentMethod: normalized.paymentMethod
+      };
+
+      const savedId = await addOrder(orderPayload, normalized.deliveryOption);
+      setPendingDraft(null);
+      pushAssistantMessage(
+        `✅ تم اعتماد وحفظ الفاتورة للعميل **"${normalized.customerName}"** بنجاح بمبلغ **${normalized.total.toFixed(3)} د.ب** عبر الآلية المعتمدة${savedId ? ` (المعرف: ${savedId})` : ''}.`
+      );
+    } catch (err: any) {
+      pushAssistantMessage(`⚠️ تعذر حفظ الفاتورة المعتمدة: ${err?.message || 'خطأ غير متوقع'}`);
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleCancelDraft = () => {
+    const cancelledName = pendingDraft?.customerName || '';
+    setPendingDraft(null);
+    pushAssistantMessage(
+      `❌ تم إلغاء مسودة الفاتورة${cancelledName ? ` الخاصة بالعميل **"${cancelledName}"**` : ''} ولم يتم حفظ أي سجل في قاعدة البيانات.`
+    );
+  };
+
+  const handleDraftQtyChange = (idx: number, delta: number) => {
+    setPendingDraft(prev => {
+      if (!prev) return null;
+      const updatedItems = prev.items
+        .map((it, i) => (i === idx ? { ...it, quantity: Math.max(0, it.quantity + delta) } : it))
+        .filter(it => it.quantity > 0);
+      return recomputeCopilotDraftTotals({ ...prev, items: updatedItems });
+    });
+  };
+
   const handleSend = async (textToSend?: string) => {
     const q = (textToSend || inputQuery).trim();
-    if (!q || loading) return;
+    if (!q || loading || savingDraft) return;
 
     const userMsg: Message = {
       role: 'user',
@@ -103,6 +181,23 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
 
     setMessages(prev => [...prev, userMsg]);
     setInputQuery('');
+
+    // Handle sanctioned Invoice Creation / Review / Approve / Cancel flow BEFORE falling back to general Q&A
+    const draftTurn = processCopilotInvoiceTurn(q, products, customers, pendingDraft);
+    if (draftTurn.kind === 'cancel') {
+      handleCancelDraft();
+      return;
+    }
+    if (draftTurn.kind === 'approve') {
+      await handleApproveDraft(draftTurn.draft);
+      return;
+    }
+    if (draftTurn.kind === 'clarify' || draftTurn.kind === 'preview') {
+      setPendingDraft(draftTurn.draft);
+      pushAssistantMessage(draftTurn.replyText);
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -114,20 +209,9 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
         expenses
       });
 
-      const assistantMsg: Message = {
-        role: 'assistant',
-        content: response,
-        timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
-      };
-      setMessages(prev => [...prev, assistantMsg]);
-      speakReply(response);
+      pushAssistantMessage(response);
     } catch (err: any) {
-      const errorMsg: Message = {
-        role: 'assistant',
-        content: `⚠️ تعذر إكمال الطلب: ${err.message || 'فشل الاتصال بالذكاء الاصطناعي'}`,
-        timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
-      };
-      setMessages(prev => [...prev, errorMsg]);
+      pushAssistantMessage(`⚠️ تعذر إكمال الطلب: ${err.message || 'فشل الاتصال بالذكاء الاصطناعي'}`);
     } finally {
       setLoading(false);
     }
@@ -176,9 +260,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
               onClick={() => {
                 setVoiceReplyEnabled(v => {
                   const next = !v;
-                  if (!next && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                    try { window.speechSynthesis.cancel(); } catch {}
-                  }
+                  if (!next) stopVoiceSound();
                   return next;
                 });
               }}
@@ -273,6 +355,161 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
               )}
             </div>
           ))}
+
+          {pendingDraft && (
+            <div
+              data-testid="copilot-invoice-preview"
+              className="bg-white dark:bg-slate-900 border-2 border-amber-500/70 rounded-2xl p-4 shadow-md space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-amber-500" />
+                  <span className="font-black text-xs sm:text-sm text-slate-900 dark:text-white">
+                    معاينة مسودة الفاتورة للمراجعة
+                  </span>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-black">
+                  لم يتم الحفظ في قاعدة البيانات بعد
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">اسم العميل</label>
+                  <input
+                    type="text"
+                    value={pendingDraft.customerName}
+                    onChange={e =>
+                      setPendingDraft(prev => prev ? { ...prev, customerName: e.target.value } : null)
+                    }
+                    className="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">طريقة الدفع</label>
+                  <select
+                    value={pendingDraft.paymentMethod}
+                    onChange={e =>
+                      setPendingDraft(prev => prev ? { ...prev, paymentMethod: e.target.value as any } : null)
+                    }
+                    className="w-full px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-slate-900 dark:text-white"
+                  >
+                    <option value="Cash">نقداً (Cash)</option>
+                    <option value="BenefitPay">بنفت بي (BenefitPay)</option>
+                    <option value="Card">بطاقة بنكية (Card)</option>
+                  </select>
+                </div>
+              </div>
+
+              {pendingDraft.items.length > 0 ? (
+                <div className="space-y-1.5">
+                  {pendingDraft.items.map((item, idx) => (
+                    <div
+                      key={`${item.productId}-${idx}`}
+                      className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">{item.name}</div>
+                        <div className="text-[10px] text-slate-500 font-mono">
+                          {item.price.toFixed(3)} د.ب × {item.quantity} = {(item.price * item.quantity).toFixed(3)} د.ب
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDraftQtyChange(idx, -1)}
+                          className="p-1 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 cursor-pointer"
+                          title="إنقاص الكمية"
+                        >
+                          <Minus className="w-3 h-3" />
+                        </button>
+                        <span className="font-mono font-black w-5 text-center">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDraftQtyChange(idx, 1)}
+                          className="p-1 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 cursor-pointer"
+                          title="زيادة الكمية"
+                        >
+                          <Plus className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDraftQtyChange(idx, -item.quantity)}
+                          className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="حذف الصنف"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-[11px] text-slate-500 space-y-2">
+                  <div>أضف أصنافاً للمسودة سريعاً أو اكتب طلبك بالأسفل:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {products.filter(p => p.status !== 'Inactive').slice(0, 4).map(prod => (
+                      <button
+                        key={prod.id}
+                        type="button"
+                        onClick={() =>
+                          setPendingDraft(prev => {
+                            if (!prev) return null;
+                            return recomputeCopilotDraftTotals({
+                              ...prev,
+                              items: [
+                                ...prev.items,
+                                {
+                                  productId: prod.id,
+                                  name: prod.name,
+                                  sku: prod.sku || prod.id,
+                                  price: Number(prod.salePrice || 0),
+                                  quantity: 1,
+                                  imageUrl: prod.imageUrl,
+                                  stock: Number(prod.stock || 0)
+                                }
+                              ]
+                            });
+                          })
+                        }
+                        className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold hover:border-amber-500 cursor-pointer"
+                      >
+                        + {prod.name.slice(0, 26)} ({Number(prod.salePrice || 0).toFixed(2)} د.ب)
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="text-xs font-black text-slate-900 dark:text-white">
+                  الإجمالي النهائي:{' '}
+                  <span className="font-mono text-amber-600 dark:text-amber-400">
+                    {pendingDraft.total.toFixed(3)} د.ب
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCancelDraft}
+                    disabled={savingDraft}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 hover:text-rose-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer transition"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApproveDraft()}
+                    disabled={savingDraft || pendingDraft.items.length === 0}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black flex items-center gap-1.5 shadow-sm cursor-pointer transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{savingDraft ? 'جاري الحفظ...' : 'اعتمد الفاتورة'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {loading && (
             <div className="flex gap-3 justify-start">

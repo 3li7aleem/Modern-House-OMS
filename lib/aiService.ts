@@ -239,6 +239,9 @@ export async function transcribeAudioForOms(
 // =========================================================================
 // 1. Business Copilot ("Chat With Store Data" - Strict System-Only Scope)
 // =========================================================================
+export const COPILOT_DEVICE_VOICE_POLICY =
+  'يتناغم المساعد الذكي مع إعدادات صوت الجهاز والمستخدم لضمان استقرار الأداء وتجربة صوتية متسقة.';
+
 export function answerLocalOmsCopilotFallback(
   userQuery: string,
   storeContext: {
@@ -322,6 +325,7 @@ export async function askBusinessCopilot(
   };
 
   const systemInstruction = `أنت المساعد الإداري والتنفيذي الذكي لنظام إدارة العمليات (OMS) لمؤسسة "مودرن هاوس للتجارة" في مملكة البحرين.
+توجيه تناغم إلزامي: ${COPILOT_DEVICE_VOICE_POLICY}
 قاعدة نطاق صارمة لا استثناء فيها:
 - أنت مخصص حصرياً لنظام Modern House OMS، وبيانات مبيعاته، الفواتير، المخزون، عروض الأسعار، باقات المطابخ، العملاء، الموردين، التوصيل، الصيانة، والإعدادات.
 - يُمنع منعاً باتاً الإجابة على أي أسئلة عامة أو خارجية لا تخص عمل المؤسسة والنظام (مثل السياسة، الدين، الرياضة، الطقس، البرمجة العامة، التاريخ، الطبخ، أو الدردشة العامة).
@@ -800,3 +804,251 @@ export function optimizeBahrainDeliveryRoute(
 
   return stops;
 }
+
+// =========================================================================
+// 7. Interactive Assistant Invoice Creation Workflow (Gather -> Preview -> Confirm/Cancel)
+// =========================================================================
+export interface CopilotInvoiceDraftItem {
+  productId: string;
+  name: string;
+  sku: string;
+  price: number;
+  quantity: number;
+  imageUrl?: string;
+  stock: number;
+}
+
+export interface CopilotInvoiceDraft {
+  id: string;
+  customerId: string;
+  customerName: string;
+  items: CopilotInvoiceDraftItem[];
+  paymentMethod: Order['paymentMethod'];
+  deliveryOption: 'none' | 'charge' | 'free';
+  deliveryFee: number;
+  discount: number;
+  vatPercent: number;
+  isVatEnabled: boolean;
+  subtotal: number;
+  vatAmount: number;
+  total: number;
+  notes: string;
+}
+
+export type CopilotDraftTurnResult =
+  | { kind: 'none' }
+  | { kind: 'approve'; draft: CopilotInvoiceDraft }
+  | { kind: 'cancel' }
+  | { kind: 'clarify'; draft: CopilotInvoiceDraft; replyText: string; missingFields: string[] }
+  | { kind: 'preview'; draft: CopilotInvoiceDraft; replyText: string };
+
+export function recomputeCopilotDraftTotals(draft: CopilotInvoiceDraft): CopilotInvoiceDraft {
+  const subtotal = Number(
+    draft.items.reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 1), 0).toFixed(3)
+  );
+  const discounted = Math.max(0, subtotal * (1 - Number(draft.discount || 0) / 100));
+  const vatAmount = draft.isVatEnabled ? Number((discounted * (Number(draft.vatPercent || 10) / 100)).toFixed(3)) : 0;
+  const deliveryFee = draft.deliveryOption === 'charge' ? Number(draft.deliveryFee || 2) : 0;
+  const total = Number((discounted + vatAmount + deliveryFee).toFixed(3));
+  return {
+    ...draft,
+    subtotal,
+    vatAmount,
+    deliveryFee,
+    total
+  };
+}
+
+export function parseCopilotDraftDecision(rawText: string): 'approve' | 'cancel' | null {
+  const clean = String(rawText || '').trim().toLowerCase().replace(/[.،,!؟?]/g, '');
+  if (/^(?:نعم\s+)?(?:صحيح|اعتمد الفاتورة|اعتمد|اكد الحفظ|أكد الحفظ|موافق|حفظ الفاتورة|approve(?:\s+invoice)?)$/.test(clean)) {
+    return 'approve';
+  }
+  if (/^(?:لا\s+)?(?:إلغاء|الغاء|الغي|إلغاء الفاتورة|الغاء الفاتورة|تراجع|لا تحفظ|cancel)$/.test(clean)) {
+    return 'cancel';
+  }
+  return null;
+}
+
+const ARABIC_KEYWORD_HINTS: Array<{ ar: RegExp; en: RegExp }> = [
+  { ar: /ميكروويف|مايكرويف/, en: /microwave/i },
+  { ar: /حوض|مغسلة|مغسل/, en: /sink|waterfall|basin/i },
+  { ar: /شفاط|مدخنة|هود/, en: /hood|chimney|exhaust/i },
+  { ar: /موقد|طباخ|عين|فرن غاز/, en: /stove|hob|cooker|burner/i },
+  { ar: /فرن كهرب|فرن بلت|فرن/, en: /oven|built-in oven/i },
+  { ar: /خلاط|حنفية|ميكسر/, en: /faucet|mixer|tap/i },
+  { ar: /سلة|سلال|درج|اكسسوار|مفصلة/, en: /basket|hinge|pull out|corner/i }
+];
+
+function extractCustomerFromInvoiceText(text: string): string {
+  const match = text.match(/(?:باسم|للعميل|العميل|عميل)\s+([^\d،,\n]+?)(?=\s+(?:عدد|كمية|حبة|حوض|مغسلة|شفاط|موقد|طباخ|فرن|ميكروويف|خلاط|سلة|نقدا|نقداً|كاش|بنفت|بطاقة|توصيل|مع|بـ|بسعر|خصم)|$)/i);
+  if (!match) return '';
+  return match[1].replace(/\s+/g, ' ').trim();
+}
+
+function matchProductsFromText(text: string, catalog: Product[]): CopilotInvoiceDraftItem[] {
+  const activeCatalog = catalog.filter(p => p.status !== 'Inactive');
+  if (!activeCatalog.length) return [];
+  const lower = text.toLowerCase();
+  const picked: CopilotInvoiceDraftItem[] = [];
+  const usedIds = new Set<string>();
+
+  const pushProduct = (prod: Product, qty: number) => {
+    if (!prod || usedIds.has(prod.id)) return;
+    usedIds.add(prod.id);
+    picked.push({
+      productId: prod.id,
+      name: prod.name,
+      sku: prod.sku || prod.id,
+      price: Number(prod.salePrice || 0),
+      quantity: Math.max(1, qty),
+      imageUrl: prod.imageUrl,
+      stock: Number(prod.stock || 0)
+    });
+  };
+
+  // Match explicit SKUs first
+  for (const prod of activeCatalog) {
+    if (prod.sku && lower.includes(prod.sku.toLowerCase())) {
+      pushProduct(prod, 1);
+    }
+  }
+
+  // Match exact full names or partial distinctive product names
+  for (const prod of activeCatalog) {
+    if (prod.name && prod.name.length > 4 && lower.includes(prod.name.toLowerCase())) {
+      pushProduct(prod, 1);
+    }
+  }
+
+  // Match Arabic showroom category/product keywords
+  for (const hint of ARABIC_KEYWORD_HINTS) {
+    const arMatch = text.match(hint.ar);
+    if (!arMatch || arMatch.index === undefined) continue;
+    const matchIdx = arMatch.index;
+    const kwEnd = matchIdx + arMatch[0].length;
+    const prevSep = Math.max(
+      -1,
+      text.lastIndexOf('،', matchIdx),
+      text.lastIndexOf(',', matchIdx),
+      text.lastIndexOf('+', matchIdx),
+      text.lastIndexOf(' و ', matchIdx),
+      text.lastIndexOf(' و', matchIdx)
+    );
+    const beforePhrase = text.slice(Math.max(0, prevSep + 1, matchIdx - 16), matchIdx);
+    const afterPhrase = text.slice(kwEnd, kwEnd + 16);
+    const beforeNums = beforePhrase.match(/(\d+)/g);
+    const afterMatch = afterPhrase.match(/^\s*(?:عدد|كمية|x|×)?\s*(\d+)/i);
+    const qty = beforeNums ? Number(beforeNums[beforeNums.length - 1]) : (afterMatch ? Number(afterMatch[1]) : 1);
+    const candidate =
+      activeCatalog.find(p => Number(p.stock) > 0 && hint.en.test(`${p.name} ${p.category || ''}`)) ||
+      activeCatalog.find(p => hint.en.test(`${p.name} ${p.category || ''}`));
+    if (candidate) {
+      pushProduct(candidate, qty);
+    }
+  }
+
+  return picked;
+}
+
+export function processCopilotInvoiceTurn(
+  userText: string,
+  catalog: Product[],
+  customers: Customer[],
+  activeDraft: CopilotInvoiceDraft | null
+): CopilotDraftTurnResult {
+  const trimmed = String(userText || '').trim();
+  if (!trimmed) return { kind: 'none' };
+
+  // Handle explicit approve or cancel ONLY when a draft exists
+  if (activeDraft) {
+    const decision = parseCopilotDraftDecision(trimmed);
+    if (decision === 'approve') {
+      if (activeDraft.items.length === 0) {
+        return {
+          kind: 'clarify',
+          draft: activeDraft,
+          missingFields: ['items'],
+          replyText: `مسودة فاتورة "${activeDraft.customerName}" ما زالت بدون منتجات. حدد اسم الصنف والكمية أولاً قبل الاعتماد.`
+        };
+      }
+      return { kind: 'approve', draft: recomputeCopilotDraftTotals(activeDraft) };
+    }
+    if (decision === 'cancel') {
+      return { kind: 'cancel' };
+    }
+  }
+
+  const hasCreateIntent = /(?:أنشئ|انشئ|إنشاء|انشاء|اعمل|سوّ?ي|اصدار|إصدار|جهّ?ز)\s*(?:لي\s+)?فاتورة/i.test(trimmed) || /create invoice/i.test(trimmed);
+  if (!hasCreateIntent && !activeDraft) {
+    return { kind: 'none' };
+  }
+
+  const extractedName = extractCustomerFromInvoiceText(trimmed);
+  const existingCustomer = extractedName
+    ? customers.find(c => c.name.toLowerCase().includes(extractedName.toLowerCase()))
+    : undefined;
+
+  const customerName = extractedName || activeDraft?.customerName || existingCustomer?.name || '';
+  const customerId = existingCustomer?.id || activeDraft?.customerId || 'Walk-in';
+
+  const matchedNewItems = matchProductsFromText(trimmed, catalog);
+  const mergedItems = matchedNewItems.length > 0
+    ? matchedNewItems
+    : (activeDraft?.items || []);
+
+  let paymentMethod: Order['paymentMethod'] = activeDraft?.paymentMethod || 'Cash';
+  if (/بنفت|benefit/i.test(trimmed)) paymentMethod = 'BenefitPay';
+  else if (/بطاقة|فيزا|ماستر|card/i.test(trimmed)) paymentMethod = 'Card';
+  else if (/مزدوج|split/i.test(trimmed)) paymentMethod = 'Split';
+  else if (/نقد|كاش|cash/i.test(trimmed)) paymentMethod = 'Cash';
+
+  let deliveryOption: 'none' | 'charge' | 'free' = activeDraft?.deliveryOption || 'none';
+  if (/توصيل مجاني|شحن مجاني/i.test(trimmed)) deliveryOption = 'free';
+  else if (/توصيل|شحن|delivery/i.test(trimmed)) deliveryOption = 'charge';
+
+  const draft = recomputeCopilotDraftTotals({
+    id: activeDraft?.id || `draft_${Date.now()}`,
+    customerId,
+    customerName: customerName || 'عميل نقدي',
+    items: mergedItems,
+    paymentMethod,
+    deliveryOption,
+    deliveryFee: deliveryOption === 'charge' ? 2 : 0,
+    discount: activeDraft?.discount || 0,
+    vatPercent: 10,
+    isVatEnabled: false,
+    subtotal: 0,
+    vatAmount: 0,
+    total: 0,
+    notes: activeDraft?.notes || 'مسودة فاتورة عبر المساعد الذكي'
+  });
+
+  const missingFields: string[] = [];
+  if (!customerName) missingFields.push('customer');
+  if (draft.items.length === 0) missingFields.push('items');
+
+  if (draft.items.length === 0) {
+    const custLabel = customerName ? `للعميل **${customerName}**` : 'جديدة';
+    const questions = [
+      `لإعداد مسودة الفاتورة ${custLabel} للمراجعة (بدون حفظ نهائي بعد)، يرجى تزويدي بالبيانات الناقصة التالية:`,
+      !customerName ? '1. **اسم العميل** المطلوب للفاتورة؟' : null,
+      `${!customerName ? '2' : '1'}. **المنتجات والكميات** المطلوبة (مثل: حوض مطبخ + شفاط، أو اختر من الأزرار السريعة أدناه)؟`,
+      `${!customerName ? '3' : '2'}. **طريقة الدفع** (نقداً / بطاقة / بنفت بي) وهل يلزم **توصيل**؟`
+    ].filter(Boolean);
+
+    return {
+      kind: 'clarify',
+      draft,
+      missingFields,
+      replyText: questions.join('\n')
+    };
+  }
+
+  return {
+    kind: 'preview',
+    draft,
+    replyText: `تم تجهيز مسودة فاتورة باسم **"${draft.customerName}"** للمراجعة فقط (لم يتم الحفظ في قاعدة البيانات بعد). يمكنك تعديل الكميات أو الدفع من البطاقة أدناه، ثم اضغط أو قل **"اعتمد الفاتورة"** للحفظ أو **"إلغاء"** للتراجع.`
+  };
+}
+

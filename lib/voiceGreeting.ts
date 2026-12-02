@@ -1,5 +1,7 @@
 export type VoiceSoundMode = 'tts' | 'chime' | 'custom_audio';
 export type ChimePresetId = 'royal_chime' | 'gentle_bell' | 'modern_house' | 'crystal_drop' | 'pos_chime';
+export type VoiceGenderPreference = 'auto' | 'male' | 'female';
+export type VoiceDialectPreference = 'all' | 'ar-EG' | 'ar-Gulf' | 'ar';
 
 export interface VoiceConfig {
   mode: VoiceSoundMode;
@@ -7,6 +9,8 @@ export interface VoiceConfig {
   customTextAr: string;
   customTextEn: string;
   voiceURI: string;
+  voiceGender: VoiceGenderPreference;
+  voiceDialect: VoiceDialectPreference;
   rate: number;
   pitch: number;
   volume: number;
@@ -146,8 +150,10 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   customTextAr: VOICE_TEXT_PRESETS[0].textAr,
   customTextEn: VOICE_TEXT_PRESETS[0].textEn,
   voiceURI: '',
-  rate: 0.95,
-  pitch: 1.0,
+  voiceGender: 'auto',
+  voiceDialect: 'all',
+  rate: 0.92,
+  pitch: 0.96,
   volume: 1.0,
   chimePreset: 'royal_chime',
   customAudioDataUrl: '',
@@ -158,6 +164,11 @@ export const DEFAULT_VOICE_CONFIG: VoiceConfig = {
   logoutTextEn: 'Goodbye, session locked safely.'
 };
 
+export const getVoiceStorageKey = (userId?: string | null): string => {
+  const cleanId = String(userId || '').trim();
+  return cleanId ? `${VOICE_STORAGE_KEY}:user_${cleanId}` : VOICE_STORAGE_KEY;
+};
+
 const clampNumber = (val: unknown, min: number, max: number, fallback: number): number => {
   const num = Number(val);
   if (!Number.isFinite(num)) return fallback;
@@ -166,7 +177,15 @@ const clampNumber = (val: unknown, min: number, max: number, fallback: number): 
 
 export const normalizeVoiceConfig = (raw?: Partial<VoiceConfig> | null): VoiceConfig => {
   const validModes: VoiceSoundMode[] = ['tts', 'chime', 'custom_audio'];
+  const validGenders: VoiceGenderPreference[] = ['auto', 'male', 'female'];
+  const validDialects: VoiceDialectPreference[] = ['all', 'ar-EG', 'ar-Gulf', 'ar'];
   const mode = raw?.mode && validModes.includes(raw.mode) ? raw.mode : DEFAULT_VOICE_CONFIG.mode;
+  const voiceGender = raw?.voiceGender && validGenders.includes(raw.voiceGender)
+    ? raw.voiceGender
+    : DEFAULT_VOICE_CONFIG.voiceGender;
+  const voiceDialect = raw?.voiceDialect && validDialects.includes(raw.voiceDialect)
+    ? raw.voiceDialect
+    : DEFAULT_VOICE_CONFIG.voiceDialect;
   const chimeExists = CHIME_PRESETS.some(p => p.id === raw?.chimePreset);
   const logoutChimeExists = CHIME_PRESETS.some(p => p.id === raw?.logoutChimePreset);
 
@@ -176,6 +195,8 @@ export const normalizeVoiceConfig = (raw?: Partial<VoiceConfig> | null): VoiceCo
     customTextAr: typeof raw?.customTextAr === 'string' && raw.customTextAr.trim() ? raw.customTextAr : DEFAULT_VOICE_CONFIG.customTextAr,
     customTextEn: typeof raw?.customTextEn === 'string' && raw.customTextEn.trim() ? raw.customTextEn : DEFAULT_VOICE_CONFIG.customTextEn,
     voiceURI: typeof raw?.voiceURI === 'string' ? raw.voiceURI : '',
+    voiceGender,
+    voiceDialect,
     rate: clampNumber(raw?.rate, 0.65, 1.35, DEFAULT_VOICE_CONFIG.rate),
     pitch: clampNumber(raw?.pitch, 0.7, 1.35, DEFAULT_VOICE_CONFIG.pitch),
     volume: clampNumber(raw?.volume, 0.1, 1.0, DEFAULT_VOICE_CONFIG.volume),
@@ -189,10 +210,11 @@ export const normalizeVoiceConfig = (raw?: Partial<VoiceConfig> | null): VoiceCo
   };
 };
 
-export const loadVoiceConfig = (): VoiceConfig => {
+export const loadVoiceConfig = (userId?: string | null): VoiceConfig => {
   if (typeof window === 'undefined') return DEFAULT_VOICE_CONFIG;
   try {
-    const raw = localStorage.getItem(VOICE_STORAGE_KEY);
+    const scopedRaw = userId ? localStorage.getItem(getVoiceStorageKey(userId)) : null;
+    const raw = scopedRaw || localStorage.getItem(VOICE_STORAGE_KEY);
     if (!raw) return DEFAULT_VOICE_CONFIG;
     return normalizeVoiceConfig(JSON.parse(raw));
   } catch {
@@ -200,11 +222,15 @@ export const loadVoiceConfig = (): VoiceConfig => {
   }
 };
 
-export const saveVoiceConfig = (partial: Partial<VoiceConfig>): VoiceConfig => {
-  const merged = normalizeVoiceConfig({ ...loadVoiceConfig(), ...partial });
+export const saveVoiceConfig = (partial: Partial<VoiceConfig>, userId?: string | null): VoiceConfig => {
+  const merged = normalizeVoiceConfig({ ...loadVoiceConfig(userId), ...partial });
   if (typeof window !== 'undefined') {
     try {
-      localStorage.setItem(VOICE_STORAGE_KEY, JSON.stringify(merged));
+      const payload = JSON.stringify(merged);
+      localStorage.setItem(getVoiceStorageKey(userId), payload);
+      if (!userId) {
+        localStorage.setItem(VOICE_STORAGE_KEY, payload);
+      }
     } catch {
       // Ignore quota exceeded if user tries an oversized payload
     }
@@ -242,10 +268,42 @@ export const getAvailableSpeechVoices = (): SpeechSynthesisVoice[] => {
   });
 };
 
+export interface SpeechVoiceMeta {
+  gender: 'male' | 'female' | 'unknown';
+  dialect: 'ar-EG' | 'ar-Gulf' | 'ar' | 'other';
+  isNatural: boolean;
+}
+
+const MALE_VOICE_RE = /\b(shakir|hamed|naayf|tariq|omar|bassel|jamal|ameer|youssef|hamdan|raed|fahd|fahed|ali|david|mark|male|guy|andrew|ryan)\b/i;
+const FEMALE_VOICE_RE = /\b(hoda|salma|zariyah|laila|rana|noura|mouna|amany|fatima|iman|sana|zira|female|aria|jenny|sara)\b/i;
+
+export const inferVoiceMeta = (voice: Pick<SpeechSynthesisVoice, 'name' | 'lang'>): SpeechVoiceMeta => {
+  const name = String(voice?.name || '');
+  const lang = String(voice?.lang || '').toLowerCase();
+  const gender: SpeechVoiceMeta['gender'] = MALE_VOICE_RE.test(name)
+    ? 'male'
+    : FEMALE_VOICE_RE.test(name)
+    ? 'female'
+    : 'unknown';
+
+  let dialect: SpeechVoiceMeta['dialect'] = 'other';
+  if (lang.startsWith('ar-eg')) dialect = 'ar-EG';
+  else if (/^ar-(bh|sa|ae|kw|qa|om)/.test(lang)) dialect = 'ar-Gulf';
+  else if (lang.startsWith('ar')) dialect = 'ar';
+
+  return {
+    gender,
+    dialect,
+    isNatural: /natural|neural|online|google/i.test(name)
+  };
+};
+
 export const resolveSpeechVoice = (
   voices: SpeechSynthesisVoice[],
   preferredUri: string,
-  language: 'ar' | 'en'
+  language: 'ar' | 'en',
+  preferredGender: VoiceGenderPreference = 'auto',
+  preferredDialect: VoiceDialectPreference = 'all'
 ): SpeechSynthesisVoice | null => {
   if (!voices.length) return null;
   if (preferredUri) {
@@ -254,11 +312,22 @@ export const resolveSpeechVoice = (
   }
   const targetPrefix = language === 'ar' ? 'ar' : 'en';
   const langVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith(targetPrefix));
-  if (langVoices.length > 0) {
-    const natural = langVoices.find(v => /natural|neural|online|google/i.test(v.name));
-    return natural || langVoices[0];
-  }
-  return null;
+  if (!langVoices.length) return null;
+
+  const ranked = [...langVoices].sort((a, b) => {
+    const score = (v: SpeechSynthesisVoice) => {
+      const meta = inferVoiceMeta(v);
+      let s = 0;
+      if (meta.isNatural) s += 100;
+      if (preferredDialect !== 'all' && meta.dialect === preferredDialect) s += 40;
+      else if (meta.dialect === 'ar-Gulf' || meta.dialect === 'ar-EG') s += 5;
+      if (preferredGender !== 'auto' && meta.gender === preferredGender) s += 30;
+      return s;
+    };
+    return score(b) - score(a);
+  });
+
+  return ranked[0] || langVoices[0];
 };
 
 let activeAudioEl: HTMLAudioElement | null = null;
@@ -407,17 +476,25 @@ export const playVoiceSound = ({
       const message = formatGreetingText(template, userName);
       const utterance = new SpeechSynthesisUtterance(message);
       const voices = getAvailableSpeechVoices();
-      const chosenVoice = resolveSpeechVoice(voices, config.voiceURI, language);
+      const chosenVoice = resolveSpeechVoice(
+        voices,
+        config.voiceURI,
+        language,
+        config.voiceGender,
+        config.voiceDialect
+      );
 
       if (chosenVoice) {
         utterance.voice = chosenVoice;
         utterance.lang = chosenVoice.lang || (language === 'ar' ? 'ar-SA' : 'en-US');
       } else {
-        utterance.lang = language === 'ar' ? 'ar-SA' : 'en-US';
+        utterance.lang = language === 'ar'
+          ? (config.voiceDialect === 'ar-EG' ? 'ar-EG' : 'ar-SA')
+          : 'en-US';
       }
 
-      utterance.rate = clampNumber(config.rate, 0.65, 1.35, 0.95);
-      utterance.pitch = clampNumber(config.pitch, 0.7, 1.35, 1.0);
+      utterance.rate = clampNumber(config.rate, 0.65, 1.35, 0.92);
+      utterance.pitch = clampNumber(config.pitch, 0.7, 1.35, 0.96);
       utterance.volume = vol;
 
       let settled = false;
@@ -461,4 +538,37 @@ export const playLogoutSound = (config: VoiceConfig, language: 'ar' | 'en' = 'ar
     return;
   }
   playChimePreset(config.logoutChimePreset, config.volume);
+};
+
+/**
+ * Unified Assistant TTS playback synchronized with per-user & device voice preferences.
+ */
+export const speakAssistantReply = (
+  rawText: string,
+  options: {
+    userId?: string | null;
+    language?: 'ar' | 'en';
+    configOverride?: VoiceConfig;
+    onStart?: () => void;
+    onEnd?: () => void;
+  } = {}
+) => {
+  const { userId, language = 'ar', configOverride, onStart, onEnd } = options;
+  const plain = String(rawText || '')
+    .replace(/[*#_`📊⚠️🏆🚚💡🧾🔒✨]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!plain) {
+    onEnd?.();
+    return;
+  }
+  const activeConfig = configOverride || loadVoiceConfig(userId);
+  playVoiceSound({
+    config: activeConfig,
+    language,
+    textOverride: plain.slice(0, 500),
+    modeOverride: 'tts',
+    onStart,
+    onEnd
+  });
 };

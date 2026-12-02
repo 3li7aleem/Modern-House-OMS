@@ -28,7 +28,7 @@ import { useTranslation } from './contexts/LanguageContext';
 import { useSettings } from './contexts/SettingsContext';
 import { Bell, X, Download } from 'lucide-react';
 import { motion } from 'motion/react';
-import { DEFAULT_VOICE_CONFIG, playLogoutSound, playVoiceSound } from './lib/voiceGreeting';
+import { DEFAULT_VOICE_CONFIG, loadVoiceConfig, playLogoutSound, playVoiceSound } from './lib/voiceGreeting';
 
 const LoadingSpinner: React.FC = () => (
   <div className="flex flex-col items-center justify-center h-screen bg-background dark:bg-dark-background">
@@ -57,7 +57,7 @@ const App: React.FC = () => {
   } = useAppContext();
 
   const { t, language } = useTranslation();
-  const { voiceGreetingEnabled, voiceConfig } = useSettings();
+  const { voiceGreetingEnabled, voiceConfig, reloadVoiceConfigForUser } = useSettings();
   const lastGreetedUserIdRef = useRef<string | null>(null);
   const [hasCheckedSession, setHasCheckedSession] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -96,9 +96,11 @@ const App: React.FC = () => {
 
     if (currentUser?.id && currentUser.id !== prevUserId) {
       lastGreetedUserIdRef.current = currentUser.id;
+      reloadVoiceConfigForUser(currentUser.id);
+      const userScopedConfig = loadVoiceConfig(currentUser.id);
       if (voiceGreetingEnabled) {
         playVoiceSound({
-          config: activeConfig,
+          config: userScopedConfig,
           userName: currentUser.name || 'المدير العام',
           language: language === 'en' ? 'en' : 'ar'
         });
@@ -112,7 +114,7 @@ const App: React.FC = () => {
         playLogoutSound(activeConfig, language === 'en' ? 'en' : 'ar');
       }
     }
-  }, [currentUser?.id, currentUser?.name, voiceGreetingEnabled, voiceConfig, language]);
+  }, [currentUser?.id, currentUser?.name, voiceGreetingEnabled, voiceConfig, reloadVoiceConfigForUser, language]);
 
   useEffect(() => {
     // Session check bypassed to deactivate login

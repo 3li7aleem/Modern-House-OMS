@@ -140,3 +140,29 @@ test('playVoiceSound speaks formatted greeting with selected voice, rate, pitch 
   assert.equal(spoken[0].pitch, 0.9);
   assert.equal(spoken[0].volume, 0.8);
 });
+
+test('per-user voice preferences isolate dialect/gender/rate and speakAssistantReply harmonizes playback', () => {
+  const voices = [
+    { voiceURI: 'ar-eg-female', name: 'Microsoft Hoda - Arabic (Egypt)', lang: 'ar-EG' },
+    { voiceURI: 'ar-eg-male', name: 'Microsoft Shakir Online (Natural) - Arabic (Egypt)', lang: 'ar-EG' },
+    { voiceURI: 'ar-bh-male', name: 'Microsoft Hamed Online (Natural) - Arabic (Saudi)', lang: 'ar-SA' }
+  ];
+  const { mod, storage, spoken } = loadVoiceModule({ voices });
+
+  mod.saveVoiceConfig({ voiceGender: 'male', voiceDialect: 'ar-EG', rate: 0.9 }, 'user-ali');
+  mod.saveVoiceConfig({ voiceGender: 'male', voiceDialect: 'ar-Gulf', rate: 1.05 }, 'user-sara');
+
+  assert.equal(storage.has(mod.getVoiceStorageKey('user-ali')), true);
+  assert.equal(mod.loadVoiceConfig('user-ali').voiceDialect, 'ar-EG');
+  assert.equal(mod.loadVoiceConfig('user-sara').voiceDialect, 'ar-Gulf');
+
+  mod.speakAssistantReply('مبيعات اليوم 200 دينار', { userId: 'user-ali', language: 'ar' });
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].voice.voiceURI, 'ar-eg-male');
+  assert.equal(spoken[0].rate, 0.9);
+
+  mod.speakAssistantReply('مبيعات اليوم 300 دينار', { userId: 'user-sara', language: 'ar' });
+  assert.equal(spoken.length, 2);
+  assert.equal(spoken[1].voice.voiceURI, 'ar-bh-male');
+  assert.equal(spoken[1].rate, 1.05);
+});

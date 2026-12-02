@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect, useMemo } from 'react';
 import { WhatsAppConfig, DEFAULT_WHATSAPP_CONFIG, getStoredWhatsAppConfig, saveStoredWhatsAppConfig } from '../lib/whatsappService';
-import { VoiceConfig, DEFAULT_VOICE_CONFIG, loadVoiceConfig, saveVoiceConfig } from '../lib/voiceGreeting';
+import { VoiceConfig, DEFAULT_VOICE_CONFIG, loadVoiceConfig, saveVoiceConfig, getVoiceStorageKey } from '../lib/voiceGreeting';
 
 const RAW_SVG_LOGO = `<svg viewBox="0 0 400 360" xmlns="http://www.w3.org/2000/svg">
   <polygon points="200,30 70,250 200,250" fill="#dfb175" stroke="#dfb175" stroke-width="1" />
@@ -81,8 +81,9 @@ interface SettingsContextType {
     voiceGreetingEnabled: boolean;
     updateVoiceGreetingEnabled: (enabled: boolean) => void;
     voiceConfig: VoiceConfig;
-    updateVoiceConfig: (partial: Partial<VoiceConfig>) => void;
-    resetVoiceConfig: () => void;
+    updateVoiceConfig: (partial: Partial<VoiceConfig>, userId?: string | null) => void;
+    resetVoiceConfig: (userId?: string | null) => void;
+    reloadVoiceConfigForUser: (userId?: string | null) => void;
     whatsAppSettings: WhatsAppConfig;
     updateWhatsAppSettings: (settings: Partial<WhatsAppConfig>) => void;
     settings: SettingsContextType; // For easy passing
@@ -187,17 +188,21 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         localStorage.setItem('settings:voiceGreetingEnabled', String(enabled));
     };
 
-    const updateVoiceConfig = (partial: Partial<VoiceConfig>) => {
-        const updated = saveVoiceConfig(partial);
+    const updateVoiceConfig = (partial: Partial<VoiceConfig>, userId?: string | null) => {
+        const updated = saveVoiceConfig(partial, userId);
         setVoiceConfig(updated);
     };
 
-    const resetVoiceConfig = () => {
+    const resetVoiceConfig = (userId?: string | null) => {
         if (typeof window !== 'undefined') {
-            localStorage.removeItem('settings:voice_config');
+            localStorage.removeItem(getVoiceStorageKey(userId));
         }
-        const defaults = saveVoiceConfig(DEFAULT_VOICE_CONFIG);
+        const defaults = saveVoiceConfig(DEFAULT_VOICE_CONFIG, userId);
         setVoiceConfig(defaults);
+    };
+
+    const reloadVoiceConfigForUser = (userId?: string | null) => {
+        setVoiceConfig(loadVoiceConfig(userId));
     };
 
     const updateWhatsAppSettings = (newSettings: Partial<WhatsAppConfig>) => {
@@ -228,6 +233,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             voiceConfig,
             updateVoiceConfig,
             resetVoiceConfig,
+            reloadVoiceConfigForUser,
             whatsAppSettings,
             updateWhatsAppSettings,
             get settings() { return self; }

@@ -24,11 +24,16 @@ import {
   ChimePresetId,
   MAX_CUSTOM_AUDIO_BYTES,
   VOICE_TEXT_PRESETS,
+  VoiceConfig,
+  VoiceDialectPreference,
+  VoiceGenderPreference,
   VoiceSoundMode,
   formatGreetingText,
   getAvailableSpeechVoices,
+  inferVoiceMeta,
   playChimePreset,
   playVoiceSound,
+  speakAssistantReply,
   stopVoiceSound
 } from '../../lib/voiceGreeting';
 
@@ -43,6 +48,10 @@ const VoiceAudioSettingsTab: React.FC = () => {
     updateVoiceConfig,
     resetVoiceConfig
   } = useSettings();
+
+  const saveVoicePartial = (partial: Partial<VoiceConfig>) => {
+    updateVoiceConfig(partial, currentUser?.id);
+  };
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [isPlayingTest, setIsPlayingTest] = useState(false);
@@ -96,10 +105,25 @@ const VoiceAudioSettingsTab: React.FC = () => {
     setIsPlayingTest(false);
   };
 
+  const handleTestAssistantSample = () => {
+    setUploadError('');
+    speakAssistantReply(
+      isAr
+        ? `أهلاً بك يا ${currentUser?.name || 'المدير العام'}، هذا نموذج هادئ وواضح لصوت المساعد الذكي في نظام مودرن هاوس.`
+        : `Hello ${currentUser?.name || 'Manager'}, this is a calm, clear voice preview for the Modern House assistant.`,
+      {
+        language: isAr ? 'ar' : 'en',
+        configOverride: voiceConfig,
+        onStart: () => setIsPlayingTest(true),
+        onEnd: () => setIsPlayingTest(false)
+      }
+    );
+  };
+
   const handleSelectTextPreset = (presetId: string) => {
     const preset = VOICE_TEXT_PRESETS.find(p => p.id === presetId);
     if (!preset) return;
-    updateVoiceConfig({
+    saveVoicePartial({
       presetId: preset.id,
       customTextAr: preset.textAr,
       customTextEn: preset.textEn,
@@ -130,7 +154,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
         setUploadError(isAr ? 'يرجى اختيار ملف صوتي صالح (MP3 / WAV / OGG).' : 'Please select a valid audio file (MP3 / WAV / OGG).');
         return;
       }
-      updateVoiceConfig({
+      saveVoicePartial({
         mode: 'custom_audio',
         customAudioDataUrl: result,
         customAudioName: file.name
@@ -144,7 +168,17 @@ const VoiceAudioSettingsTab: React.FC = () => {
     e.target.value = '';
   };
 
-  const arabicVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('ar'));
+  const filteredArabicVoices = voices.filter((v) => {
+    const meta = inferVoiceMeta(v);
+    if (!(v.lang || '').toLowerCase().startsWith('ar')) return false;
+    if (voiceConfig.voiceDialect !== 'all' && meta.dialect !== voiceConfig.voiceDialect) return false;
+    if (voiceConfig.voiceGender !== 'auto' && meta.gender !== 'unknown' && meta.gender !== voiceConfig.voiceGender) {
+      return false;
+    }
+    return true;
+  });
+  const allArabicVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('ar'));
+  const arabicVoices = filteredArabicVoices.length > 0 ? filteredArabicVoices : allArabicVoices;
   const otherVoices = voices.filter(v => !(v.lang || '').toLowerCase().startsWith('ar'));
   const formattedPreview = formatGreetingText(
     isAr ? voiceConfig.customTextAr : voiceConfig.customTextEn,
@@ -199,8 +233,8 @@ const VoiceAudioSettingsTab: React.FC = () => {
             </h4>
             <p className="text-xs text-slate-300 mt-1">
               {isAr
-                ? 'غيّر الصوت بين النطق البشري أو نغمة موسيقية هادئة أو ملف صوتي مخصص، وحدد توقيت التشغيل'
-                : 'Customize spoken greeting voice, musical chimes, custom audio clip, and playback timing'}
+                ? `غيّر صوت المساعد الذكي ونغمة الدخول بما يتناغم مع إعدادات جهازك • محفوظ لحساب: ${currentUser?.name || 'المدير العام'}`
+                : `Customize assistant & startup voice harmonized with device settings • Saved for: ${currentUser?.name || 'Manager'}`}
             </p>
           </div>
         </div>
@@ -257,7 +291,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              resetVoiceConfig();
+              resetVoiceConfig(currentUser?.id);
               updateVoiceGreetingEnabled(true);
               flashNotice(isAr ? 'تمت استعادة الإعدادات الافتراضية للصوت' : 'Audio defaults restored');
             }}
@@ -291,7 +325,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
             <input
               type="checkbox"
               checked={voiceConfig.playOnLogout}
-              onChange={(e) => updateVoiceConfig({ playOnLogout: e.target.checked })}
+              onChange={(e) => saveVoicePartial({ playOnLogout: e.target.checked })}
               className="mt-0.5 w-4 h-4 text-primary rounded cursor-pointer"
             />
             <div>
@@ -316,7 +350,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
               max="1"
               step="0.05"
               value={voiceConfig.volume}
-              onChange={(e) => updateVoiceConfig({ volume: Number(e.target.value) })}
+              onChange={(e) => saveVoicePartial({ volume: Number(e.target.value) })}
               className="w-full accent-primary cursor-pointer"
             />
           </div>
@@ -336,7 +370,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
               <button
                 key={card.id}
                 type="button"
-                onClick={() => updateVoiceConfig({ mode: card.id })}
+                onClick={() => saveVoicePartial({ mode: card.id })}
                 className={`p-4 rounded-2xl border-2 text-start transition-all cursor-pointer ${
                   active
                     ? 'border-emerald-500 bg-emerald-500/10 ring-2 ring-emerald-500/20 shadow-sm'
@@ -363,28 +397,87 @@ const VoiceAudioSettingsTab: React.FC = () => {
         {/* Mode 1: Spoken Voice (TTS) */}
         {voiceConfig.mode === 'tts' && (
           <div className="pt-4 border-t border-border dark:border-dark-border space-y-5">
+            {/* Voice Gender, Dialect & Natural Voice Filters */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-border dark:border-dark-border">
+              <div>
+                <label className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
+                  {isAr ? 'تفضيل نوع الصوت (رجالي / نسائي)' : 'Preferred Voice Gender'}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: 'auto', labelAr: 'تلقائي هادئ', labelEn: 'Calm Auto' },
+                    { id: 'female', labelAr: 'صوت نسائي', labelEn: 'Female' },
+                    { id: 'male', labelAr: 'صوت رجالي', labelEn: 'Male' }
+                  ] as Array<{ id: VoiceGenderPreference; labelAr: string; labelEn: string }>).map(g => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => saveVoicePartial({ voiceGender: g.id, voiceURI: '' })}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        voiceConfig.voiceGender === g.id
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border dark:border-dark-border bg-white dark:bg-slate-900 text-text-secondary hover:border-emerald-400'
+                      }`}
+                    >
+                      {isAr ? g.labelAr : g.labelEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
+                  {isAr ? 'تفضيل اللهجة العربية (لمحرك الصوت والمستخدم)' : 'Preferred Arabic Dialect'}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: 'all', labelAr: 'كل العربية', labelEn: 'All Arabic' },
+                    { id: 'ar-EG', labelAr: 'مصرية (EG)', labelEn: 'Egyptian' },
+                    { id: 'ar-Gulf', labelAr: 'خليجية (BH/SA)', labelEn: 'Gulf' }
+                  ] as Array<{ id: VoiceDialectPreference; labelAr: string; labelEn: string }>).map(d => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => saveVoicePartial({ voiceDialect: d.id, voiceURI: '' })}
+                      className={`py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                        voiceConfig.voiceDialect === d.id
+                          ? 'border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                          : 'border-border dark:border-dark-border bg-white dark:bg-slate-900 text-text-secondary hover:border-emerald-400'
+                      }`}
+                    >
+                      {isAr ? d.labelAr : d.labelEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             {/* Voice Selector & Sliders */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
               <div className="lg:col-span-6">
                 <label className="block text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
-                  {isAr ? 'اختر صوت القارئ المتاح على جهازك' : 'Select System Voice'}
+                  {isAr ? 'اختر صوت القارئ المتاح على جهازك / متصفحك' : 'Select Available System Voice'}
                 </label>
                 <div className="flex items-center gap-2">
                   <select
                     value={voiceConfig.voiceURI}
-                    onChange={(e) => updateVoiceConfig({ voiceURI: e.target.value })}
+                    onChange={(e) => saveVoicePartial({ voiceURI: e.target.value })}
                     className="flex-1 px-3 py-2.5 rounded-xl bg-background dark:bg-dark-background border border-border dark:border-dark-border text-xs font-medium text-text-primary dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none"
                   >
                     <option value="">
-                      {isAr ? 'تلقائي (أفضل صوت عربي متاح في النظام)' : 'Auto (Best Matching System Voice)'}
+                      {isAr ? 'تلقائي (أفضل صوت طبيعي متاح ومطابق)' : 'Auto (Best Matching Natural Voice)'}
                     </option>
                     {arabicVoices.length > 0 && (
                       <optgroup label={isAr ? 'الأصوات العربية' : 'Arabic Voices'}>
-                        {arabicVoices.map((v) => (
-                          <option key={v.voiceURI} value={v.voiceURI}>
-                            {v.name} ({v.lang})
-                          </option>
-                        ))}
+                        {arabicVoices.map((v) => {
+                          const meta = inferVoiceMeta(v);
+                          const tag = meta.isNatural ? (isAr ? ' • طبيعي' : ' • Natural') : '';
+                          return (
+                            <option key={v.voiceURI} value={v.voiceURI}>
+                              {v.name} ({v.lang}){tag}
+                            </option>
+                          );
+                        })}
                       </optgroup>
                     )}
                     {otherVoices.length > 0 && (
@@ -399,19 +492,24 @@ const VoiceAudioSettingsTab: React.FC = () => {
                   </select>
                   <button
                     type="button"
-                    onClick={() => handleTestPlayback('tts')}
-                    title={isAr ? 'سماع هذا الصوت' : 'Preview Voice'}
+                    onClick={handleTestAssistantSample}
+                    title={isAr ? 'سماع صوت المساعد الذكي الآن قبل الاعتماد' : 'Preview Assistant Voice'}
                     className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
                   >
                     <Play className="w-3.5 h-3.5 fill-current" />
-                    <span>{isAr ? 'سماع' : 'Hear'}</span>
+                    <span>{isAr ? 'سماع الصوت' : 'Preview'}</span>
                   </button>
                 </div>
+                <p className="text-[11px] text-text-secondary dark:text-dark-text-secondary mt-1.5">
+                  {isAr
+                    ? `الأصوات العربية المكتشفة هنا: ${allArabicVoices.length} (${allArabicVoices.map(v => v.name).join('، ') || 'لا يوجد'}) • لأصوات عربية طبيعية إضافية (شاكر / سلمى / حامد / زارية مجاناً 100%) افتح في متصفح Microsoft Edge أو ثبّت حزمة اللغة في Windows.`
+                    : `Detected Arabic voices: ${allArabicVoices.length}. Microsoft Edge provides free Natural Arabic voices automatically.`}
+                </p>
               </div>
 
               <div className="lg:col-span-3">
                 <div className="flex items-center justify-between text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
-                  <span>{isAr ? 'سرعة النطق' : 'Speech Speed'}</span>
+                  <span>{isAr ? 'سرعة الكلام' : 'Speech Speed'}</span>
                   <span className="font-mono text-primary">{voiceConfig.rate.toFixed(2)}x</span>
                 </div>
                 <input
@@ -420,14 +518,14 @@ const VoiceAudioSettingsTab: React.FC = () => {
                   max="1.35"
                   step="0.05"
                   value={voiceConfig.rate}
-                  onChange={(e) => updateVoiceConfig({ rate: Number(e.target.value) })}
+                  onChange={(e) => saveVoicePartial({ rate: Number(e.target.value) })}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
               </div>
 
               <div className="lg:col-span-3">
                 <div className="flex items-center justify-between text-xs font-bold text-text-secondary dark:text-dark-text-secondary mb-1.5">
-                  <span>{isAr ? 'درجة نبرة الصوت' : 'Voice Pitch'}</span>
+                  <span>{isAr ? 'درجة هدوء ونبرة الصوت' : 'Voice Pitch'}</span>
                   <span className="font-mono text-primary">{voiceConfig.pitch.toFixed(2)}</span>
                 </div>
                 <input
@@ -436,7 +534,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
                   max="1.35"
                   step="0.05"
                   value={voiceConfig.pitch}
-                  onChange={(e) => updateVoiceConfig({ pitch: Number(e.target.value) })}
+                  onChange={(e) => saveVoicePartial({ pitch: Number(e.target.value) })}
                   className="w-full accent-emerald-600 cursor-pointer"
                 />
               </div>
@@ -495,7 +593,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
                 rows={2}
                 value={isAr ? voiceConfig.customTextAr : voiceConfig.customTextEn}
                 onChange={(e) =>
-                  updateVoiceConfig(
+                  saveVoicePartial(
                     isAr
                       ? { presetId: 'custom', customTextAr: e.target.value }
                       : { presetId: 'custom', customTextEn: e.target.value }
@@ -517,7 +615,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
                   type="text"
                   value={isAr ? voiceConfig.logoutTextAr : voiceConfig.logoutTextEn}
                   onChange={(e) =>
-                    updateVoiceConfig(
+                    saveVoicePartial(
                       isAr ? { logoutTextAr: e.target.value } : { logoutTextEn: e.target.value }
                     )
                   }
@@ -544,7 +642,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
                     key={chime.id}
                     type="button"
                     onClick={() => {
-                      updateVoiceConfig({ mode: 'chime', chimePreset: chime.id });
+                      saveVoicePartial({ mode: 'chime', chimePreset: chime.id });
                       playChimePreset(chime.id, voiceConfig.volume, () => setIsPlayingTest(true), () => setIsPlayingTest(false));
                     }}
                     className={`p-3.5 rounded-xl border text-start transition cursor-pointer flex items-start justify-between gap-2 ${
@@ -619,7 +717,7 @@ const VoiceAudioSettingsTab: React.FC = () => {
 
                     <button
                       type="button"
-                      onClick={() => updateVoiceConfig({ customAudioDataUrl: '', customAudioName: '', mode: 'chime' })}
+                      onClick={() => saveVoicePartial({ customAudioDataUrl: '', customAudioName: '', mode: 'chime' })}
                       className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 transition cursor-pointer"
                       title={isAr ? 'حذف الملف الصوتي' : 'Remove Custom Audio'}
                     >
