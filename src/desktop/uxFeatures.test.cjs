@@ -116,3 +116,28 @@ test('resolvePublicOrigin binds localhost, 127.0.0.1, LAN, and tunnel origins to
   assert.equal(loadWithOrigin('file://').resolvePublicOrigin('https://washer-lines-shop-shark.trycloudflare.com'), 'https://modern-house-oms.vercel.app');
   assert.equal(loadWithOrigin('https://modern-house-oms.vercel.app').resolvePublicOrigin(), 'https://modern-house-oms.vercel.app');
 });
+
+test('appVersion semver comparison and release manifests match package.json cleanly', () => {
+  const filename = path.join(root, 'lib/appVersion.ts');
+  const code = transformSync(fs.readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' }).code;
+  const sandbox = {
+    exports: {},
+    module: { exports: {} }
+  };
+  sandbox.exports = sandbox.module.exports;
+  vm.runInNewContext(code, sandbox, { filename });
+  const { APP_VERSION, isNewerVersion, compareVersions } = sandbox.module.exports;
+
+  assert.equal(isNewerVersion('1.3.1', '1.3.0'), true);
+  assert.equal(isNewerVersion('1.3.1', '1.3.1'), false);
+  assert.equal(isNewerVersion('1.3.0', '1.3.1'), false);
+  assert.equal(compareVersions('v1.10.0', '1.3.1') > 0, true);
+
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const desktopPkg = JSON.parse(fs.readFileSync(path.join(root, 'src/desktop/package.json'), 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/version.json'), 'utf8'));
+  assert.equal(APP_VERSION, rootPkg.version);
+  assert.equal(desktopPkg.version, rootPkg.version);
+  assert.equal(manifest.version, rootPkg.version);
+  assert.match(manifest.downloadUrl, new RegExp(`v${rootPkg.version.replaceAll('.', '\\.')}`));
+});

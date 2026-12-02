@@ -23,6 +23,7 @@ import ReportsScreen from './screens/ReportsScreen';
 import MarketingScreen from './screens/MarketingScreen';
 import { QuotationsScreen } from './screens/QuotationsScreen';
 import SetupWizardModal from './components/setup/SetupWizardModal';
+import { APP_VERSION, isNewerVersion } from './lib/appVersion';
 import { useAppContext } from './contexts/AppContext';
 import { useTranslation } from './contexts/LanguageContext';
 import { useSettings } from './contexts/SettingsContext';
@@ -72,7 +73,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     // Check for latest version
-    const currentAppVersion = '1.3.0';
+    const currentAppVersion = APP_VERSION;
     const checkUrl = typeof window !== 'undefined' && window.location.origin.includes('vercel.app')
       ? '/version.json'
       : 'https://modern-house-oms.vercel.app/version.json';
@@ -80,7 +81,7 @@ const App: React.FC = () => {
     fetch(checkUrl, { cache: 'no-store' })
       .then(res => res.json())
       .then(data => {
-        if (data?.version && data.version !== currentAppVersion) {
+        if (data?.version && isNewerVersion(data.version, currentAppVersion)) {
           const dismissed = localStorage.getItem(`dismissed_update_${data.version}`);
           if (!dismissed) {
             setAvailableUpdate(data);

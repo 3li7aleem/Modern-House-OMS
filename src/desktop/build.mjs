@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -9,6 +10,7 @@ import autoprefixer from 'autoprefixer';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
+const desktopPkg = createRequire(import.meta.url)('./package.json');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const configScript = html.match(/<script>\s*(tailwind\.config\s*=[\s\S]*?)<\/script>/)?.[1];
 if (!configScript) throw new Error('Tailwind theme was not found');
@@ -47,7 +49,7 @@ await build({
   ],
   css: { postcss: { plugins: [tailwind({ ...theme.tailwind.config, content: ['App.tsx', 'constants.tsx', 'components/**/*.{ts,tsx}', 'screens/**/*.{ts,tsx}', 'contexts/**/*.{ts,tsx}', 'src/desktop/*.{ts,tsx}'].map(p => path.join(root, p).replaceAll('\\', '/')) }), autoprefixer()] } },
   build: { outDir: path.join(here, 'renderer'), emptyOutDir: true, chunkSizeWarningLimit: 2500 },
-  define: { 'process.env.API_KEY': 'undefined', 'process.env.GEMINI_API_KEY': 'undefined' }
+  define: { '__APP_VERSION__': JSON.stringify(desktopPkg.version), 'process.env.API_KEY': 'undefined', 'process.env.GEMINI_API_KEY': 'undefined' }
 });
 // Fail the build if cloud runtime dependencies leak into the desktop bundle.
 const builtHtml = fs.readFileSync(path.join(here, 'renderer/index.html'), 'utf8');

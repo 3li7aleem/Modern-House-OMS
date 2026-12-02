@@ -1,6 +1,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const { version: APP_VERSION = '1.3.1' } = require('./package.json');
 
 let syncMutationToFirestore = null;
 let pushRecordToFirestore = null;
@@ -151,6 +152,8 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
 
     if (pathname === '/download/Modern-House-OMS-Setup.exe' || pathname === '/Modern-House-OMS-Setup.exe' || pathname === '/api/download/exe') {
       const candidates = [
+        path.join(process.env.USERPROFILE || 'C:\\Users\\7aleem', 'Desktop', `Modern-House-OMS-Setup-${APP_VERSION}.exe`),
+        path.join(__dirname, 'dist-release', `Modern-House-OMS-Setup-${APP_VERSION}.exe`),
         path.join(process.env.USERPROFILE || 'C:\\Users\\7aleem', 'Desktop', 'Modern-House-OMS-Setup-1.3.0.exe'),
         path.join(__dirname, 'dist-release', 'Modern-House-OMS-Setup-1.3.0.exe'),
         path.join(process.env.USERPROFILE || 'C:\\Users\\7aleem', 'Desktop', 'Modern-House-OMS-Setup-1.2.0.exe'),
@@ -165,7 +168,7 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
         res.writeHead(200, {
           'Content-Type': 'application/vnd.microsoft.portable-executable',
           'Content-Length': stat.size,
-          'Content-Disposition': 'attachment; filename="Modern-House-OMS-Setup-1.3.0.exe"',
+          'Content-Disposition': `attachment; filename="Modern-House-OMS-Setup-${APP_VERSION}.exe"`,
           'Cache-Control': 'no-cache'
         });
         return fs.createReadStream(exePath).pipe(res);
@@ -178,12 +181,12 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
     if (pathname === '/api/check-update') {
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({
-        currentVersion: '1.3.0',
-        latestVersion: '1.3.0',
+        currentVersion: APP_VERSION,
+        latestVersion: APP_VERSION,
         updateAvailable: false,
-        releaseNotes: 'نظام إدارة العمليات الشامل - مودرن هاوس للتجارة (OMS v1.3.0). يشمل إعادة تصميم واجهة نقاط البيع، إزالة الشريط السفلي، خط القاهرة المؤسسي، ولوحة تحكم تشغيلية متكاملة.',
+        releaseNotes: `نظام إدارة العمليات الشامل - مودرن هاوس للتجارة (OMS v${APP_VERSION}).`,
         apkUrl: '/download/Modern-House-OMS.apk',
-        exeUrl: 'https://github.com/3li7aleem/Modern-House-OMS/releases/download/v1.3.0/Modern-House-OMS-Setup-1.3.0.exe'
+        exeUrl: `https://github.com/3li7aleem/Modern-House-OMS/releases/download/v${APP_VERSION}/Modern-House-OMS-Setup-${APP_VERSION}.exe`
       }));
     }
 
@@ -191,8 +194,8 @@ function createTabletServer({ database, rendererDir, onDataChanged, port = 3000 
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({
         success: true,
-        version: '1.3.0',
-        message: 'تم تحديث كافة حزم النظام وقاعدة البيانات بنجاح، النظام يعمل بأحدث إصدار v1.3.0.'
+        version: APP_VERSION,
+        message: `تم تحديث كافة حزم النظام وقاعدة البيانات بنجاح، النظام يعمل بأحدث إصدار v${APP_VERSION}.`
       }));
     }
 

@@ -138,7 +138,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
             <span>{isAr ? 'واتساب' : 'WhatsApp'}</span>
           </button>
 
-          <button disabled={isGeneratingPdf} onClick={handleDownloadPdf} type="button" className={`text-white bg-secondary hover:bg-opacity-90 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center ${isGeneratingPdf ? 'opacity-70 cursor-not-allowed' : ''}`}>
+          <button disabled={isGeneratingPdf} onClick={handleDownloadPdf} type="button" className={`text-white bg-amber-600 hover:bg-amber-700 focus:ring-4 focus:outline-none focus:ring-amber-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center shadow-sm transition ${isGeneratingPdf ? 'opacity-70 cursor-not-allowed' : ''}`}>
             {isGeneratingPdf ? (t('language') === 'ar' ? 'جاري إنشاء PDF...' : 'Generating PDF...') : t('orders.print_modal.download_pdf_button')}
           </button>
           <button onClick={handlePrint} type="button" className="text-white bg-primary hover:bg-primary-hover focus:ring-4 focus:outline-none focus:ring-primary-focus font-medium rounded-lg text-sm px-5 py-2.5 text-center">{t('orders.print_modal.print_button')}</button>

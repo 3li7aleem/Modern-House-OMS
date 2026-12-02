@@ -12,6 +12,7 @@ import BarcodePrintPreviewModal from '../components/settings/BarcodePrintPreview
 import { compressAndResizeImage } from '../src/utils/imageUtils';
 import LocalDataPanel from '../components/settings/LocalDataPanel';
 import VoiceAudioSettingsTab from '../components/settings/VoiceAudioSettingsTab';
+import { APP_VERSION, isNewerVersion } from '../lib/appVersion';
 import QRCode from 'qrcode';
 import { 
   Smartphone, 
@@ -167,20 +168,34 @@ const SettingsScreen: React.FC = () => {
     setIsCheckingUpdate(true);
     setUpdateMessage('');
     try {
-      const res = await fetch('/api/check-update');
+      const checkUrl =
+        typeof window !== 'undefined' &&
+        !window.omsDesktop &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+          ? '/version.json'
+          : '/api/check-update';
+      const res = await fetch(checkUrl, { cache: 'no-store' });
       const data = await res.json();
+      const remoteVersion = data.latestVersion || data.version || APP_VERSION;
+      const runningVersion = data.currentVersion || APP_VERSION;
+      const hasUpdate = isNewerVersion(remoteVersion, runningVersion);
       setUpdateSuccess(true);
       setUpdateMessage(
-        isAr 
-          ? `النظام يعمل حالياً بأحدث إصدار رسمي مستقر (v${data.currentVersion}). كافة ملفات البرنامج وقاعدة البيانات محدثة بالكامل.`
-          : `System is running the latest stable release (v${data.currentVersion}). All app packages and local databases are fully up to date.`
+        hasUpdate
+          ? (isAr
+              ? `يتوفر إصدار جديد (v${remoteVersion}) بينما الإصدار المثبت هو (v${runningVersion}).`
+              : `A new update (v${remoteVersion}) is available (installed: v${runningVersion}).`)
+          : (isAr
+              ? `النظام يعمل حالياً بأحدث إصدار رسمي مستقر (v${runningVersion}). كافة ملفات البرنامج وقاعدة البيانات محدثة بالكامل.`
+              : `System is running the latest stable release (v${runningVersion}). All app packages and local databases are fully up to date.`)
       );
     } catch {
       setUpdateSuccess(true);
       setUpdateMessage(
-        isAr 
-          ? 'النظام يعمل بأحدث إصدار مثبت (v1.3.0). لا توجد تحديثات معلقة.'
-          : 'System is running the latest installed version (v1.3.0). No pending updates.'
+        isAr
+          ? `النظام يعمل بأحدث إصدار مثبت (v${APP_VERSION}). لا توجد تحديثات معلقة.`
+          : `System is running the latest installed version (v${APP_VERSION}). No pending updates.`
       );
     } finally {
       setIsCheckingUpdate(false);
@@ -388,7 +403,7 @@ const SettingsScreen: React.FC = () => {
     {
       id: 'app_download',
       title: isAr ? 'التطبيقات والتحديثات' : 'Apps & Updates',
-      subtitle: 'EXE · APK · v1.3.0',
+      subtitle: `EXE · APK · v${APP_VERSION}`,
       icon: <Download className="w-5 h-5" />,
       activeAccent: 'border-indigo-500 bg-indigo-500/10 ring-2 ring-indigo-500/20',
       iconBg: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-400'
@@ -1074,7 +1089,7 @@ const SettingsScreen: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                <span>Modern House OMS v1.3.0</span>
+                <span>Modern House OMS v{APP_VERSION}</span>
               </span>
             </div>
           </div>
@@ -1183,7 +1198,7 @@ const SettingsScreen: React.FC = () => {
                       <h4 className="text-base font-bold text-slate-900 dark:text-white">
                         {isAr ? 'مثبت الويندوز المكتبي (Windows EXE)' : 'Windows Desktop Installer (EXE)'}
                       </h4>
-                      <span className="text-xs text-slate-400 font-mono">Modern-House-OMS-Setup-1.3.0.exe</span>
+                      <span className="text-xs text-slate-400 font-mono">Modern-House-OMS-Setup-{APP_VERSION}.exe</span>
                     </div>
                   </div>
                   <span className="text-xs font-bold px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
@@ -1214,7 +1229,7 @@ const SettingsScreen: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 mb-6 text-center text-xs">
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'الإصدار' : 'Version'}</span>
-                    <span className="font-bold text-slate-800 dark:text-white font-mono">v1.3.0</span>
+                    <span className="font-bold text-slate-800 dark:text-white font-mono">v{APP_VERSION}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'مسار الداتابيز' : 'Database'}</span>
@@ -1229,8 +1244,15 @@ const SettingsScreen: React.FC = () => {
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center gap-3">
                 <a
-                  href="/download/Modern-House-OMS-Setup.exe"
-                  download="Modern-House-OMS-Setup-1.3.0.exe"
+                  href={
+                    typeof window !== 'undefined' &&
+                    !window.omsDesktop &&
+                    window.location.hostname !== 'localhost' &&
+                    window.location.hostname !== '127.0.0.1'
+                      ? `https://github.com/3li7aleem/Modern-House-OMS/releases/download/v${APP_VERSION}/Modern-House-OMS-Setup-${APP_VERSION}.exe`
+                      : '/download/Modern-House-OMS-Setup.exe'
+                  }
+                  download={`Modern-House-OMS-Setup-${APP_VERSION}.exe`}
                   className="w-full sm:flex-1 py-3 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-indigo-600/20 transition active:scale-95"
                 >
                   <Download className="w-4 h-4" />
