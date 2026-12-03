@@ -806,13 +806,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await ProductService.add(newProductData);
       } catch (e) {
           console.error("Failed to add product", e);
+          throw e;
       }
   };
   const updateProduct = async (productId: string, updatedProductData: Partial<Omit<Product, 'id'>>) => {
       try {
           await ProductService.update(productId, updatedProductData);
+          setProducts(prev => prev.map(p => (p.id === productId ? { ...p, ...updatedProductData } : p)));
       } catch (e) {
           console.error("Failed to update product", e);
+          throw e;
       }
   };
   const deleteProduct = async (productId: string) => {

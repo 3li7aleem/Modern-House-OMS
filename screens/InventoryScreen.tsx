@@ -32,6 +32,7 @@ import {
   RefreshCw,
   PlusCircle,
   MinusCircle,
+  Minus,
   Database,
   ShoppingCart,
   Sparkles,
@@ -152,6 +153,14 @@ export const InventoryScreen: React.FC = () => {
   const [productToEdit, setProductToEdit] = useState<Product | null>(null);
   const [isSavingProduct, setIsSavingProduct] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
+  const [adjustingProductIds, setAdjustingProductIds] = useState<Set<string>>(new Set());
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  const [inventoryToast, setInventoryToast] = useState<string>('');
+
+  const showInventoryToast = (msg: string) => {
+    setInventoryToast(msg);
+    setTimeout(() => setInventoryToast(''), 3500);
+  };
 
   // Search & Filter state
   const [searchQuery, setSearchQuery] = useState('');
@@ -402,8 +411,10 @@ export const InventoryScreen: React.FC = () => {
 
       if (productId) {
         await updateProduct(productId, finalProductData);
+        showInventoryToast(isAr ? `تم حفظ تعديلات "${finalProductData.name}" بنجاح` : `Updated "${finalProductData.name}"`);
       } else {
         await addProduct(finalProductData);
+        showInventoryToast(isAr ? `تمت إضافة "${finalProductData.name}" إلى المخزون` : `Added "${finalProductData.name}"`);
       }
       handleCloseAddEditModal();
     } catch (error: any) {
@@ -411,6 +422,66 @@ export const InventoryScreen: React.FC = () => {
       alert(error.message || "An unexpected error occurred while saving.");
     } finally {
       setIsSavingProduct(false);
+    }
+  };
+
+  const handleQuickDeltaStock = async (product: Product, delta: number) => {
+    if (adjustingProductIds.has(product.id)) return;
+    const nextStock = Math.max(0, (product.stock || 0) + delta);
+    if (nextStock === (product.stock || 0)) return;
+    setAdjustingProductIds(prev => new Set(prev).add(product.id));
+    try {
+      await updateProduct(product.id, { stock: nextStock });
+      showInventoryToast(
+        isAr ? `تم تحديث مخزون "${product.name}" إلى ${nextStock}` : `Updated "${product.name}" stock to ${nextStock}`
+      );
+    } catch (err: any) {
+      alert(err?.message || (isAr ? 'فشل تحديث المخزون' : 'Failed to update stock'));
+    } finally {
+      setAdjustingProductIds(prev => {
+        const copy = new Set(prev);
+        copy.delete(product.id);
+        return copy;
+      });
+    }
+  };
+
+  const handleBulkAdjustStock = async (delta: number) => {
+    if (selectedProductIds.size === 0 || isBulkUpdating) return;
+    const targets = products.filter(p => selectedProductIds.has(p.id));
+    setIsBulkUpdating(true);
+    try {
+      await Promise.all(
+        targets.map(p => updateProduct(p.id, { stock: Math.max(0, (p.stock || 0) + delta) }))
+      );
+      showInventoryToast(
+        isAr
+          ? `تم تعديل المخزون (${delta > 0 ? `+${delta}` : delta}) لـ ${targets.length} صنف`
+          : `Adjusted stock (${delta > 0 ? `+${delta}` : delta}) for ${targets.length} products`
+      );
+    } catch (err: any) {
+      alert(err?.message || (isAr ? 'فشل التعديل الجماعي' : 'Bulk update failed'));
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  const handleBulkStatus = async (nextStatus: 'Active' | 'Inactive') => {
+    if (selectedProductIds.size === 0 || isBulkUpdating) return;
+    const targets = products.filter(p => selectedProductIds.has(p.id));
+    setIsBulkUpdating(true);
+    try {
+      await Promise.all(targets.map(p => updateProduct(p.id, { status: nextStatus })));
+      showInventoryToast(
+        isAr
+          ? `تم ${nextStatus === 'Active' ? 'تفعيل' : 'تعطيل'} ${targets.length} صنف`
+          : `Set ${targets.length} products to ${nextStatus}`
+      );
+      setSelectedProductIds(new Set());
+    } catch (err: any) {
+      alert(err?.message || (isAr ? 'فشل التعديل الجماعي' : 'Bulk update failed'));
+    } finally {
+      setIsBulkUpdating(false);
     }
   };
 
@@ -537,8 +608,20 @@ export const InventoryScreen: React.FC = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-[1600px] mx-auto">
+    <div className="space-y-5 pb-6 max-w-[1600px] mx-auto">
       
+      {inventoryToast && (
+        <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2 animate-fade-in">
+          <div className="flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 shrink-0" />
+            <span>{inventoryToast}</span>
+          </div>
+          <button type="button" onClick={() => setInventoryToast('')} className="text-emerald-600 hover:underline text-[11px] cursor-pointer">
+            {isAr ? 'إغلاق' : 'Close'}
+          </button>
+        </div>
+      )}
+
       {/* Top Header & Global Actions Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
@@ -624,7 +707,7 @@ export const InventoryScreen: React.FC = () => {
       </div>
 
       {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         
         {/* KPI 1: Unique Items */}
         <div className="bg-white dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex flex-col justify-between">
@@ -971,24 +1054,55 @@ export const InventoryScreen: React.FC = () => {
 
           {/* Bulk Action Bar (when items selected) */}
           {selectedProductIds.size > 0 && (
-            <div className="p-3 bg-primary/10 border border-primary/20 rounded-2xl flex items-center justify-between animate-fade-in text-xs">
+            <div className="p-3 bg-primary/10 border border-primary/20 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 animate-fade-in text-xs">
               <div className="flex items-center gap-2">
-                <span className="font-bold text-primary">
+                <span className="font-bold text-primary dark:text-amber-400">
                   {isAr ? `تم تحديد ${selectedProductIds.size} صنف` : `${selectedProductIds.size} products selected`}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[-1, 1, 5, 10].map(delta => (
+                  <button
+                    key={delta}
+                    type="button"
+                    disabled={isBulkUpdating}
+                    onClick={() => handleBulkAdjustStock(delta)}
+                    className={`px-2.5 py-1.5 font-mono font-bold rounded-xl border transition cursor-pointer disabled:opacity-50 ${
+                      delta > 0
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100'
+                        : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800 hover:bg-rose-100'
+                    }`}
+                  >
+                    {delta > 0 ? `+${delta}` : delta} {isAr ? 'مخزون' : 'Stock'}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={isBulkUpdating}
+                  onClick={() => handleBulkStatus('Active')}
+                  className="px-2.5 py-1.5 bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 font-bold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+                >
+                  {isAr ? 'تفعيل' : 'Activate'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isBulkUpdating}
+                  onClick={() => handleBulkStatus('Inactive')}
+                  className="px-2.5 py-1.5 bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 font-bold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition cursor-pointer disabled:opacity-50"
+                >
+                  {isAr ? 'تعطيل' : 'Deactivate'}
+                </button>
                 <button
                   type="button"
                   onClick={handleExport}
-                  className="px-3 py-1.5 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold rounded-xl border border-slate-200 hover:bg-slate-50 transition"
+                  className="px-3 py-1.5 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 transition cursor-pointer"
                 >
                   {isAr ? 'تصدير المحدد فقط' : 'Export Selected'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedProductIds(new Set())}
-                  className="px-3 py-1.5 text-slate-500 hover:text-slate-700 transition"
+                  className="px-2.5 py-1.5 text-slate-500 hover:text-slate-700 transition cursor-pointer"
                 >
                   {isAr ? 'إلغاء التحديد' : 'Clear'}
                 </button>
@@ -1042,17 +1156,137 @@ export const InventoryScreen: React.FC = () => {
               </button>
             </div>
           ) : viewMode === 'table' ? (
-            /* Enhanced Table View */
-            <div className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs text-left rtl:text-right">
-                  <thead>
-                    <tr className="bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-700">
-                      <th className="p-3 w-8 text-center">
+            <>
+              {/* Mobile Responsive Cards (< md) */}
+              <div className="md:hidden space-y-3">
+                {filteredProducts.map(product => {
+                  const isLowStock = product.status === 'Active' && product.stock <= (product.lowStockThreshold || 10) && product.stock > 0;
+                  const isOutOfStock = product.status === 'Active' && product.stock <= 0;
+                  const isAdjusting = adjustingProductIds.has(product.id);
+                  return (
+                    <div
+                      key={`mob-${product.id}`}
+                      className={`bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/70 p-3.5 shadow-xs space-y-3 ${
+                        product.status === 'Inactive' ? 'opacity-65' : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
                         <input
                           type="checkbox"
-                          checked={selectedProductIds.size === filteredProducts.length && filteredProducts.length > 0}
-                          onChange={handleToggleSelectAll}
+                          checked={selectedProductIds.has(product.id)}
+                          onChange={() => handleToggleSelectOne(product.id)}
+                          className="mt-1 rounded border-slate-300 shrink-0"
+                        />
+                        <div className="w-12 h-12 bg-white rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center p-1 shrink-0">
+                          <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug line-clamp-2">
+                            {product.name}
+                          </h4>
+                          <div className="text-[11px] font-mono text-slate-400 mt-0.5 truncate">
+                            {product.sku} • {translateCategoryLabel(product.category, isAr)}
+                          </div>
+                        </div>
+                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full border shrink-0 ${
+                          product.status === 'Inactive' ? 'bg-slate-100 text-slate-600 border-slate-300' :
+                          isOutOfStock ? 'bg-rose-50 text-rose-700 border-rose-200' :
+                          isLowStock ? 'bg-amber-50 text-amber-700 border-amber-200' :
+                          'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}>
+                          {product.status === 'Inactive' ? (isAr ? 'معطل' : 'Inactive') :
+                           isOutOfStock ? (isAr ? 'نفد' : 'Out') :
+                           isLowStock ? (isAr ? 'منخفض' : 'Low') :
+                           (isAr ? 'متوفر' : 'In')}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-700/60">
+                        <div>
+                          <span className="text-[10px] text-slate-400 block">{isAr ? 'سعر البيع' : 'Price'}</span>
+                          <span className="text-sm font-black font-mono text-amber-600 dark:text-amber-400">
+                            {formatCurrency(product.salePrice)}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isAdjusting || (product.stock || 0) <= 0}
+                            onClick={() => handleQuickDeltaStock(product, -1)}
+                            className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
+                            aria-label="Decrease stock by 1"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductForQuickStock(product)}
+                            className={`min-w-[44px] px-2 py-1 rounded-lg font-mono text-sm font-black text-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 ${
+                              isOutOfStock ? 'text-rose-600' : isLowStock ? 'text-amber-600' : 'text-slate-900 dark:text-white'
+                            }`}
+                          >
+                            {product.stock || 0}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isAdjusting}
+                            onClick={() => handleQuickDeltaStock(product, 1)}
+                            className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
+                            aria-label="Increase stock by 1"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-700/60">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProductForQuickStock(product)}
+                          className="flex-1 py-1.5 px-2.5 text-xs font-bold rounded-xl bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70"
+                        >
+                          {isAr ? 'جرد وتعديل' : 'Adjust'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEditProduct(product)}
+                          className="flex-1 py-1.5 px-2.5 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-800 dark:text-slate-100"
+                        >
+                          {t('general.edit')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedProduct(product)}
+                          className="p-2 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-xl"
+                          title={t('inventory.table.details')}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProduct(product.id)}
+                          className="p-2 text-rose-500 bg-rose-50 dark:bg-rose-950/30 rounded-xl"
+                          title={t('general.delete')}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop / Tablet Table View (>= md) */}
+              <div className="hidden md:block bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left rtl:text-right">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-400 font-bold border-b border-slate-200 dark:border-slate-700">
+                        <th className="p-3 w-8 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selectedProductIds.size === filteredProducts.length && filteredProducts.length > 0}
+                            onChange={handleToggleSelectAll}
                           className="rounded border-slate-300"
                         />
                       </th>
@@ -1148,16 +1382,30 @@ export const InventoryScreen: React.FC = () => {
                             </div>
                           </td>
 
-                          {/* Stock Level with Progress Bar & Quick Adjust */}
+                          {/* Stock Level with Progress Bar & Instant +/- Steppers */}
                           <td className="p-3">
-                            <div className="flex items-center justify-center gap-2">
-                              <div className="text-center min-w-[50px]">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={adjustingProductIds.has(product.id) || (product.stock || 0) <= 0}
+                                onClick={() => handleQuickDeltaStock(product, -1)}
+                                className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 hover:bg-rose-100 hover:text-rose-600 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-35 transition cursor-pointer"
+                                title={isAr ? 'إنقاص ١' : '-1 stock'}
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+
+                              <div
+                                onClick={() => setSelectedProductForQuickStock(product)}
+                                className="text-center min-w-[44px] cursor-pointer hover:opacity-80"
+                                title={isAr ? 'اضغط للتعديل التفصيلي' : 'Click to adjust stock'}
+                              >
                                 <span className={`font-mono text-sm font-black ${
                                   isOutOfStock ? 'text-rose-600' : isLowStock ? 'text-amber-600' : 'text-slate-900 dark:text-white'
                                 }`}>
                                   {product.stock || 0}
                                 </span>
-                                <div className="w-16 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden mx-auto mt-1">
+                                <div className="w-14 h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden mx-auto mt-1">
                                   <div 
                                     className={`h-full rounded-full ${
                                       isOutOfStock ? 'bg-rose-500' : isLowStock ? 'bg-amber-500' : 'bg-emerald-500'
@@ -1167,12 +1415,22 @@ export const InventoryScreen: React.FC = () => {
                                 </div>
                               </div>
 
-                              {/* Quick stock +/- button */}
+                              <button
+                                type="button"
+                                disabled={adjustingProductIds.has(product.id)}
+                                onClick={() => handleQuickDeltaStock(product, 1)}
+                                className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-700 hover:bg-emerald-100 hover:text-emerald-600 flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-35 transition cursor-pointer"
+                                title={isAr ? 'إضافة ١' : '+1 stock'}
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+
+                              {/* Detailed Quick Stock modal */}
                               <button
                                 type="button"
                                 onClick={() => setSelectedProductForQuickStock(product)}
-                                className="p-1 text-primary hover:bg-primary/10 rounded-lg transition"
-                                title={isAr ? 'تعديل سريع للمخزون (+/-)' : 'Quick Adjust Stock (+/-)'}
+                                className="p-1 text-primary hover:bg-primary/10 rounded-lg transition cursor-pointer"
+                                title={isAr ? 'تعديل سريع وجرد المخزون' : 'Quick Adjust & Count'}
                               >
                                 <ArrowUpDown className="w-3.5 h-3.5" />
                               </button>
@@ -1251,10 +1509,11 @@ export const InventoryScreen: React.FC = () => {
                         </tr>
                       );
                     })}
-                  </tbody>
-                </table>
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
+            </>
           ) : (
             /* Enhanced Grid Cards View */
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -1315,7 +1574,7 @@ export const InventoryScreen: React.FC = () => {
                       </p>
 
                       {/* Stock Level Card */}
-                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700/60 mb-2.5 flex items-center justify-between">
+                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-700/60 mb-2.5 flex items-center justify-between gap-2">
                         <div>
                           <span className="text-[10px] text-slate-400 block">{isAr ? 'المخزون:' : 'Stock:'}</span>
                           <span className={`text-sm font-black font-mono ${
@@ -1324,13 +1583,33 @@ export const InventoryScreen: React.FC = () => {
                             {product.stock || 0} {isAr ? 'قطعة' : 'units'}
                           </span>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedProductForQuickStock(product)}
-                          className="px-2.5 py-1 text-[11px] font-bold text-[#14213D] dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 rounded-lg transition"
-                        >
-                          {isAr ? 'تعديل + / -' : 'Adjust'}
-                        </button>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={adjustingProductIds.has(product.id) || (product.stock || 0) <= 0}
+                            onClick={() => handleQuickDeltaStock(product, -1)}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
+                            title={isAr ? 'إنقاص ١' : '-1'}
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={adjustingProductIds.has(product.id)}
+                            onClick={() => handleQuickDeltaStock(product, 1)}
+                            className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
+                            title={isAr ? 'إضافة ١' : '+1'}
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductForQuickStock(product)}
+                            className="px-2 py-1 text-[11px] font-bold text-[#14213D] dark:text-amber-400 bg-amber-500/15 hover:bg-amber-500/25 rounded-lg transition cursor-pointer"
+                          >
+                            {isAr ? 'جرد' : 'Edit'}
+                          </button>
+                        </div>
                       </div>
 
                       {/* Prominent Price & Net Profit */}
@@ -1714,6 +1993,7 @@ export const InventoryScreen: React.FC = () => {
       {isModalOpen && (
         <AddEditProductModal 
           suppliers={suppliers}
+          categories={categories}
           onClose={handleCloseAddEditModal}
           onSave={handleSaveProduct}
           productToEdit={productToEdit}

@@ -2,6 +2,7 @@ import React from 'react';
 import LoginModal from '../components/auth/LoginModal';
 import Logo from '../components/layout/Logo';
 import { useTranslation } from '../contexts/LanguageContext';
+import { APP_VERSION, DEVELOPER_INFO } from '../lib/appVersion';
 
 const AuthScreen: React.FC = () => {
   const { language } = useTranslation();
@@ -46,10 +47,26 @@ const AuthScreen: React.FC = () => {
       </div>
 
       {/* Footer System Info */}
-      <div className="mt-8 text-center text-[11px] text-slate-500 z-10 flex items-center gap-3">
-        <span>Modern House OMS v1.3</span>
-        <span>•</span>
-        <span>{isAr ? 'قاعدة بيانات محلية مؤمنة' : 'Secure Local Database'}</span>
+      <div className="mt-8 text-center text-[11px] text-slate-500 z-10 flex flex-col items-center gap-1">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <span>Modern House OMS v{APP_VERSION}</span>
+          <span>•</span>
+          <span>{isAr ? 'قاعدة بيانات محلية مؤمنة' : 'Secure Local Database'}</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-1.5 font-semibold text-slate-600 dark:text-slate-400">
+          <span>{isAr ? 'تطوير:' : 'Developed by:'}</span>
+          <span className="font-black text-slate-800 dark:text-amber-400">{DEVELOPER_INFO.name}</span>
+          <span>•</span>
+          <a
+            href={DEVELOPER_INFO.whatsappHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            dir="ltr"
+            className="font-mono font-bold hover:text-amber-600 dark:hover:text-amber-400 transition"
+          >
+            {DEVELOPER_INFO.phone}
+          </a>
+        </div>
       </div>
     </div>
   );

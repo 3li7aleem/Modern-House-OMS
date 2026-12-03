@@ -14,6 +14,7 @@ import {
   HardDrive
 } from 'lucide-react';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { APP_VERSION, DEVELOPER_INFO } from '../../lib/appVersion';
 
 interface SystemHealthModalProps {
   onClose: () => void;
@@ -223,10 +224,28 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
         </div>
 
         {/* Modal Footer */}
-        <div className="p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-            <Clock className="w-3.5 h-3.5" />
-            <span>{isAr ? 'آخر فحص:' : 'Last verified:'} {lastCheckTime || 'الآن'}</span>
+        <div className="p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+              <Clock className="w-3.5 h-3.5" />
+              <span>{isAr ? 'آخر فحص:' : 'Last verified:'} {lastCheckTime || 'الآن'}</span>
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+              {isAr ? 'المطور:' : 'Developer:'}{' '}
+              <span className="font-black text-slate-800 dark:text-amber-400">{DEVELOPER_INFO.name}</span>
+              {' • '}
+              <a
+                href={DEVELOPER_INFO.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                className="font-mono hover:text-primary dark:hover:text-amber-400 underline-offset-2 hover:underline"
+              >
+                {DEVELOPER_INFO.phone}
+              </a>
+              {' • '}
+              <span className="font-mono text-slate-400">v{APP_VERSION}</span>
+            </div>
           </div>
 
           <button

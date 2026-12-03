@@ -573,9 +573,25 @@ const WebsiteScreen: React.FC = () => {
               </button>
             </div>
 
-            <p className="text-[10px] text-slate-500 mt-6 md:mt-0">
-              &copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة' : 'Modern House for Trading'}.
-            </p>
+            <div className="mt-6 md:mt-0 space-y-1">
+              <p className="text-[10px] text-slate-500">
+                &copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة' : 'Modern House for Trading'}.
+              </p>
+              <p className="text-[10px] text-slate-400">
+                {isAr ? 'تطوير:' : 'Developed by:'}{' '}
+                <span className="font-bold text-amber-400">3li7aleem</span>
+                {' • '}
+                <a
+                  href="https://wa.me/97333029006"
+                  target="_blank"
+                  rel="noreferrer"
+                  dir="ltr"
+                  className="font-mono hover:text-amber-400 transition"
+                >
+                  33029006
+                </a>
+              </p>
+            </div>
           </div>
 
         </div>

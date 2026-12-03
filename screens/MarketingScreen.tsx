@@ -941,7 +941,7 @@ const MarketingScreen: React.FC = () => {
                         </div>
 
                         {/* Sending Statistics Bar */}
-                        <div className="bg-primary/5 border-b border-slate-200 dark:border-slate-800 p-4 grid grid-cols-4 gap-2 text-center">
+                        <div className="bg-primary/5 border-b border-slate-200 dark:border-slate-800 p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                             <div>
                                 <span className="block text-xs text-slate-500 dark:text-slate-400">{isAr ? 'إجمالي الحملة' : 'Total'}</span>
                                 <span className="block text-lg font-bold text-slate-900 dark:text-white">{queueStats.total}</span>

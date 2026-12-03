@@ -4,6 +4,13 @@
   --font-sans: 'Cairo', 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: #F8FAFC;
@@ -129,7 +136,7 @@ h1, h2, h3, h4 {
 /* Numerical Big Stats (Apple Metric Widgets) */
 .big-stat {
   font-family: 'Space Grotesk', var(--font-sans);
-  font-size: 2.15rem;
+  font-size: clamp(1.35rem, 2.5vw, 2.15rem);
   font-weight: 700;
   letter-spacing: -0.03em;
   color: #0f172a;

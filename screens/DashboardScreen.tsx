@@ -353,7 +353,7 @@ const DashboardScreen: React.FC = () => {
       {/* ============================================================== */}
       {/* 2. OPERATIONAL KPI METRIC CARDS (6 CLICKABLE FILTERED CARDS)   */}
       {/* ============================================================== */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
         
         {/* Card 1: Today's Sales */}
         <button

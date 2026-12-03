@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { Screen } from '../../types';
+import { APP_VERSION, DEVELOPER_INFO } from '../../lib/appVersion';
 import Logo from './Logo';
 import { 
   Home, 
@@ -109,7 +110,7 @@ const Sidebar: React.FC = () => {
 
   return (
     <aside className="hidden md:flex md:flex-shrink-0 relative z-30 select-none">
-      <div className={`flex flex-col bg-white dark:bg-slate-900 border-r rtl:border-r-0 rtl:border-l border-slate-200 dark:border-slate-800 ${isSidebarOpen ? 'w-64' : 'w-20'} transition-all duration-300 ease-in-out h-screen sticky top-0`}>
+      <div className={`flex flex-col bg-white dark:bg-slate-900 border-r rtl:border-r-0 rtl:border-l border-slate-200 dark:border-slate-800 ${isSidebarOpen ? 'w-56 lg:w-64' : 'w-20'} transition-all duration-300 ease-in-out h-[100dvh] sticky top-0`}>
         
         {/* Brand Header */}
         <div className="flex items-center justify-center h-16 sm:h-[72px] border-b border-slate-100 dark:border-slate-800 flex-shrink-0 px-3">
@@ -203,6 +204,27 @@ const Sidebar: React.FC = () => {
             <Lock className="w-4 h-4 shrink-0" />
             {isSidebarOpen && <span>{isAr ? 'قفل الجلسة (PIN)' : 'Lock Session (PIN)'}</span>}
           </button>
+          {isSidebarOpen && (
+            <div className="mt-2 pt-2 border-t border-slate-200/70 dark:border-slate-800/80 text-center space-y-0.5">
+              <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                {isAr ? 'تطوير:' : 'Dev:'}{' '}
+                <span className="text-slate-800 dark:text-amber-400 font-black">{DEVELOPER_INFO.name}</span>
+              </p>
+              <a
+                href={DEVELOPER_INFO.whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                className="inline-flex items-center justify-center gap-1 text-[10px] font-mono font-bold text-slate-500 dark:text-slate-400 hover:text-primary dark:hover:text-amber-400 transition"
+                title={isAr ? 'التواصل مع المطور عبر واتساب' : 'Contact developer on WhatsApp'}
+              >
+                <PhoneCall className="w-2.5 h-2.5" />
+                <span>{DEVELOPER_INFO.phone}</span>
+                <span className="text-slate-300 dark:text-slate-700">•</span>
+                <span>v{APP_VERSION}</span>
+              </a>
+            </div>
+          )}
         </div>
 
       </div>

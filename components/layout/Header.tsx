@@ -189,7 +189,7 @@ const Header: React.FC = () => {
         </div>
         
         {/* Desktop Global Search */}
-        <div className="hidden md:flex flex-1 justify-center max-w-xs lg:max-w-md mx-2" ref={searchRef}>
+        <div className="hidden lg:flex flex-1 justify-center max-w-xs xl:max-w-md mx-2" ref={searchRef}>
           <div className="relative w-full">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 rtl:left-auto rtl:right-3.5" />
             <input 
@@ -288,11 +288,11 @@ const Header: React.FC = () => {
             <span>MCP WhatsApp</span>
           </button>
 
-          {/* Mobile Search Toggle */}
+          {/* Mobile & Tablet Search Toggle */}
           <button
             type="button"
             onClick={() => setIsMobileSearchVisible(!isMobileSearchVisible)}
-            className="md:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
+            className="lg:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
             aria-label="Search"
           >
             <Search className="w-5 h-5" />
@@ -540,9 +540,9 @@ const Header: React.FC = () => {
         </div>
       </header>
 
-      {/* Mobile Global Search Bar Dropdown Overlay */}
+      {/* Mobile & Tablet Global Search Bar Dropdown Overlay */}
       {isMobileSearchVisible && (
-        <div className="md:hidden p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-md relative z-20">
+        <div className="lg:hidden p-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shadow-md relative z-20">
           <div className="relative flex items-center">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 rtl:left-auto rtl:right-3" />
             <input

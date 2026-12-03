@@ -742,7 +742,7 @@ const PosScreen: React.FC = () => {
   }, [customers, customerSearchQuery]);
 
   return (
-    <div className="flex flex-col gap-3 h-auto min-h-full lg:h-[calc(100vh-5.5rem)] relative">
+    <div className="flex flex-col gap-3 h-auto min-h-full lg:h-[calc(100dvh-5.5rem)] relative">
       {/* Mobile Catalog vs Cart Switcher */}
       <div className="lg:hidden flex rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 p-1 flex-shrink-0 shadow-xs">
         <button

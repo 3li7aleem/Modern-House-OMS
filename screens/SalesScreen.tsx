@@ -784,8 +784,120 @@ const OrdersScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Orders Table Card */}
-      <div className="bg-white dark:bg-slate-800 shadow-sm rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/80">
+      {/* Mobile Orders Card View (< md) */}
+      <div className="md:hidden space-y-3">
+        {paginatedOrders.length === 0 ? (
+          <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 p-8 text-center space-y-2">
+            <ShoppingBag className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
+            <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+              {isAr ? 'لا توجد طلبات مطابقة للبحث أو التصفية' : 'No matching orders found'}
+            </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-white text-xs font-bold cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{isAr ? 'عرض جميع الطلبات' : 'Show All Orders'}</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          paginatedOrders.map((order: Order) => {
+            const itemsCount = (order.items || []).reduce((sum, i) => sum + (i.quantity || 0), 0);
+            return (
+              <div
+                key={`mob-ord-${order.id}`}
+                className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-3.5 shadow-xs space-y-2.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => handleDetailsClick(order)}
+                      className="font-mono font-black text-sm text-slate-900 dark:text-white hover:text-primary cursor-pointer"
+                    >
+                      {order.orderNumber}
+                    </button>
+                    <p className="text-xs font-bold text-slate-800 dark:text-slate-200 mt-0.5">
+                      {getCustomerName(order.customerId, order.customerName)}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {formatDate(order.date)} • {formatNumber(itemsCount)} {isAr ? 'قطعة' : 'items'}
+                    </p>
+                  </div>
+                  <div className="text-end">
+                    <div className="font-black text-base text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      {formatCurrency(order.total)}
+                    </div>
+                    <span
+                      className={`mt-1 px-2 py-0.5 inline-flex text-[10px] font-bold rounded-full ${
+                        PAYMENT_BADGE_STYLES[order.paymentMethod] || PAYMENT_BADGE_STYLES.BenefitPay
+                      }`}
+                    >
+                      {t(`orders.payment_methods.${order.paymentMethod}`)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-700/70">
+                  <select
+                    value={order.status || 'Completed'}
+                    onChange={(e) => handleOrderStatusChange(order, e.target.value as Order['status'])}
+                    className={`px-2.5 py-1 rounded-full text-xs font-bold border outline-none cursor-pointer ${
+                      STATUS_SELECT_STYLES[order.status || 'Completed'] || STATUS_SELECT_STYLES.Completed
+                    }`}
+                  >
+                    <option value="Pending">{isAr ? 'قيد التجهيز' : 'Pending'}</option>
+                    <option value="Shipped">{isAr ? 'جاهز للشحن' : 'Shipped'}</option>
+                    <option value="Completed">{isAr ? 'جاهز / مكتمل' : 'Completed'}</option>
+                    <option value="Cancelled">{isAr ? 'ملغي' : 'Cancelled'}</option>
+                  </select>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleSendOrderReadyAlert(order)}
+                      className="p-1.5 text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 rounded-lg cursor-pointer"
+                      title={isAr ? 'واتساب' : 'WhatsApp'}
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintClick(order)}
+                      className="p-1.5 text-purple-600 bg-purple-50 dark:bg-purple-950/30 rounded-lg cursor-pointer"
+                      title={t('orders.table.print') || 'Print'}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDetailsClick(order)}
+                      className="p-1.5 text-slate-600 bg-slate-100 dark:bg-slate-700 rounded-lg cursor-pointer"
+                      title={t('general.details') || 'Details'}
+                    >
+                      <Eye className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEditClick(order)}
+                      className="p-1.5 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg cursor-pointer"
+                      title={t('general.edit') || 'Edit'}
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop / Tablet Orders Table Card (>= md) */}
+      <div className="hidden md:block bg-white dark:bg-slate-800 shadow-sm rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-700/80">
         <div className="overflow-x-auto">
           <table className="w-full text-xs sm:text-sm text-left rtl:text-right text-slate-600 dark:text-slate-300">
             <thead className="text-[11px] font-bold uppercase bg-slate-50 dark:bg-slate-900/70 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
@@ -985,46 +1097,46 @@ const OrdersScreen: React.FC = () => {
             </tbody>
           </table>
         </div>
-
-        {/* Table Summary & Pagination Bar */}
-        {filteredOrders.length > 0 && (
-          <div className="px-4 py-3 bg-slate-50/80 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="text-slate-500 dark:text-slate-400">
-              {isAr
-                ? `عرض ${formatNumber((safePage - 1) * ORDERS_PAGE_SIZE + 1)}–${formatNumber(
-                    Math.min(safePage * ORDERS_PAGE_SIZE, filteredOrders.length)
-                  )} من أصل ${formatNumber(filteredOrders.length)} طلب`
-                : `Showing ${formatNumber((safePage - 1) * ORDERS_PAGE_SIZE + 1)}–${formatNumber(
-                    Math.min(safePage * ORDERS_PAGE_SIZE, filteredOrders.length)
-                  )} of ${formatNumber(filteredOrders.length)} orders`}
-            </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={safePage <= 1}
-                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {isAr ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-                </button>
-                <span className="px-2.5 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
-                  {formatNumber(safePage)} / {formatNumber(totalPages)}
-                </span>
-                <button
-                  type="button"
-                  disabled={safePage >= totalPages}
-                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-                >
-                  {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
+
+      {/* Shared Summary & Pagination Bar (Mobile + Desktop) */}
+      {filteredOrders.length > 0 && (
+        <div className="px-4 py-3 bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="text-slate-500 dark:text-slate-400">
+            {isAr
+              ? `عرض ${formatNumber((safePage - 1) * ORDERS_PAGE_SIZE + 1)}–${formatNumber(
+                  Math.min(safePage * ORDERS_PAGE_SIZE, filteredOrders.length)
+                )} من أصل ${formatNumber(filteredOrders.length)} طلب`
+              : `Showing ${formatNumber((safePage - 1) * ORDERS_PAGE_SIZE + 1)}–${formatNumber(
+                  Math.min(safePage * ORDERS_PAGE_SIZE, filteredOrders.length)
+                )} of ${formatNumber(filteredOrders.length)} orders`}
+          </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {isAr ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+              </button>
+              <span className="px-2.5 font-bold text-slate-700 dark:text-slate-200 tabular-nums">
+                {formatNumber(safePage)} / {formatNumber(totalPages)}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              >
+                {isAr ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       {isModalOpen && (
         <NewOrderModal 
           onClose={handleModalClose}

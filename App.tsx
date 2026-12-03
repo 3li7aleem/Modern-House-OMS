@@ -3,6 +3,7 @@ import { Analytics } from '@vercel/analytics/react';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import MobileSidebar from './components/layout/MobileSidebar';
+import BottomNav from './components/layout/BottomNav';
 import DashboardScreen from './screens/DashboardScreen';
 import PosScreen from './screens/PosScreen';
 import OrdersScreen from './screens/SalesScreen';
@@ -303,7 +304,7 @@ const App: React.FC = () => {
         <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
           <Header />
           {availableUpdate && (
-            <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 px-4 py-2.5 flex items-center justify-between gap-3 text-xs font-bold shadow-md relative z-40 border-b border-amber-400 animate-slide-in-top">
+            <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 text-xs font-bold shadow-md relative z-40 border-b border-amber-400 animate-slide-in-top">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="p-1 bg-slate-950 text-amber-400 rounded-lg shrink-0">🚀</span>
                 <span className="truncate">
@@ -317,7 +318,7 @@ const App: React.FC = () => {
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center justify-end gap-2 shrink-0">
                 <a
                   href={availableUpdate.downloadUrl || 'https://github.com/3li7aleem/Modern-House-OMS/releases'}
                   target="_blank"
@@ -342,21 +343,24 @@ const App: React.FC = () => {
             </div>
           )}
           <main className="flex-1 overflow-x-hidden overflow-y-auto no-scrollbar scroll-smooth relative bg-slate-50/40 dark:bg-slate-950/40">
-            {/* Subtle textured background pattern & soft ambient gradient overlay for visual depth */}
-            <div className="absolute inset-0 pointer-events-none opacity-40 dark:opacity-25 bg-[radial-gradient(#94a3b8_1.2px,transparent_1.2px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_100%)]" />
-            <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-gradient-to-br from-[#14213D]/8 via-amber-500/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
-            <div className="absolute bottom-10 left-10 w-[450px] h-[450px] bg-gradient-to-tr from-amber-500/6 via-[#14213D]/5 to-transparent rounded-full blur-3xl pointer-events-none -z-10" />
+            {/* Subtle textured background pattern & soft ambient gradient overlay clipped inside bounds */}
+            <div className="absolute inset-0 overflow-hidden pointer-events-none -z-10">
+              <div className="absolute inset-0 opacity-40 dark:opacity-25 bg-[radial-gradient(#94a3b8_1.2px,transparent_1.2px)] [background-size:24px_24px] [mask-image:radial-gradient(ellipse_at_center,black_60%,transparent_100%)]" />
+              <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-gradient-to-br from-[#14213D]/8 via-amber-500/5 to-transparent rounded-full blur-3xl" />
+              <div className="absolute bottom-10 left-10 w-[450px] h-[450px] bg-gradient-to-tr from-amber-500/6 via-[#14213D]/5 to-transparent rounded-full blur-3xl" />
+            </div>
 
-            <div className="w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 sm:py-5 lg:py-6 max-w-[1600px]">
+            <div className="w-full mx-auto px-3 sm:px-5 lg:px-6 pt-3 sm:pt-5 lg:pt-6 pb-24 md:pb-6 max-w-[1600px]">
               {renderScreen()}
             </div>
           </main>
+          <BottomNav />
         </div>
       </div>
 
       {/* Floating Real-time Toast Alerts */}
       <div 
-        className="fixed bottom-6 right-3 left-3 sm:left-auto sm:right-6 z-[80] flex flex-col gap-2.5 max-w-sm pointer-events-none"
+        className="fixed bottom-20 md:bottom-6 right-3 left-3 sm:left-auto sm:right-6 z-[80] flex flex-col gap-2.5 max-w-sm pointer-events-none"
       >
         {toasts.map(toast => (
           <div 

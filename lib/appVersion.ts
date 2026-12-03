@@ -5,6 +5,13 @@ export const APP_VERSION: string =
     ? __APP_VERSION__
     : '1.3.1';
 
+export const DEVELOPER_INFO = {
+  name: '3li7aleem',
+  phone: '33029006',
+  telHref: 'tel:+97333029006',
+  whatsappHref: 'https://wa.me/97333029006',
+} as const;
+
 /**
  * Compare two semantic version strings (e.g. "1.3.1" vs "1.3.0").
  * Returns a positive number when `latest > current`, negative when `<`, or `0` when equal.
