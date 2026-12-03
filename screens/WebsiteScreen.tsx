@@ -521,7 +521,7 @@ const WebsiteScreen: React.FC = () => {
                 {isAr ? 'ضمان رسمي معتمد' : 'Official Warranty'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'ضمان شامل حتى 5 سنوات على الأجهزة' : 'Up to 5 years certified warranty'}
+                {isAr ? 'سنة ضمان على الأجهزة' : '1-year warranty on appliances'}
               </p>
             </div>
 
