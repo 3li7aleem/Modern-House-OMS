@@ -1,65 +1,205 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { X, ShoppingBag, MessageCircle, ShieldCheck, Truck, CreditCard, Plus, Minus, CheckCircle2, Package } from 'lucide-react';
 import { Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
-
 import { StorageImage } from '../StorageImage';
 
 interface ProductQuickViewModalProps {
   product: Product;
   onClose: () => void;
-  onAddToCart: (product: Product) => void;
+  onAddToCart: (product: Product, quantity?: number) => void;
 }
 
 const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, onClose, onAddToCart }) => {
-  const { t, formatCurrency } = useTranslation();
+  const { language, formatCurrency } = useTranslation();
+  const isAr = language === 'ar';
+  const maxStock = Math.max(0, Number(product.stock) || 0);
+  const isAvailable = maxStock > 0;
+  const [quantity, setQuantity] = useState(1);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
 
   const handleAddToCartClick = () => {
-    onAddToCart(product);
+    if (!isAvailable) return;
+    onAddToCart(product, quantity);
     onClose();
   };
 
+  const whatsappUrl = `https://wa.me/97335965477?text=${encodeURIComponent(
+    isAr
+      ? `السلام عليكم مودرن هاوس للتجارة، أود الاستفسار عن المنتج "${product.name}" (كود: ${product.sku || product.id}) بسعر ${product.salePrice} د.ب.`
+      : `Hello Modern House, I would like to inquire about "${product.name}" (SKU: ${product.sku || product.id}) priced at ${product.salePrice} BHD.`
+  )}`;
+
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex justify-center items-center p-4 transition-opacity duration-300" onClick={onClose} aria-modal="true" role="dialog">
-      <div className="bg-white/80 dark:bg-black/60 backdrop-blur-xl border border-white/20 dark:border-white/10 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col transform transition-all scale-95 opacity-0 animate-fade-in-scale" onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-center p-4 border-b border-gray-200/50 dark:border-white/10">
-          <h3 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary">{product.name}</h3>
-          <button type="button" className="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ms-auto inline-flex items-center dark:hover:bg-gray-600 dark:hover:text-white" onClick={onClose}>
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd"></path></svg>
+    <div
+      className="fixed inset-0 bg-slate-950/75 backdrop-blur-md z-50 flex justify-center items-center p-4"
+      onClick={onClose}
+      aria-modal="true"
+      role="dialog"
+      dir={isAr ? 'rtl' : 'ltr'}
+    >
+      <div
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Top bar */}
+        <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 min-w-0">
+            {product.category && (
+              <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">
+                {product.category}
+              </span>
+            )}
+            <span className="text-xs font-mono text-slate-400 truncate">
+              {product.sku ? `SKU: ${product.sku}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={isAr ? 'إغلاق' : 'Close'}
+            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition shrink-0"
+          >
+            <X className="w-4 h-4" />
           </button>
         </div>
-        
-        <div className="flex-grow overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="flex items-center justify-center bg-gray-100 dark:bg-dark-background rounded-lg">
-            <StorageImage src={product.imageUrl || 'https://via.placeholder.com/400'} alt={product.name} className="max-h-96 w-auto object-contain" />
+
+        {/* Body */}
+        <div className="flex-grow overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+          {/* Product Image */}
+          <div className="relative rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800/80 aspect-square flex items-center justify-center p-4 border border-slate-200/70 dark:border-slate-700/60">
+            <StorageImage
+              src={product.imageUrl || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=800&auto=format&fit=crop'}
+              alt={product.name}
+              className="max-h-full max-w-full object-contain rounded-xl"
+            />
+            <span
+              className={`absolute top-3 right-3 rtl:right-auto rtl:left-3 px-3 py-1 rounded-full text-[11px] font-bold shadow-sm ${
+                isAvailable
+                  ? 'bg-emerald-500 text-white'
+                  : 'bg-rose-500 text-white'
+              }`}
+            >
+              {isAvailable
+                ? (isAr ? 'متوفر بالمعرض' : 'In Stock')
+                : (isAr ? 'غير متوفر حالياً' : 'Out of Stock')}
+            </span>
           </div>
-          <div className="flex flex-col">
-            <span className="bg-secondary text-white text-xs font-bold px-2 py-1 rounded-full self-start mb-2">{product.category}</span>
-            <h2 className="text-2xl font-bold text-text-primary dark:text-dark-text-primary mb-2">{product.name}</h2>
-            <p className="text-3xl font-bold text-primary mb-4">{formatCurrency(product.salePrice)}</p>
-            <p className="text-sm text-text-secondary dark:text-dark-text-secondary mb-4">SKU: {product.sku}</p>
-            
-            <div className="border-t dark:border-dark-border pt-4 mt-auto">
-                 <p className={`text-sm mb-4 ${product.stock > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {product.stock > 0 ? `${t('orders.modal.in_stock')}: ${product.stock}` : t('inventory.status_labels.out_of_stock')}
-                 </p>
-                <button 
-                    onClick={handleAddToCartClick}
-                    className="w-full mt-auto px-6 py-3 bg-primary text-white font-semibold rounded-md hover:bg-primary-hover transition disabled:bg-gray-400 disabled:cursor-not-allowed"
-                    disabled={product.stock === 0}
+
+          {/* Product Details */}
+          <div className="flex flex-col h-full justify-between space-y-5">
+            <div className="space-y-3">
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-snug">
+                {product.name}
+              </h2>
+
+              <div className="flex items-baseline gap-3">
+                <span className="text-3xl font-black text-amber-600 dark:text-amber-400">
+                  {formatCurrency(product.salePrice)}
+                </span>
+                {isAvailable && maxStock <= 5 && (
+                  <span className="text-xs font-bold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-lg">
+                    {isAr ? `متبقي ${maxStock} قطع فقط` : `Only ${maxStock} left`}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 pt-1">
+                {isAvailable ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>{isAr ? `جاهز للتوصيل أو الاستلام من المعرض (${maxStock} متوفر)` : `Ready for delivery or showroom pickup (${maxStock} available)`}</span>
+                  </>
+                ) : (
+                  <>
+                    <Package className="w-4 h-4 text-rose-500 shrink-0" />
+                    <span>{isAr ? 'يمكنك الاستفسار عبر واتساب عن موعد التوفر القادم' : 'Contact us via WhatsApp for restock availability'}</span>
+                  </>
+                )}
+              </div>
+
+              {/* Trust Highlights */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{isAr ? 'ضمان معتمد' : 'Official Warranty'}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-emerald-500 shrink-0" />
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{isAr ? 'توصيل بالبحرين' : 'Bahrain Delivery'}</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-blue-500 shrink-0" />
+                  <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">{isAr ? 'كاش / BenefitPay' : 'Cash / BenefitPay'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Quantity & Actions */}
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-5 space-y-3">
+              {isAvailable && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                    {isAr ? 'الكمية المطلوبة' : 'Quantity'}
+                  </span>
+                  <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(q => Math.max(1, q - 1))}
+                      className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="w-8 text-center text-sm font-black text-slate-900 dark:text-white">
+                      {quantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantity(q => Math.min(maxStock, q + 1))}
+                      className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleAddToCartClick}
+                  disabled={!isAvailable}
+                  className="flex-1 py-3 px-5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm transition shadow-lg shadow-amber-500/20 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
-                    {t('website.add_to_request')}
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>
+                    {isAr
+                      ? `أضف للسلة (${formatCurrency(product.salePrice * quantity)})`
+                      : `Add to Cart (${formatCurrency(product.salePrice * quantity)})`}
+                  </span>
                 </button>
+
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="py-3 px-4 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-400 hover:text-white border border-emerald-500/30 font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{isAr ? 'واتساب' : 'WhatsApp'}</span>
+                </a>
+              </div>
             </div>
           </div>
         </div>
       </div>
-       <style>{`
-        @keyframes fadeInScale {
-          from { transform: scale(0.95); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-        .animate-fade-in-scale { animation: fadeInScale 0.2s ease-out forwards; }
-      `}</style>
     </div>
   );
 };

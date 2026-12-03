@@ -1,124 +1,139 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { 
-  Languages, LogIn, LayoutDashboard, ArrowRight, ShoppingBag, 
+  LogIn, LayoutDashboard, ShoppingBag, 
   Sparkles, KeyRound, CheckCircle2, ShieldCheck, Truck, 
-  Ruler, Flame, HelpCircle, Phone, MapPin, MessageCircle, 
-  Search, SlidersHorizontal, Eye, Heart, Star, ChevronLeft, ChevronRight,
-  Layers, Package, Award
+  Ruler, Phone, MapPin, MessageCircle, 
+  Search, Eye, Package, Award, Sun, Moon, X, Plus, Minus,
+  Clock, ArrowUpDown, ChevronDown, Check
 } from "lucide-react";
-import { motion, useScroll, useTransform } from "motion/react";
+import { motion } from "motion/react";
 import { useAppContext } from "../contexts/AppContext";
 import { useTranslation } from "../contexts/LanguageContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { Product, OrderItem } from "../types";
-import { OMS_ORIGIN, isStorefrontSurface } from "../lib/surfaceMode";
+import { isStorefrontSurface } from "../lib/surfaceMode";
 import RequestCartModal from "../components/website/RequestCartModal";
 import LoginModal from "../components/auth/LoginModal";
 import ProductQuickViewModal from "../components/website/ProductQuickViewModal";
 import { StorageImage } from "../components/StorageImage";
 import Logo from "../components/layout/Logo";
 
-// Toast component
+// Top-centered Toast component (never overlaps bottom floating cart/WhatsApp buttons)
 const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, onClose }) => {
   useEffect(() => {
-    const timer = setTimeout(onClose, 3000);
+    const timer = setTimeout(onClose, 2800);
     return () => clearTimeout(timer);
   }, [onClose]);
 
   return (
     <motion.div 
-      initial={{ opacity: 0, y: 50, scale: 0.9 }}
+      initial={{ opacity: 0, y: -24, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 50, scale: 0.9 }}
-      className="fixed bottom-6 right-6 bg-amber-500 text-slate-950 px-5 py-3 rounded-2xl shadow-2xl font-bold text-xs z-50 flex items-center gap-2 border border-amber-400"
+      exit={{ opacity: 0, y: -24, scale: 0.95 }}
+      className="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 px-5 py-3 rounded-2xl shadow-2xl font-bold text-xs z-50 flex items-center gap-2 border border-amber-500/40 whitespace-nowrap max-w-[92vw]"
     >
-      <CheckCircle2 className="w-4 h-4 text-slate-950" />
-      <span>{message}</span>
+      <CheckCircle2 className="w-4 h-4 text-amber-400 dark:text-slate-950 shrink-0" />
+      <span className="truncate">{message}</span>
     </motion.div>
   );
 };
 
-// Luxury Product Card for Showroom Website
+// Luxury Product Card for Online Storefront
 const ProductCard: React.FC<{
   product: Product;
   index: number;
-  onAddToCart: (p: Product) => void;
+  cartQty: number;
+  onAddToCart: (p: Product, qty?: number) => void;
+  onUpdateCartQty: (productId: string, delta: number, maxStock: number) => void;
   onQuickView: (p: Product) => void;
-}> = ({ product, index, onAddToCart, onQuickView }) => {
-  const { t, formatCurrency, language } = useTranslation();
+}> = ({ product, index, cartQty, onAddToCart, onUpdateCartQty, onQuickView }) => {
+  const { formatCurrency, language } = useTranslation();
   const isAr = language === 'ar';
-  const isAvailable = (product.stock || 0) > 0;
+  const stock = Number(product.stock) || 0;
+  const isAvailable = stock > 0;
+  const isLowStock = isAvailable && stock <= 3;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 18 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      transition={{ delay: Math.min(0.3, index * 0.04), duration: 0.4 }}
+      transition={{ delay: Math.min(0.24, (index % 8) * 0.03), duration: 0.35 }}
       className="h-full"
     >
       <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-sm hover:shadow-xl hover:border-amber-500/40 transition-all duration-300 flex flex-col h-full group overflow-hidden">
-        {/* Image Container */}
-        <div className="relative aspect-4/3 overflow-hidden bg-slate-100 dark:bg-slate-800 p-3">
-          <div className="w-full h-full rounded-2xl overflow-hidden relative">
+        {/* Image Container (clickable for quick view on both mobile & desktop) */}
+        <div
+          onClick={() => onQuickView(product)}
+          className="relative aspect-4/3 overflow-hidden bg-slate-100 dark:bg-slate-800 p-3 cursor-pointer"
+        >
+          <div className="w-full h-full rounded-2xl overflow-hidden relative bg-white dark:bg-slate-900/50">
             <StorageImage
               src={product.imageUrl || "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=600&auto=format&fit=crop"}
               alt={product.name}
-              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-108"
+              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
-            {/* Dark gradient overlay on hover */}
+            {/* Hover Quick View Overlay */}
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-center p-3">
-              <button
-                type="button"
-                onClick={() => onQuickView(product)}
-                className="w-full py-2 px-3 rounded-xl bg-white/90 dark:bg-slate-900/90 text-slate-900 dark:text-white font-bold text-xs backdrop-blur-md shadow-md hover:bg-amber-500 hover:text-slate-950 transition flex items-center justify-center gap-1.5"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{isAr ? 'معاينة سريعة' : 'Quick View'}</span>
-              </button>
+              <span className="w-full py-2 px-3 rounded-xl bg-white/95 dark:bg-slate-900/95 text-slate-900 dark:text-white font-bold text-xs backdrop-blur-md shadow-md flex items-center justify-center gap-1.5">
+                <Eye className="w-3.5 h-3.5 text-amber-500" />
+                <span>{isAr ? 'معاينة التفاصيل' : 'Quick View'}</span>
+              </span>
             </div>
           </div>
 
           {/* Category Badge */}
           {product.category && (
-            <span className="absolute top-5 right-5 rtl:right-auto rtl:left-5 bg-slate-950/80 backdrop-blur-md text-amber-300 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-500/30 shadow-md">
+            <span className="absolute top-5 right-5 rtl:right-auto rtl:left-5 bg-slate-950/80 backdrop-blur-md text-amber-300 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-500/30 shadow-md max-w-[65%] truncate">
               {product.category}
             </span>
           )}
 
           {/* Stock Status Pill */}
-          <span className={`absolute bottom-5 right-5 rtl:right-auto rtl:left-5 text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            isAvailable 
-              ? 'bg-emerald-500/90 text-white' 
-              : 'bg-rose-500/90 text-white'
+          <span className={`absolute bottom-5 right-5 rtl:right-auto rtl:left-5 text-[10px] font-bold px-2.5 py-0.5 rounded-full shadow-sm ${
+            isLowStock
+              ? 'bg-amber-500 text-slate-950'
+              : isAvailable
+                ? 'bg-emerald-500/95 text-white'
+                : 'bg-rose-500/95 text-white'
           }`}>
-            {isAvailable ? (isAr ? 'متوفر بالمعرض' : 'In Stock') : (isAr ? 'حسب الطلب' : 'Out of Stock')}
+            {isLowStock
+              ? (isAr ? `متبقي ${stock} فقط` : `Only ${stock} left`)
+              : isAvailable
+                ? (isAr ? 'متوفر' : 'In Stock')
+                : (isAr ? 'حسب الطلب' : 'Out of Stock')}
           </span>
         </div>
 
         {/* Content Body */}
-        <div className="p-5 flex flex-col flex-1 justify-between text-start" dir={isAr ? 'rtl' : 'ltr'}>
+        <div className="p-4 sm:p-5 flex flex-col flex-1 justify-between text-start" dir={isAr ? 'rtl' : 'ltr'}>
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1.5 line-clamp-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-              {product.name}
-            </h3>
+            <button
+              type="button"
+              onClick={() => onQuickView(product)}
+              className="text-start w-full"
+            >
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1 line-clamp-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                {product.name}
+              </h3>
+            </button>
             {product.sku && (
               <p className="text-[11px] font-mono text-slate-400 mb-2">
-                SKU: {product.sku}
+                {product.sku}
               </p>
             )}
           </div>
 
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 mt-2">
-            <div>
+            <div className="min-w-0">
               <span className="text-[10px] text-slate-400 block">{isAr ? 'السعر' : 'Price'}</span>
-              <span className="text-lg font-black text-amber-600 dark:text-amber-400">
+              <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
                 {formatCurrency(product.salePrice)}
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {/* WhatsApp Fast Inquiry Button */}
               <a
                 href={`https://wa.me/97335965477?text=${encodeURIComponent(
@@ -132,15 +147,40 @@ const ProductCard: React.FC<{
                 <MessageCircle className="w-4 h-4" />
               </a>
 
-              <button
-                type="button"
-                onClick={() => onAddToCart(product)}
-                disabled={!isAvailable}
-                className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-amber-600 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs transition shadow-sm disabled:opacity-40 flex items-center gap-1.5"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>{isAr ? 'طلب' : 'Request'}</span>
-              </button>
+              {cartQty > 0 ? (
+                <div className="flex items-center gap-1 bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/40 rounded-xl p-1">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateCartQty(product.id, -1, stock)}
+                    aria-label={isAr ? 'إنقاص الكمية' : 'Decrease quantity'}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 flex items-center justify-center transition shadow-xs"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="w-6 text-center text-xs font-black text-slate-900 dark:text-amber-300">
+                    {cartQty}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateCartQty(product.id, 1, stock)}
+                    disabled={cartQty >= stock}
+                    aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
+                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 disabled:opacity-40 flex items-center justify-center transition shadow-xs"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onAddToCart(product, 1)}
+                  disabled={!isAvailable}
+                  className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-amber-600 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>{isAr ? 'أضف للسلة' : 'Add'}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -149,13 +189,18 @@ const ProductCard: React.FC<{
   );
 };
 
+type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'stock-first';
+const PAGE_SIZE = 24;
+
 const WebsiteScreen: React.FC = () => {
   const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
-  const { t, language, changeLanguage, formatCurrency } = useTranslation();
+  const { language, changeLanguage, formatCurrency } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isAr = language === 'ar';
+  const storefrontMode = isStorefrontSurface();
 
+  // Keep hook indices 0..5 stable for desktop auth-flow tests
   const [cart, setCart] = useState<{ [productId: string]: number }>(() => {
     try {
       const saved = localStorage.getItem('mh_storefront_cart_v1');
@@ -168,8 +213,19 @@ const WebsiteScreen: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [toastInfo, setToastInfo] = useState<{ message: string; key: number }>({ message: "", key: 0 });
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => window.location.pathname === "/login");
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => !storefrontMode && window.location.pathname === "/login");
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>('stock-first');
+  const [onlyInStock, setOnlyInStock] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  // Set clean customer-facing browser tab title on the public storefront (no "OMS")
+  useEffect(() => {
+    if (!storefrontMode) return;
+    document.title = isAr
+      ? 'مودرن هاوس للتجارة — المتجر الإلكتروني للمطابخ والأجهزة'
+      : 'Modern House Store — Luxury Kitchens & Built-in Appliances';
+  }, [storefrontMode, isAr]);
 
   useEffect(() => {
     try {
@@ -177,37 +233,82 @@ const WebsiteScreen: React.FC = () => {
     } catch {}
   }, [cart]);
 
+  // Reset pagination whenever filters/sort change
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE);
+  }, [selectedCategory, searchQuery, sortBy, onlyInStock]);
+
   const activeProducts = useMemo(() => products.filter(p => p.status === 'Active'), [products]);
   
   const cartItemCount = useMemo(() => {
     return Object.values(cart).reduce<number>((sum, qty) => sum + (Number(qty) || 0), 0);
   }, [cart]);
 
-  // Extract unique categories
-  const categories = useMemo(() => {
-    const set = new Set<string>();
+  const cartSubtotal = useMemo(() => {
+    return Object.entries(cart).reduce<number>((sum, [id, qty]) => {
+      const product = activeProducts.find(p => p.id === id);
+      return sum + (product ? product.salePrice * (Number(qty) || 0) : 0);
+    }, 0);
+  }, [cart, activeProducts]);
+
+  // Extract unique categories with counts
+  const categoryStats = useMemo(() => {
+    const counts = new Map<string, number>();
     activeProducts.forEach(p => {
-      if (p.category) set.add(p.category);
+      if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
     });
-    return Array.from(set);
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
   }, [activeProducts]);
 
   const filteredProducts = useMemo(() => {
-    return activeProducts.filter(p => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = activeProducts.filter(p => {
       const matchCategory = selectedCategory === 'all' || p.category === selectedCategory;
-      const matchSearch = !searchQuery.trim() || 
-        p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (p.sku && p.sku.toLowerCase().includes(searchQuery.toLowerCase())) ||
-        (p.category && p.category.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchCategory && matchSearch;
+      const matchStock = !onlyInStock || (Number(p.stock) || 0) > 0;
+      const matchSearch = !q || 
+        p.name.toLowerCase().includes(q) ||
+        (p.sku && p.sku.toLowerCase().includes(q)) ||
+        (p.category && p.category.toLowerCase().includes(q));
+      return matchCategory && matchStock && matchSearch;
     });
-  }, [activeProducts, selectedCategory, searchQuery]);
 
-  const handleAddToCart = (product: Product) => {
-    setCart(prev => ({ ...prev, [product.id]: (prev[product.id] || 0) + 1 }));
+    return [...list].sort((a, b) => {
+      if (sortBy === 'price-asc') return (a.salePrice || 0) - (b.salePrice || 0);
+      if (sortBy === 'price-desc') return (b.salePrice || 0) - (a.salePrice || 0);
+      if (sortBy === 'stock-first') {
+        const aIn = (a.stock || 0) > 0 ? 1 : 0;
+        const bIn = (b.stock || 0) > 0 ? 1 : 0;
+        if (aIn !== bIn) return bIn - aIn;
+      }
+      return 0;
+    });
+  }, [activeProducts, selectedCategory, searchQuery, sortBy, onlyInStock]);
+
+  const visibleProducts = useMemo(() => filteredProducts.slice(0, visibleCount), [filteredProducts, visibleCount]);
+  const remainingCount = Math.max(0, filteredProducts.length - visibleProducts.length);
+
+  const handleAddToCart = (product: Product, qty: number = 1) => {
+    const maxStock = Math.max(1, Number(product.stock) || 1);
+    setCart(prev => {
+      const nextQty = Math.min(maxStock, (prev[product.id] || 0) + qty);
+      return { ...prev, [product.id]: nextQty };
+    });
     setToastInfo({
-      message: isAr ? `تمت إضافة "${product.name}" إلى سلة الطلب` : `Added "${product.name}" to request`,
+      message: isAr ? `تمت إضافة "${product.name}" إلى سلة التسوق` : `Added "${product.name}" to cart`,
       key: Date.now()
+    });
+  };
+
+  const handleUpdateCartQty = (productId: string, delta: number, maxStock: number) => {
+    setCart(prev => {
+      const current = prev[productId] || 0;
+      const next = Math.min(Math.max(1, maxStock), current + delta);
+      if (next <= 0) {
+        const copy = { ...prev };
+        delete copy[productId];
+        return copy;
+      }
+      return { ...prev, [productId]: next };
     });
   };
 
@@ -229,20 +330,46 @@ const WebsiteScreen: React.FC = () => {
     setView("oms");
   };
 
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
-    <div className="bg-slate-50 dark:bg-slate-950 min-h-screen font-sans selection:bg-amber-500 selection:text-slate-950 overflow-x-hidden relative" dir={isAr ? 'rtl' : 'ltr'}>
+    <div id="top" className="bg-slate-50 dark:bg-slate-950 min-h-screen font-sans selection:bg-amber-500 selection:text-slate-950 overflow-x-hidden relative" dir={isAr ? 'rtl' : 'ltr'}>
       
       {/* ============================================================== */}
-      {/* 1. TOP SHOWROOM NAVIGATION BAR                                 */}
+      {/* 1. TOP STOREFRONT NAVIGATION BAR                               */}
       {/* ============================================================== */}
-      <header className="fixed top-0 inset-x-0 z-50 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 transition-all duration-300">
-        <div className="container mx-auto px-4 sm:px-6 h-18 flex justify-between items-center">
-          <div className="flex items-center gap-3">
+      <header className="fixed top-0 inset-x-0 z-50 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 shadow-xs transition-all duration-300">
+        <div className="container mx-auto px-4 sm:px-6 h-16 flex justify-between items-center gap-3">
+          {/* Brand Logo */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('top')}
+            className="flex items-center gap-3 cursor-pointer"
+          >
             <Logo className="h-10 w-auto" showText={true} />
-          </div>
+          </button>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Showroom Contact link */}
+          {/* Desktop Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-6 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <button type="button" onClick={() => scrollToSection('top')} className="hover:text-amber-600 dark:hover:text-amber-400 transition">
+              {isAr ? 'الرئيسية' : 'Home'}
+            </button>
+            <button type="button" onClick={() => scrollToSection('catalog')} className="hover:text-amber-600 dark:hover:text-amber-400 transition">
+              {isAr ? 'المتجر والمنتجات' : 'Shop'}
+            </button>
+            <button type="button" onClick={() => scrollToSection('guarantees')} className="hover:text-amber-600 dark:hover:text-amber-400 transition">
+              {isAr ? 'لماذا مودرن هاوس' : 'Why Us'}
+            </button>
+            <button type="button" onClick={() => scrollToSection('contact')} className="hover:text-amber-600 dark:hover:text-amber-400 transition">
+              {isAr ? 'تواصل معنا' : 'Contact'}
+            </button>
+          </nav>
+
+          {/* Right Action Controls */}
+          <div className="flex items-center gap-2">
+            {/* Showroom WhatsApp Link */}
             <a 
               href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%AA%D8%AC%D9%87%D9%8A%D8%B2%D8%A7%D8%AA%20%D9%88%D9%85%D8%B7%D8%A7%D8%A8%D8%AE%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3" 
               target="_blank" 
@@ -253,15 +380,16 @@ const WebsiteScreen: React.FC = () => {
               <span>{isAr ? 'واتساب المعرض' : 'WhatsApp'}</span>
             </a>
 
-            {/* Cart Button */}
-            {cartItemCount > 0 && (
+            {/* Theme Switcher */}
+            {toggleTheme && (
               <button
                 type="button"
-                onClick={() => setIsCartOpen(true)}
-                className="h-10 px-3.5 flex items-center justify-center rounded-xl bg-amber-500 text-slate-950 font-black text-xs gap-1.5 shadow-md shadow-amber-500/20"
+                onClick={toggleTheme}
+                aria-label={isAr ? 'تبديل المظهر' : 'Toggle theme'}
+                className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                title={isAr ? 'تبديل الوضع الليلي/النهاري' : 'Toggle Light/Dark Mode'}
               >
-                <ShoppingBag className="w-4 h-4" />
-                <span>{cartItemCount}</span>
+                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
             )}
 
@@ -269,32 +397,52 @@ const WebsiteScreen: React.FC = () => {
             <button
               type="button"
               onClick={changeLanguage}
-              className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition text-xs font-bold"
+              className="h-10 px-3 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition text-xs font-black tracking-wide"
               title="تغيير اللغة / Change Language"
             >
-              <Languages className="w-4 h-4" />
+              {isAr ? 'EN' : 'عربي'}
             </button>
 
-            {/* Login / Dashboard Button */}
+            {/* Always-Visible Shopping Cart Button */}
             <button
               type="button"
-              aria-label="Login / Dashboard"
-              onClick={() => {
-                if (isStorefrontSurface()) {
-                  window.open(OMS_ORIGIN, '_blank', 'noopener,noreferrer');
-                } else if (currentUser) {
-                  setView("oms");
-                } else {
-                  setIsLoginModalOpen(true);
-                }
-              }}
-              className="px-4 py-2 flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-xs hover:brightness-110 shadow-sm transition"
+              onClick={() => setIsCartOpen(true)}
+              aria-label={isAr ? 'سلة التسوق' : 'Shopping Cart'}
+              className={`h-10 px-3.5 flex items-center justify-center rounded-xl font-black text-xs gap-1.5 transition relative ${
+                cartItemCount > 0
+                  ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25'
+                  : 'bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white'
+              }`}
             >
-              {currentUser ? <LayoutDashboard className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
-              <span>{currentUser 
-                ? (isAr ? 'لوحة التحكم' : 'Dashboard') 
-                : (isAr ? 'دخول النظام (OMS)' : 'Staff Login')}</span>
+              <ShoppingBag className="w-4 h-4" />
+              <span className="hidden sm:inline">{isAr ? 'السلة' : 'Cart'}</span>
+              {cartItemCount > 0 && (
+                <span className="min-w-5 h-5 px-1.5 rounded-full bg-slate-950 text-amber-400 text-[10px] font-black flex items-center justify-center">
+                  {cartItemCount}
+                </span>
+              )}
             </button>
+
+            {/* Internal Desktop / OMS Preview Button ONLY (completely hidden on public storefront) */}
+            {!storefrontMode && (
+              <button
+                type="button"
+                aria-label="Login / Dashboard"
+                onClick={() => {
+                  if (currentUser) {
+                    setView("oms");
+                  } else {
+                    setIsLoginModalOpen(true);
+                  }
+                }}
+                className="px-4 py-2 flex items-center gap-1.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-xs hover:brightness-110 shadow-sm transition"
+              >
+                {currentUser ? <LayoutDashboard className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+                <span>{currentUser 
+                  ? (isAr ? 'لوحة التحكم' : 'Dashboard') 
+                  : (isAr ? 'دخول النظام' : 'Staff Login')}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -304,14 +452,14 @@ const WebsiteScreen: React.FC = () => {
       {/* ============================================================== */}
       <section className="relative pt-28 pb-16 sm:pt-36 sm:pb-24 overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
         {/* Ambient Glows */}
-        <div className="absolute top-0 right-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute top-0 right-1/4 w-96 h-96 bg-amber-500/12 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
         <div className="container mx-auto px-4 sm:px-6 relative z-10 text-center max-w-4xl">
           {/* Badge */}
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-black bg-amber-500/15 text-amber-300 border border-amber-500/30 backdrop-blur-md mb-6 shadow-lg">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{isAr ? 'مودرن هاوس للتجارة — مملكة البحرين' : 'Modern House for Trading — Bahrain'}</span>
+            <span>{isAr ? 'مودرن هاوس للتجارة — المتجر الرسمي في مملكة البحرين' : 'Modern House for Trading — Official Store in Bahrain'}</span>
           </div>
 
           {/* Main Title */}
@@ -334,20 +482,21 @@ const WebsiteScreen: React.FC = () => {
           </h1>
 
           {/* Subtitle */}
-          <p className="text-sm sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-10 font-normal">
+          <p className="text-sm sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8 font-normal">
             {isAr 
-              ? 'تصميم وتفصيل مطابخ حديثة بأعلى معايير الإتقان، مع تشكيلة متكاملة من أفران وشفاطات ومسطحات البلت إن، وأحواض النانو الألمانية، وإكسسوارات التخزين الذكي.'
-              : 'Custom luxury kitchens with precision craftsmanship, paired with world-class built-in ovens, hoods, hobs, smart nano sinks, and modern accessories.'}
+              ? 'تسوق مباشرة من تشكيلة المعرض لأفران وشفاطات ومسطحات البلت إن وأحواض النانو الألمانية وإكسسوارات المطابخ، مع توصيل سريع لجميع مناطق البحرين وضمان معتمد.'
+              : 'Shop directly from our showroom collection of built-in ovens, hoods, hobs, German nano sinks, and kitchen accessories with fast Bahrain-wide delivery and certified warranty.'}
           </p>
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
             <button
               type="button"
-              onClick={() => document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" })}
-              className="px-6 sm:px-8 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-amber-500/25 transition active:scale-95"
+              onClick={() => scrollToSection("catalog")}
+              className="px-7 sm:px-8 py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-xl shadow-amber-500/25 transition active:scale-95 flex items-center gap-2"
             >
-              {isAr ? 'تصفح كتالوج الأجهزة والمعرض' : 'Browse Showroom Catalog'}
+              <ShoppingBag className="w-4 h-4" />
+              <span>{isAr ? `تسوق الآن (${activeProducts.length} منتج)` : `Shop Now (${activeProducts.length} Items)`}</span>
             </button>
 
             <a
@@ -357,7 +506,7 @@ const WebsiteScreen: React.FC = () => {
               className="px-6 sm:px-8 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm border border-white/20 backdrop-blur-sm transition flex items-center gap-2"
             >
               <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>{isAr ? 'طلب تصميم وتفصيل مطبخ' : 'Request 3D Kitchen Design'}</span>
+              <span>{isAr ? 'احجز تصميم مطبخ 3D' : 'Request 3D Kitchen Design'}</span>
             </a>
           </div>
         </div>
@@ -366,7 +515,7 @@ const WebsiteScreen: React.FC = () => {
       {/* ============================================================== */}
       {/* 3. SHOWROOM VALUE PILLARS (4 GUARANTEES)                       */}
       {/* ============================================================== */}
-      <section className="py-8 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
+      <section id="guarantees" className="py-8 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
         <div className="container mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
             
@@ -402,7 +551,7 @@ const WebsiteScreen: React.FC = () => {
                 {isAr ? 'توصيل وتركيب احترافي' : 'Expert Installation'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'فريق فني متخصص وضبط ميزان دقيق' : 'Specialized technicians & dispatch'}
+                {isAr ? 'توصيل لجميع مناطق البحرين بـ 2 د.ب' : 'Bahrain-wide delivery & installation'}
               </p>
             </div>
 
@@ -411,10 +560,10 @@ const WebsiteScreen: React.FC = () => {
                 <Award className="w-5 h-5" />
               </div>
               <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                {isAr ? 'دفعات إنجاز ميسرة' : 'Milestone Payments'}
+                {isAr ? 'دفع آمن ومرن' : 'Flexible Payment'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'دفعات مرحلية حسب مراحل التصنيع' : 'Structured progress-based payments'}
+                {isAr ? 'الدفع عند الاستلام أو عبر BenefitPay' : 'Cash on delivery or BenefitPay'}
               </p>
             </div>
 
@@ -425,62 +574,113 @@ const WebsiteScreen: React.FC = () => {
       {/* ============================================================== */}
       {/* 4. SHOWROOM PRODUCTS CATALOG SECTION                           */}
       {/* ============================================================== */}
-      <main id="catalog" className="container mx-auto px-4 sm:px-6 py-12 sm:py-20">
+      <main id="catalog" className="container mx-auto px-4 sm:px-6 py-12 sm:py-16">
         
-        {/* Section Header */}
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-10 pb-6 border-b border-slate-200 dark:border-slate-800">
+        {/* Section Header + Search / Sort / Stock Filter */}
+        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-5 mb-8 pb-6 border-b border-slate-200 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold text-xs uppercase tracking-wider mb-1">
               <Package className="w-4 h-4" />
-              <span>{isAr ? 'كتالوج المعرض المباشر' : 'Live Showroom Catalog'}</span>
+              <span>{isAr ? 'المتجر المباشر — أسعار وتوفر فوري' : 'Live Store — Real-Time Stock & Prices'}</span>
             </div>
             <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">
               {isAr ? 'تشكيلة الأجهزة وتجهيزات المطابخ' : 'Showroom Collection'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              {isAr ? `يتم عرض ${filteredProducts.length} من أصل ${activeProducts.length} صنف متوفر في المعرض` : `Showing ${filteredProducts.length} of ${activeProducts.length} items`}
+              {isAr
+                ? `يتم عرض ${visibleProducts.length} من أصل ${filteredProducts.length} منتج`
+                : `Showing ${visibleProducts.length} of ${filteredProducts.length} products`}
             </p>
           </div>
 
-          {/* Search Box */}
-          <div className="w-full md:w-80 relative">
-            <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={isAr ? "بحث بالاسم، الكود، أو الصنف..." : "Search name, SKU, or category..."}
-              className="w-full pl-9 pr-4 rtl:pl-4 rtl:pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-amber-400 outline-none text-slate-900 dark:text-white"
-            />
+          {/* Search + Sort + In-Stock Filter */}
+          <div className="w-full lg:w-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            {/* Search Box */}
+            <div className="relative sm:w-72">
+              <Search className="w-4 h-4 absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={isAr ? "ابحث بالاسم أو الكود أو الصنف..." : "Search name, SKU, or category..."}
+                className="w-full pl-9 pr-8 rtl:pl-8 rtl:pr-9 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs font-medium focus:ring-2 focus:ring-amber-400 outline-none text-slate-900 dark:text-white"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label={isAr ? 'مسح البحث' : 'Clear search'}
+                  className="absolute top-1/2 -translate-y-1/2 right-2.5 rtl:right-auto rtl:left-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {/* Sort Dropdown */}
+            <div className="relative">
+              <ArrowUpDown className="w-3.5 h-3.5 absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-slate-400 pointer-events-none" />
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                aria-label={isAr ? 'ترتيب المنتجات' : 'Sort products'}
+                className="w-full sm:w-auto pl-8 pr-8 rtl:pl-8 rtl:pr-8 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 rounded-2xl text-xs font-bold text-slate-700 dark:text-slate-200 focus:ring-2 focus:ring-amber-400 outline-none cursor-pointer"
+              >
+                <option value="stock-first">{isAr ? 'المتوفر أولاً' : 'In Stock First'}</option>
+                <option value="price-asc">{isAr ? 'السعر: الأقل للأعلى' : 'Price: Low to High'}</option>
+                <option value="price-desc">{isAr ? 'السعر: الأعلى للأقل' : 'Price: High to Low'}</option>
+                <option value="featured">{isAr ? 'الترتيب الافتراضي' : 'Default Order'}</option>
+              </select>
+            </div>
+
+            {/* In-Stock Toggle Chip */}
+            <button
+              type="button"
+              onClick={() => setOnlyInStock(v => !v)}
+              className={`px-3.5 py-2.5 rounded-2xl text-xs font-bold border transition flex items-center justify-center gap-1.5 shrink-0 ${
+                onlyInStock
+                  ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-amber-500/40'
+              }`}
+            >
+              {onlyInStock && <Check className="w-3.5 h-3.5" />}
+              <span>{isAr ? 'المتوفر فقط' : 'In Stock Only'}</span>
+            </button>
           </div>
         </div>
 
-        {/* Categories Bar */}
+        {/* Categories Bar with Item Counts */}
         <div className="flex items-center gap-2 overflow-x-auto pb-4 mb-8 scrollbar-none">
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
               selectedCategory === 'all'
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            {isAr ? 'جميع الأجهزة والأصناف' : 'All Products'}
+            <span>{isAr ? 'جميع المنتجات' : 'All Products'}</span>
+            <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selectedCategory === 'all' ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+              {activeProducts.length}
+            </span>
           </button>
 
-          {categories.map(cat => (
+          {categoryStats.map(([cat, count]) => (
             <button
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
                 selectedCategory === cat
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              {cat}
+              <span>{cat}</span>
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selectedCategory === cat ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+                {count}
+              </span>
             </button>
           ))}
         </div>
@@ -497,31 +697,53 @@ const WebsiteScreen: React.FC = () => {
             </p>
             <button
               type="button"
-              onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}
+              onClick={() => { setSelectedCategory('all'); setSearchQuery(''); setOnlyInStock(false); }}
               className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
             >
               {isAr ? 'إعادة ضبط البحث' : 'Reset Filters'}
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {filteredProducts.map((product, idx) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                index={idx}
-                onAddToCart={handleAddToCart}
-                onQuickView={setQuickViewProduct}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+              {visibleProducts.map((product, idx) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={idx}
+                  cartQty={cart[product.id] || 0}
+                  onAddToCart={handleAddToCart}
+                  onUpdateCartQty={handleUpdateCartQty}
+                  onQuickView={setQuickViewProduct}
+                />
+              ))}
+            </div>
+
+            {/* Load More Button */}
+            {remainingCount > 0 && (
+              <div className="mt-10 text-center">
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
+                  className="inline-flex items-center gap-2 px-7 py-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-amber-500 text-slate-800 dark:text-white font-black text-xs sm:text-sm shadow-sm hover:shadow-md transition"
+                >
+                  <span>
+                    {isAr
+                      ? `عرض المزيد من المنتجات (متبقي ${remainingCount})`
+                      : `Load More Products (${remainingCount} remaining)`}
+                  </span>
+                  <ChevronDown className="w-4 h-4 text-amber-500" />
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
 
       {/* ============================================================== */}
-      {/* 5. SHOWROOM FOOTER & LOCATION INFO                             */}
+      {/* 5. SHOWROOM FOOTER & LOCATION INFO (CUSTOMER-ONLY)             */}
       {/* ============================================================== */}
-      <footer className="bg-slate-950 text-white pt-16 pb-12 border-t border-slate-900">
+      <footer id="contact" className="bg-slate-950 text-white pt-16 pb-24 sm:pb-14 border-t border-slate-900">
         <div className="container mx-auto px-6 grid grid-cols-1 md:grid-cols-12 gap-10">
           
           <div className="md:col-span-5 space-y-4">
@@ -543,7 +765,7 @@ const WebsiteScreen: React.FC = () => {
             <h4 className="text-xs font-black tracking-widest uppercase text-amber-400">
               {isAr ? 'موقع المعرض والتواصل' : 'Location & Contact'}
             </h4>
-            <div className="space-y-2 text-xs text-slate-300">
+            <div className="space-y-2.5 text-xs text-slate-300">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>{isAr ? 'سوق واقف - مدينة حمد - مملكة البحرين' : 'Souq Waqif, Hamad Town, Bahrain'}</span>
@@ -566,32 +788,43 @@ const WebsiteScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="md:col-span-3 flex flex-col justify-between">
-            <div>
-              <h4 className="text-xs font-black tracking-widest uppercase text-amber-400 mb-3">
-                {isAr ? 'منظومة الإدارة' : 'System Access'}
+          <div className="md:col-span-3 flex flex-col justify-between space-y-6">
+            <div className="space-y-3">
+              <h4 className="text-xs font-black tracking-widest uppercase text-amber-400">
+                {isAr ? 'ساعات العمل' : 'Showroom Hours'}
               </h4>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isStorefrontSurface()) {
-                    window.open(OMS_ORIGIN, '_blank', 'noopener,noreferrer');
-                  } else if (currentUser) {
-                    setView("oms");
-                  } else {
-                    setIsLoginModalOpen(true);
-                  }
-                }}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isAr ? 'بوابة الموظفين والإدارة (OMS)' : 'Staff OMS Portal'}</span>
-              </button>
+              <div className="space-y-2 text-xs text-slate-300">
+                <div className="flex items-start gap-2">
+                  <Clock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p>{isAr ? 'السبت – الخميس: 9:00 ص – 9:00 م' : 'Sat – Thu: 9:00 AM – 9:00 PM'}</p>
+                    <p className="text-slate-400 mt-0.5">{isAr ? 'الجمعة: 4:00 م – 9:00 م' : 'Friday: 4:00 PM – 9:00 PM'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Keep OMS access ONLY when previewing inside Desktop/OMS, never on the public storefront */}
+              {!storefrontMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentUser) {
+                      setView("oms");
+                    } else {
+                      setIsLoginModalOpen(true);
+                    }
+                  }}
+                  className="w-full mt-3 py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                  <span>{isAr ? 'العودة إلى لوحة التحكم' : 'Back to Dashboard'}</span>
+                </button>
+              )}
             </div>
 
-            <div className="mt-6 md:mt-0 space-y-1">
+            <div className="space-y-1">
               <p className="text-[10px] text-slate-500">
-                &copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة' : 'Modern House for Trading'}.
+                &copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة — جميع الحقوق محفوظة' : 'Modern House for Trading — All rights reserved'}.
               </p>
               <p className="text-[10px] text-slate-400">
                 {isAr ? 'تطوير:' : 'Developed by:'}{' '}
@@ -618,31 +851,36 @@ const WebsiteScreen: React.FC = () => {
         href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%AA%D8%AC%D9%87%D9%8A%D8%B2%D8%A7%D8%AA%20%D9%88%D9%85%D8%B7%D8%A7%D8%A8%D8%AE%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3"
         target="_blank"
         rel="noreferrer"
-        className="fixed bottom-6 left-6 z-50 px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none"
+        className="fixed bottom-5 left-5 z-40 px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none"
       >
         <span className="w-2 h-2 rounded-full bg-white animate-ping" />
         <MessageCircle className="w-4 h-4" />
-        <span>{isAr ? 'استشر خبير المطابخ واتساب' : 'Kitchen Consultation'}</span>
+        <span className="hidden sm:inline">{isAr ? 'استشر خبير المطابخ واتساب' : 'Kitchen Consultation'}</span>
+        <span className="sm:hidden">{isAr ? 'واتساب' : 'WhatsApp'}</span>
       </a>
 
-      {/* Floating Request Cart Pill */}
+      {/* Floating Cart Pill with Subtotal */}
       {cartItemCount > 0 && (
         <motion.button
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
-          whileHover={{ scale: 1.05 }}
-          whileTap={{ scale: 0.95 }}
+          whileHover={{ scale: 1.04 }}
+          whileTap={{ scale: 0.96 }}
           onClick={() => setIsCartOpen(true)}
-          className="fixed bottom-6 right-6 bg-amber-500 text-slate-950 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 z-50 font-black text-xs border border-amber-400"
+          className="fixed bottom-5 right-5 bg-amber-500 hover:bg-amber-400 text-slate-950 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 z-40 font-black text-xs border border-amber-400"
         >
           <ShoppingBag className="w-4 h-4" />
-          <span>{isAr ? `سلة الطلب (${cartItemCount})` : `Cart (${cartItemCount})`}</span>
+          <span>
+            {isAr
+              ? `السلة (${cartItemCount}) • ${formatCurrency(cartSubtotal)}`
+              : `Cart (${cartItemCount}) • ${formatCurrency(cartSubtotal)}`}
+          </span>
         </motion.button>
       )}
 
       {/* Modals */}
       {isCartOpen && <RequestCartModal cart={cart} onClose={() => setIsCartOpen(false)} onSubmit={handlePlaceOrder} setCart={setCart} />}
-      {isLoginModalOpen && <LoginModal onClose={() => setIsLoginModalOpen(false)} onLoginSuccess={handleLoginSuccess} />}
+      {!storefrontMode && isLoginModalOpen && <LoginModal onClose={() => setIsLoginModalOpen(false)} onLoginSuccess={handleLoginSuccess} />}
       {quickViewProduct && <ProductQuickViewModal product={quickViewProduct} onClose={() => setQuickViewProduct(null)} onAddToCart={handleAddToCart} />}
       
       {toastInfo.message && <Toast key={toastInfo.key} message={toastInfo.message} onClose={() => setToastInfo({ message: "", key: 0 })} />}
