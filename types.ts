@@ -170,6 +170,8 @@ export interface Order {
   loyaltyDiscount?: number;
   customerName?: string;
   customerPhone?: string;
+  customerAddress?: string;
+  source?: 'POS' | 'OMS' | 'Online Store';
   verificationToken?: string;
 }
 

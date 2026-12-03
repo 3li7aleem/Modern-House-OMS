@@ -11,7 +11,8 @@ import { useAppContext } from "../contexts/AppContext";
 import { useTranslation } from "../contexts/LanguageContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSettings } from "../contexts/SettingsContext";
-import { Product, RequestItem } from "../types";
+import { Product, OrderItem } from "../types";
+import { OMS_ORIGIN, isStorefrontSurface } from "../lib/surfaceMode";
 import RequestCartModal from "../components/website/RequestCartModal";
 import LoginModal from "../components/auth/LoginModal";
 import ProductQuickViewModal from "../components/website/ProductQuickViewModal";
@@ -149,13 +150,20 @@ const ProductCard: React.FC<{
 };
 
 const WebsiteScreen: React.FC = () => {
-  const { products, addRequest, currentUser, setView } = useAppContext();
+  const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
   const { t, language, changeLanguage, formatCurrency } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isAr = language === 'ar';
 
-  const [cart, setCart] = useState<{ [productId: string]: number }>({});
+  const [cart, setCart] = useState<{ [productId: string]: number }>(() => {
+    try {
+      const saved = localStorage.getItem('mh_storefront_cart_v1');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -163,7 +171,13 @@ const WebsiteScreen: React.FC = () => {
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => window.location.pathname === "/login");
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
 
-  const activeProducts = useMemo(() => products.filter(p => p.status !== 'Archived'), [products]);
+  useEffect(() => {
+    try {
+      localStorage.setItem('mh_storefront_cart_v1', JSON.stringify(cart));
+    } catch {}
+  }, [cart]);
+
+  const activeProducts = useMemo(() => products.filter(p => p.status === 'Active'), [products]);
   
   const cartItemCount = useMemo(() => {
     return Object.values(cart).reduce<number>((sum, qty) => sum + (Number(qty) || 0), 0);
@@ -197,19 +211,17 @@ const WebsiteScreen: React.FC = () => {
     });
   };
 
-  const handlePlaceOrder = async (
-    items: RequestItem[],
-    customerName: string,
-    customerPhone: string,
-    customerAddress: string,
-  ) => {
-    try {
-      await addRequest({ customerName, customerPhone, customerAddress, items });
-      setCart({});
-    } catch (error) {
-      console.error("Failed to send request:", error);
-      throw error;
-    }
+  const handlePlaceOrder = async (payload: {
+    items: OrderItem[];
+    customerName: string;
+    customerPhone: string;
+    customerAddress: string;
+    paymentMethod: 'Cash' | 'BenefitPay';
+    deliveryFee: number;
+  }) => {
+    const res = await submitStorefrontOrder(payload);
+    setCart({});
+    return res;
   };
 
   const handleLoginSuccess = () => {
@@ -268,7 +280,9 @@ const WebsiteScreen: React.FC = () => {
               type="button"
               aria-label="Login / Dashboard"
               onClick={() => {
-                if (currentUser) {
+                if (isStorefrontSurface()) {
+                  window.open(OMS_ORIGIN, '_blank', 'noopener,noreferrer');
+                } else if (currentUser) {
                   setView("oms");
                 } else {
                   setIsLoginModalOpen(true);
@@ -560,16 +574,18 @@ const WebsiteScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (currentUser) {
+                  if (isStorefrontSurface()) {
+                    window.open(OMS_ORIGIN, '_blank', 'noopener,noreferrer');
+                  } else if (currentUser) {
                     setView("oms");
                   } else {
                     setIsLoginModalOpen(true);
                   }
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isAr ? 'دخول لوحة تحكم المعرض (OMS)' : 'Staff OMS Login'}</span>
+                <span>{isAr ? 'بوابة الموظفين والإدارة (OMS)' : 'Staff OMS Portal'}</span>
               </button>
             </div>
 

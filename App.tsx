@@ -16,8 +16,10 @@ import UsersScreen from './screens/UsersScreen';
 import PurchaseOrdersScreen from './screens/PurchaseOrdersScreen';
 import MaintenanceScreen from './screens/MaintenanceScreen';
 import AuthScreen from './screens/AuthScreen';
+import WebsiteScreen from './screens/WebsiteScreen';
 import { PublicInvoiceScreen } from './components/public/PublicInvoiceScreen';
 import { PublicTrackingScreen } from './components/public/PublicTrackingScreen';
+import { isStorefrontSurface, OMS_ORIGIN, VERCEL_FALLBACK_ORIGIN } from './lib/surfaceMode';
 import RequestsScreen from './screens/RequestsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import ReportsScreen from './screens/ReportsScreen';
@@ -86,8 +88,8 @@ const App: React.FC = () => {
 
     const versionPromise = isHostedWeb
       ? fetchManifest('/version.json')
-      : fetchManifest('https://www.modernhousebh.shop/version.json').catch(() =>
-          fetchManifest('https://modern-house-oms.vercel.app/version.json')
+      : fetchManifest(`${OMS_ORIGIN}/version.json`).catch(() =>
+          fetchManifest(`${VERCEL_FALLBACK_ORIGIN}/version.json`)
         );
 
     versionPromise
@@ -247,6 +249,17 @@ const App: React.FC = () => {
   );
   if (isTrackingRoute) {
     return <PublicTrackingScreen />;
+  }
+
+  // Public Storefront on primary domain (www.modernhousebh.shop / modernhousebh.shop / ?surface=store)
+  // Desktop app (window.omsDesktop), app.modernhousebh.shop, and vercel.app always enter OMS directly.
+  if (isStorefrontSurface()) {
+    return (
+      <>
+        <WebsiteScreen />
+        {!window.omsDesktop && <Analytics />}
+      </>
+    );
   }
 
   // --- Require Login to Access OMS ---

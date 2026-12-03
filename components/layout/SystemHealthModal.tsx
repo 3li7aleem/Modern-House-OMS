@@ -40,8 +40,8 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
           setCloudStatus('connected');
         }
       }
-      // Ping cloud version manifest (custom domain primary with Vercel fallback)
-      const res = await fetch('https://www.modernhousebh.shop/version.json', {
+      // Ping cloud version manifest (app subdomain primary with Vercel fallback)
+      const res = await fetch('https://app.modernhousebh.shop/version.json', {
         method: 'GET',
         cache: 'no-store'
       }).catch(() =>

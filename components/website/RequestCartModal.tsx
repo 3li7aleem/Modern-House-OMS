@@ -1,228 +1,474 @@
-
-
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
-import { RequestItem } from '../../types';
-
+import { OrderItem } from '../../types';
 import { StorageImage } from '../StorageImage';
+import { X, ShoppingBag, Truck, Store, Banknote, Smartphone, CheckCircle2, MessageCircle, AlertCircle } from 'lucide-react';
 
 interface RequestCartModalProps {
   cart: { [productId: string]: number };
   onClose: () => void;
-  onSubmit: (items: RequestItem[], customerName: string, customerPhone: string, customerAddress: string) => Promise<void>;
+  onSubmit: (payload: {
+    items: OrderItem[];
+    customerName: string;
+    customerPhone: string;
+    customerAddress: string;
+    paymentMethod: 'Cash' | 'BenefitPay';
+    deliveryFee: number;
+  }) => Promise<{ orderId: string; orderNumber: string }>;
   setCart: React.Dispatch<React.SetStateAction<{ [productId: string]: number }>>;
 }
 
+const DELIVERY_FEE = 2;
+
 const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSubmit, setCart }) => {
-    const { products } = useAppContext();
-    const { t, formatCurrency, language } = useTranslation();
+  const { products } = useAppContext();
+  const { formatCurrency, language } = useTranslation();
+  const isAr = language === 'ar';
 
-    const [customerName, setCustomerName] = useState('');
-    const [customerPhone, setCustomerPhone] = useState('');
-    const [addressFlat, setAddressFlat] = useState('');
-    const [addressBuilding, setAddressBuilding] = useState('');
-    const [addressRoad, setAddressRoad] = useState('');
-    const [addressBlock, setAddressBlock] = useState('');
-    const [addressArea, setAddressArea] = useState('');
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [isSubmitted, setIsSubmitted] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'BenefitPay'>('Cash');
+  const [addressFlat, setAddressFlat] = useState('');
+  const [addressBuilding, setAddressBuilding] = useState('');
+  const [addressRoad, setAddressRoad] = useState('');
+  const [addressBlock, setAddressBlock] = useState('');
+  const [addressArea, setAddressArea] = useState('');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState<{ orderNumber: string; total: number } | null>(null);
 
-    const cartItems = useMemo(() => {
-        return Object.entries(cart)
-            .map(([productId, quantity]) => {
-                const product = products.find(p => p.id === productId);
-                if (!product) return null;
-                return { product, quantity };
-            })
-            .filter(Boolean);
-    }, [cart, products]);
-
-    const total = useMemo(() => {
-        return cartItems.reduce((acc, item) => {
-            if (item) {
-                return acc + item.product.salePrice * item.quantity;
-            }
-            return acc;
-        }, 0);
-    }, [cartItems]);
-
-    const handleQuantityChange = (productId: string, newQuantity: number) => {
-        setCart(prevCart => {
-            if (newQuantity <= 0) {
-                const { [productId]: _, ...rest } = prevCart;
-                return rest;
-            }
-            return {
-                ...prevCart,
-                [productId]: newQuantity,
-            };
-        });
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) onClose();
     };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose, isSubmitting]);
 
-    const handleRemoveItem = (productId: string) => {
-        handleQuantityChange(productId, 0);
-    };
+  const cartItems = useMemo(() => {
+    return Object.entries(cart)
+      .map(([productId, quantity]) => {
+        const product = products.find(p => p.id === productId);
+        if (!product) return null;
+        return { product, quantity };
+      })
+      .filter((x): x is { product: NonNullable<typeof x>['product']; quantity: number } => Boolean(x));
+  }, [cart, products]);
 
-    const handleSubmit = async () => {
-        const parts = [
-            addressFlat ? `${language === 'ar' ? 'شقة/منزل' : 'Flat/Home'} ${addressFlat}` : '',
-            addressBuilding ? `${language === 'ar' ? 'مبنى' : 'Building'} ${addressBuilding}` : '',
-            addressRoad ? `${language === 'ar' ? 'طريق' : 'Road'} ${addressRoad}` : '',
-            addressBlock ? `${language === 'ar' ? 'مجمع' : 'Block'} ${addressBlock}` : '',
-            addressArea ? `${language === 'ar' ? 'المنطقة' : 'Area'} ${addressArea}` : '',
-        ].filter(Boolean);
-        const combinedAddress = parts.join(', ');
+  const subtotal = useMemo(() => {
+    return cartItems.reduce((acc, item) => acc + item.product.salePrice * item.quantity, 0);
+  }, [cartItems]);
 
-        if (!customerName || !customerPhone || !combinedAddress || cartItems.length === 0) {
-            alert('Please fill in your name, phone number, address details, and add items to your request.');
-            return;
-        }
-        
-        setIsSubmitting(true);
-        const itemsToSubmit: RequestItem[] = cartItems.map(item => ({
-            productId: item!.product.id,
-            quantity: item!.quantity
-        }));
-        
-        try {
-            await onSubmit(itemsToSubmit, customerName, customerPhone, combinedAddress);
-            setIsSubmitted(true);
-        } catch (error) {
-            console.error("Failed to submit request:", error);
-            alert("Failed to submit request. Please try again.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
+  const deliveryFee = deliveryMethod === 'delivery' ? DELIVERY_FEE : 0;
+  const grandTotal = subtotal + deliveryFee;
 
-    return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center p-4 transition-opacity duration-300" onClick={onClose} aria-modal="true" role="dialog">
-      <div className="bg-card rounded-lg shadow-xl w-full max-w-2xl transform transition-all scale-95 opacity-0 animate-fade-in-scale dark:bg-dark-card" onClick={e => e.stopPropagation()}>
-        <div className="flex justify-between items-center p-5 border-b rounded-t dark:border-dark-border">
-          <h3 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary">
-            {isSubmitted ? t('website.cart.success_title') : t('website.cart.title')}
-          </h3>
-          <button type="button" className="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ms-auto inline-flex items-center dark:hover:bg-gray-600 dark:hover:text-white" onClick={onClose}>
-            <svg xmlns="http://www.w3.org/2000/svg" className="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clipRule="evenodd"></path></svg>
+  const handleQuantityChange = (productId: string, newQuantity: number) => {
+    setCart(prevCart => {
+      if (newQuantity <= 0) {
+        const { [productId]: _, ...rest } = prevCart;
+        return rest;
+      }
+      return { ...prevCart, [productId]: newQuantity };
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (cartItems.length === 0) {
+      setErrorMsg(isAr ? 'السلة فارغة.' : 'Your cart is empty.');
+      return;
+    }
+    if (!customerName.trim() || !customerPhone.trim()) {
+      setErrorMsg(isAr ? 'يرجى إدخال الاسم ورقم الهاتف للتواصل.' : 'Please enter your name and phone number.');
+      return;
+    }
+
+    let combinedAddress = isAr ? 'استلام من المعرض — سوق واقف، مدينة حمد' : 'Showroom Pickup — Souq Waqif, Hamad Town';
+    if (deliveryMethod === 'delivery') {
+      const parts = [
+        addressFlat.trim() ? `${isAr ? 'شقة/منزل' : 'Flat/Home'} ${addressFlat.trim()}` : '',
+        addressBuilding.trim() ? `${isAr ? 'مبنى' : 'Bldg'} ${addressBuilding.trim()}` : '',
+        addressRoad.trim() ? `${isAr ? 'طريق' : 'Road'} ${addressRoad.trim()}` : '',
+        addressBlock.trim() ? `${isAr ? 'مجمع' : 'Block'} ${addressBlock.trim()}` : '',
+        addressArea.trim() ? `${isAr ? 'المنطقة' : 'Area'}: ${addressArea.trim()}` : '',
+      ].filter(Boolean);
+      if (parts.length === 0) {
+        setErrorMsg(isAr ? 'يرجى إدخال تفاصيل عنوان التوصيل أو اختيار الاستلام من المعرض.' : 'Please enter delivery address details or choose showroom pickup.');
+        return;
+      }
+      combinedAddress = parts.join('، ');
+    }
+
+    const itemsToSubmit: OrderItem[] = cartItems.map(item => ({
+      productId: item.product.id,
+      name: item.product.name,
+      quantity: item.quantity,
+      price: item.product.salePrice,
+    }));
+
+    setIsSubmitting(true);
+    try {
+      const res = await onSubmit({
+        items: itemsToSubmit,
+        customerName: customerName.trim(),
+        customerPhone: customerPhone.trim(),
+        customerAddress: combinedAddress,
+        paymentMethod,
+        deliveryFee,
+      });
+      setConfirmedOrder({ orderNumber: res.orderNumber, total: grandTotal });
+    } catch (error: any) {
+      console.error('Failed to submit storefront order:', error);
+      setErrorMsg(error?.message || (isAr ? 'تعذر إرسال الطلب حالياً. يرجى المحاولة مرة أخرى.' : 'Failed to submit order. Please try again.'));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const whatsappConfirmHref = confirmedOrder
+    ? `https://wa.me/97335965477?text=${encodeURIComponent(
+        isAr
+          ? `السلام عليكم مودرن هاوس، قمت بتأكيد طلب جديد من المتجر الإلكتروني برقم ${confirmedOrder.orderNumber} باسم ${customerName} (${customerPhone}) بقيمة ${formatCurrency(confirmedOrder.total)}.`
+          : `Hello Modern House, I just placed Online Store order ${confirmedOrder.orderNumber} (${customerName}, ${customerPhone}) totaling ${formatCurrency(confirmedOrder.total)}.`
+      )}`
+    : '';
+
+  return (
+    <div
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="fixed inset-0 bg-slate-950/70 backdrop-blur-xs z-[80] flex justify-center items-center p-2 sm:p-4 overflow-y-auto"
+      onClick={() => !isSubmitting && onClose()}
+      aria-modal="true"
+      role="dialog"
+    >
+      <div
+        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl w-full max-w-2xl border border-slate-200 dark:border-slate-800 max-h-[92vh] flex flex-col overflow-hidden"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex justify-between items-center px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                {confirmedOrder
+                  ? (isAr ? 'تم استلام طلبك بنجاح!' : 'Order Received Successfully!')
+                  : (isAr ? 'سلة التسوق وإتمام الطلب' : 'Shopping Cart & Checkout')}
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isAr ? 'مودرن هاوس للتجارة — مملكة البحرين' : 'Modern House for Trading — Bahrain'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        {isSubmitted ? (
-            <div className="p-6 text-center">
-                <p className="text-text-primary dark:text-dark-text-primary mb-4">{t('website.cart.success_message')}</p>
-                 <button onClick={onClose} type="button" className="text-white bg-primary hover:bg-primary-hover focus:ring-4 focus:outline-none focus:ring-primary-focus font-medium rounded-lg text-sm px-5 py-2.5 text-center">
-                    {t('website.cart.close')}
-                </button>
+        {confirmedOrder ? (
+          <div className="p-6 sm:p-8 text-center space-y-5 overflow-y-auto">
+            <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 className="w-9 h-9" />
             </div>
+            <div className="space-y-1.5">
+              <h4 className="text-xl font-black text-slate-900 dark:text-white">
+                {isAr ? 'شكراً لتسوقك من مودرن هاوس!' : 'Thank you for shopping with Modern House!'}
+              </h4>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                {isAr
+                  ? 'وصل طلبك مباشرة إلى فريق المبيعات وسنتواصل معك قريباً لتأكيد التجهيز والتوصيل.'
+                  : 'Your order has been received by our sales team and we will contact you shortly.'}
+              </p>
+            </div>
+            <div className="inline-flex flex-col items-center px-6 py-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <span className="text-[11px] font-bold text-slate-500">{isAr ? 'رقم الطلب المرجعي' : 'Order Reference'}</span>
+              <span dir="ltr" className="text-2xl font-mono font-black text-amber-600 dark:text-amber-400 mt-0.5">
+                {confirmedOrder.orderNumber}
+              </span>
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-200 mt-1">
+                {isAr ? 'الإجمالي:' : 'Total:'} {formatCurrency(confirmedOrder.total)}
+              </span>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+              <a
+                href={whatsappConfirmHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>{isAr ? 'تأكيد الطلب عبر واتساب' : 'Confirm via WhatsApp'}</span>
+              </a>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-black text-xs cursor-pointer"
+              >
+                {isAr ? 'متابعة التسوق' : 'Continue Shopping'}
+              </button>
+            </div>
+          </div>
         ) : (
-        <>
-            <div className="p-6 max-h-[45vh] overflow-y-auto">
-                {cartItems.length === 0 ? (
-                    <p className="text-center text-text-secondary dark:text-dark-text-secondary">{t('website.cart.empty')}</p>
-                ) : (
-                    <div className="space-y-4">
-                        {cartItems.map(item => item && (
-                            <div key={item.product.id} className="flex items-center space-x-4 rtl:space-x-reverse">
-                                <StorageImage src={item.product.imageUrl || 'https://via.placeholder.com/100'} alt={item.product.name} className="w-16 h-16 object-cover rounded-md" />
-                                <div className="flex-grow">
-                                    <p className="font-semibold text-text-primary dark:text-dark-text-primary">{item.product.name}</p>
-                                    <p className="text-sm text-text-secondary dark:text-dark-text-secondary">{formatCurrency(item.product.salePrice)}</p>
-                                </div>
-                                <input 
-                                    type="number"
-                                    min="1"
-                                    value={item.quantity}
-                                    onChange={(e) => handleQuantityChange(item.product.id, parseInt(e.target.value))}
-                                    className="w-16 p-1 text-center bg-background border border-border rounded-md dark:bg-dark-background dark:border-dark-border"
-                                />
-                                <p className="font-semibold w-20 text-right">{formatCurrency(item.product.salePrice * item.quantity)}</p>
-                                <button onClick={() => handleRemoveItem(item.product.id)} className="text-red-500 hover:text-red-700 text-lg">&times;</button>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-            
-            {cartItems.length > 0 && (
-                <div className="p-6 border-t dark:border-dark-border space-y-4 max-h-[40vh] overflow-y-auto">
-                    <div className="flex justify-between text-lg font-bold">
-                        <span>{t('orders.modal.grand_total')}:</span>
-                        <span>{formatCurrency(total)}</span>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label className="block mb-1 text-sm font-medium text-text-secondary dark:text-dark-text-secondary">{t('website.cart.name')}</label>
-                            <input type="text" value={customerName} onChange={e => setCustomerName(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2.5 dark:bg-dark-background dark:border-dark-border" required />
-                        </div>
-                         <div>
-                            <label className="block mb-1 text-sm font-medium text-text-secondary dark:text-dark-text-secondary">{t('website.cart.phone')}</label>
-                            <input type="tel" value={customerPhone} onChange={e => setCustomerPhone(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2.5 dark:bg-dark-background dark:border-dark-border" required />
-                        </div>
-                    </div>
-                    
-                    <div className="border-t pt-3 dark:border-dark-border">
-                        <span className="block mb-2 text-sm font-semibold text-text-primary dark:text-dark-text-primary">
-                            {language === 'ar' ? 'تفاصيل عنوان التوصيل' : 'Delivery Address Details'}
-                        </span>
-                        
-                        <div className="grid grid-cols-2 gap-3 mb-3">
-                            <div>
-                                <label className="block mb-1 text-xs font-medium text-text-secondary dark:text-dark-text-secondary">
-                                    {language === 'ar' ? 'شقة / منزل' : 'Home / Flat'}
-                                </label>
-                                <input type="text" value={addressFlat} onChange={e => setAddressFlat(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2" required />
-                            </div>
-                            <div>
-                                <label className="block mb-1 text-xs font-medium text-text-secondary dark:text-dark-text-secondary">
-                                    {language === 'ar' ? 'مبنى / فيلا' : 'Building'}
-                                </label>
-                                <input type="text" value={addressBuilding} onChange={e => setAddressBuilding(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2" required />
-                            </div>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-3">
-                            <div>
-                                <label className="block mb-1 text-xs font-medium text-text-secondary dark:text-dark-text-secondary">
-                                    {language === 'ar' ? 'طريق / شارع' : 'Street / Road'}
-                                </label>
-                                <input type="text" value={addressRoad} onChange={e => setAddressRoad(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2" required />
-                            </div>
-                            <div>
-                                <label className="block mb-1 text-xs font-medium text-text-secondary dark:text-dark-text-secondary">
-                                    {language === 'ar' ? 'مجمع' : 'Block'}
-                                </label>
-                                <input type="text" value={addressBlock} onChange={e => setAddressBlock(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2" required />
-                            </div>
-                            <div>
-                                <label className="block mb-1 text-xs font-medium text-text-secondary dark:text-dark-text-secondary">
-                                    {language === 'ar' ? 'المنطقة' : 'Area'}
-                                </label>
-                                <input type="text" value={addressArea} onChange={e => setAddressArea(e.target.value)} className="bg-background border border-border text-text-primary text-sm rounded-lg block w-full p-2" required />
-                            </div>
-                        </div>
-                    </div>
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+            <div className="p-5 space-y-5 overflow-y-auto flex-1">
+              {errorMsg && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{errorMsg}</span>
                 </div>
-            )}
+              )}
 
-            <div className="flex items-center justify-end p-5 border-t border-border rounded-b dark:border-dark-border space-x-2 rtl:space-x-reverse">
-                <button onClick={onClose} type="button" className="text-gray-500 bg-white hover:bg-gray-100 rounded-lg border border-gray-200 text-sm font-medium px-5 py-2.5 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-500 dark:hover:text-white dark:hover:bg-gray-600">{t('orders.modal.cancel_button')}</button>
-                {cartItems.length > 0 && (
-                    <button onClick={handleSubmit} disabled={isSubmitting} type="button" className="text-white bg-primary hover:bg-primary-hover font-medium rounded-lg text-sm px-5 py-2.5 text-center disabled:opacity-50">
-                        {isSubmitting ? t('website.cart.submitting') : t('website.cart.submit')}
-                    </button>
-                )}
+              {/* Cart Items */}
+              {cartItems.length === 0 ? (
+                <p className="text-center text-sm text-slate-500 py-8">
+                  {isAr ? 'سلة التسوق فارغة حالياً.' : 'Your shopping cart is empty.'}
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {cartItems.map(({ product, quantity }) => (
+                    <div
+                      key={product.id}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <StorageImage
+                          src={product.imageUrl || ''}
+                          alt={product.name}
+                          className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">{product.name}</p>
+                          <p className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
+                            {formatCurrency(product.salePrice)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleQuantityChange(product.id, quantity - 1)}
+                          className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm cursor-pointer"
+                        >
+                          −
+                        </button>
+                        <span className="w-7 text-center font-mono font-black text-xs">{quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleQuantityChange(product.id, quantity + 1)}
+                          className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm cursor-pointer"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {cartItems.length > 0 && (
+                <>
+                  {/* Customer Info */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <div>
+                      <label className="block mb-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {isAr ? 'الاسم الكامل' : 'Full Name'} <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={customerName}
+                        onChange={e => setCustomerName(e.target.value)}
+                        placeholder={isAr ? 'الاسم' : 'Your name'}
+                        className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block mb-1 text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {isAr ? 'رقم الهاتف / واتساب' : 'Phone / WhatsApp'} <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        dir="ltr"
+                        value={customerPhone}
+                        onChange={e => setCustomerPhone(e.target.value)}
+                        placeholder="3XXXXXXX"
+                        className="w-full px-3 py-2 text-sm font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {/* Delivery & Payment Method */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {isAr ? 'طريقة الاستلام' : 'Fulfillment'}
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDeliveryMethod('delivery')}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                            deliveryMethod === 'delivery'
+                              ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Truck className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'توصيل (+2 د.ب)' : 'Delivery (+2)'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeliveryMethod('pickup')}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                            deliveryMethod === 'pickup'
+                              ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Store className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'استلام بالمعرض' : 'Pickup'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
+                        {isAr ? 'طريقة الدفع' : 'Payment Method'}
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('Cash')}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                            paymentMethod === 'Cash'
+                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Banknote className="w-3.5 h-3.5" />
+                          <span>{isAr ? 'عند الاستلام' : 'Cash'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaymentMethod('BenefitPay')}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                            paymentMethod === 'BenefitPay'
+                              ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          <Smartphone className="w-3.5 h-3.5" />
+                          <span>BenefitPay</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Bahrain Address */}
+                  {deliveryMethod === 'delivery' && (
+                    <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
+                      <span className="block text-xs font-black text-slate-700 dark:text-slate-200">
+                        {isAr ? 'تفاصيل عنوان التوصيل (البحرين)' : 'Delivery Address (Bahrain)'}
+                      </span>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={addressFlat}
+                          onChange={e => setAddressFlat(e.target.value)}
+                          placeholder={isAr ? 'شقة / منزل' : 'Flat / House'}
+                          className="px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        />
+                        <input
+                          type="text"
+                          value={addressBuilding}
+                          onChange={e => setAddressBuilding(e.target.value)}
+                          placeholder={isAr ? 'مبنى / فيلا' : 'Building'}
+                          className="px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <input
+                          type="text"
+                          value={addressRoad}
+                          onChange={e => setAddressRoad(e.target.value)}
+                          placeholder={isAr ? 'طريق' : 'Road'}
+                          className="px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        />
+                        <input
+                          type="text"
+                          value={addressBlock}
+                          onChange={e => setAddressBlock(e.target.value)}
+                          placeholder={isAr ? 'مجمع' : 'Block'}
+                          className="px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        />
+                        <input
+                          type="text"
+                          value={addressArea}
+                          onChange={e => setAddressArea(e.target.value)}
+                          placeholder={isAr ? 'المنطقة *' : 'Area *'}
+                          className="px-3 py-2 text-xs rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                          required
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Order Totals Summary */}
+                  <div className="p-3.5 rounded-xl bg-slate-900 text-white flex items-center justify-between text-xs">
+                    <div className="space-y-0.5">
+                      <span className="text-slate-400 block">
+                        {isAr ? `المجموع الفرعي: ${formatCurrency(subtotal)}` : `Subtotal: ${formatCurrency(subtotal)}`}
+                        {deliveryFee > 0 ? (isAr ? ` + التوصيل: ${formatCurrency(deliveryFee)}` : ` + Delivery: ${formatCurrency(deliveryFee)}`) : ''}
+                      </span>
+                      <span className="text-[11px] text-amber-300 font-bold">
+                        {isAr ? 'سيصل طلبك مباشرة إلى نظام مبيعات مودرن هاوس' : 'Order sent directly to Modern House Sales'}
+                      </span>
+                    </div>
+                    <div className="text-end">
+                      <span className="text-[10px] text-slate-400 block">{isAr ? 'الإجمالي' : 'Total'}</span>
+                      <span className="text-lg font-mono font-black text-amber-400">{formatCurrency(grandTotal)}</span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
-        </>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 shrink-0">
+              <button
+                onClick={onClose}
+                type="button"
+                disabled={isSubmitting}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+              {cartItems.length > 0 && (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmitting
+                    ? (isAr ? 'جاري إرسال الطلب...' : 'Placing Order...')
+                    : (isAr ? 'تأكيد وإرسال الطلب' : 'Confirm & Place Order')}
+                </button>
+              )}
+            </div>
+          </form>
         )}
       </div>
-      <style>{`
-        @keyframes fadeInScale {
-          from { transform: scale(0.95); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-        .animate-fade-in-scale { animation: fadeInScale 0.2s ease-out forwards; }
-      `}</style>
     </div>
   );
 };

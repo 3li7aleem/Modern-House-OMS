@@ -166,6 +166,7 @@ test('logged-out website desktop button opens LoginModal and does not silently e
     '../contexts/LanguageContext': { useTranslation: () => ({ t: key => key, language: 'en' }) },
     '../contexts/ThemeContext': { useTheme: () => ({ theme: 'light' }) },
     '../contexts/SettingsContext': { useSettings: () => ({ settings: {} }) },
+    '../lib/surfaceMode': { OMS_ORIGIN: 'https://app.modernhousebh.shop', isStorefrontSurface: () => false },
     '../src/desktop/localService': { authService: { signInAnonymously: async () => { anonymousCalls++; } } }
   }, { window: { omsDesktop: {}, location: { pathname: '/' } } });
   const button = find(Website(), element => element.props?.['aria-label'] === 'Login / Dashboard');

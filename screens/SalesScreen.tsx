@@ -141,7 +141,10 @@ const OrdersScreen: React.FC = () => {
     if (!id || id === 'Walk-in' || id === 'cash') return fallbackName || (isAr ? 'عميل نقدي' : 'Cash Customer');
     return customers.find(c => c.id === id)?.name || fallbackName || (isAr ? 'عميل نقدي' : 'Cash Customer');
   };
-  const getEmployeeName = (id: string) => employees.find(e => e.id === id)?.name || (isAr ? 'مدير النظام' : 'Admin');
+  const getEmployeeName = (id: string) => {
+    if (id === 'online_store') return isAr ? 'المتجر الإلكتروني' : 'Online Store';
+    return employees.find(e => e.id === id)?.name || (isAr ? 'مدير النظام' : 'Admin');
+  };
   
   const calculateOrderProfit = (order: Order) => {
     return order.items.reduce((acc, item) => {
@@ -979,13 +982,20 @@ const OrdersScreen: React.FC = () => {
                       className="bg-white dark:bg-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-700/40 transition-colors"
                     >
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleDetailsClick(order)}
-                          className="font-mono font-black text-slate-900 dark:text-white hover:text-primary transition-colors cursor-pointer"
-                        >
-                          {order.orderNumber}
-                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleDetailsClick(order)}
+                            className="font-mono font-black text-slate-900 dark:text-white hover:text-primary transition-colors cursor-pointer"
+                          >
+                            {order.orderNumber}
+                          </button>
+                          {(order.source === 'Online Store' || order.employeeId === 'online_store') && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px] font-black">
+                              {isAr ? '🌐 متجر' : '🌐 Store'}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">
                           {formatNumber(itemsCount)} {isAr ? 'قطعة' : 'items'}
                         </div>

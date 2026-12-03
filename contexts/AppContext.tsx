@@ -112,6 +112,14 @@ interface AppContextType {
   addNotification: (messageKey: string, screen: Screen, messageParams?: { [key: string]: string | number }, relatedId?: string) => Promise<void>;
   markNotificationAsRead: (notificationId: string) => Promise<void>;
   addRequest: (requestData: Omit<Request, 'id' | 'date' | 'status'>) => Promise<void>;
+  submitStorefrontOrder: (payload: {
+    items: OrderItem[];
+    customerName: string;
+    customerPhone: string;
+    customerAddress: string;
+    paymentMethod: 'Cash' | 'BenefitPay';
+    deliveryFee: number;
+  }) => Promise<{ orderId: string; orderNumber: string }>;
   updateRequestStatus: (requestId: string, status: Request['status']) => Promise<void>;
   deleteRequest: (requestId: string) => Promise<void>;
   updateRequest: (requestId: string, updatedData: Partial<Request>) => Promise<void>;
@@ -1500,6 +1508,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .sort((a, b) => (Date.parse(b.date || '') || 0) - (Date.parse(a.date || '') || 0));
   }, [notifications]);
 
+  const submitStorefrontOrder = async (payload: {
+    items: OrderItem[];
+    customerName: string;
+    customerPhone: string;
+    customerAddress: string;
+    paymentMethod: 'Cash' | 'BenefitPay';
+    deliveryFee: number;
+  }): Promise<{ orderId: string; orderNumber: string }> => {
+    const subtotal = payload.items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
+    const deliveryFee = Math.max(0, Number(payload.deliveryFee) || 0);
+    const total = Math.round((subtotal + deliveryFee) * 1000) / 1000;
+
+    let cleanOrderNumber = `WEB-${String(Date.now()).slice(-6)}`;
+    try {
+      if (typeof (OrderService as any).allocateNextOrderNumber === 'function') {
+        cleanOrderNumber = await (OrderService as any).allocateNextOrderNumber(orders);
+      }
+    } catch {
+      // fallback to WEB-XXXXXX if unauthenticated counter read is restricted
+    }
+
+    const orderDoc: Record<string, any> = {
+      userId: 'online_store',
+      orderNumber: cleanOrderNumber,
+      date: new Date().toISOString(),
+      customerId: 'online_customer',
+      customerName: payload.customerName.trim(),
+      customerPhone: payload.customerPhone.trim(),
+      customerAddress: payload.customerAddress.trim(),
+      items: payload.items,
+      subtotal,
+      discount: 0,
+      deliveryFee,
+      total,
+      paymentMethod: payload.paymentMethod,
+      employeeId: 'online_store',
+      status: 'Pending',
+      source: 'Online Store',
+    };
+
+    const created = await OrderService.add(orderDoc as any);
+    if (!created?.id) {
+      throw new Error('Failed to submit online store order');
+    }
+
+    setOrders(prev => prev.some(o => o.id === created.id) ? prev : [{ ...(orderDoc as Order), id: created.id }, ...prev]);
+
+    try {
+      await NotificationService.add({
+        userId: 'online_store',
+        messageKey: 'header.notifications.new_order',
+        messageParams: { orderNumber: cleanOrderNumber, customerName: payload.customerName.trim() },
+        read: false,
+        date: new Date().toISOString(),
+        screen: 'orders',
+        relatedId: created.id,
+      } as any);
+    } catch (e) {
+      console.warn('Storefront order notification skipped:', e);
+    }
+
+    return { orderId: created.id, orderNumber: cleanOrderNumber };
+  };
+
   const value = useMemo(() => ({
     isLoading, currentUser, view, setView, activeScreen, setActiveScreen, selectedItemId, setSelectedItemId,
     navigationFilter, setNavigationFilter, navigateWithFilter,
@@ -1511,7 +1583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addCustomer, updateCustomer, deleteCustomer, addExpense, updateExpense, deleteExpense, addSupplier, updateSupplier, deleteSupplier, addDelivery, updateDelivery, updateDeliveryStatus, deleteDelivery, addDriver, deleteDriver,
     importCustomers, importProducts, addUser, updateUser, uploadProfilePicture, uploadProductImage, deleteUser,
     addPurchaseOrder, receivePurchaseOrder, addNotification, markNotificationAsRead,
-    addRequest, updateRequestStatus, deleteRequest, updateRequest, addRepair, updateRepairStatus, deleteRepair, updateRepair,
+    addRequest, submitStorefrontOrder, updateRequestStatus, deleteRequest, updateRequest, addRepair, updateRepairStatus, deleteRepair, updateRepair,
     addQuotation, updateQuotation, updateQuotationStatus, deleteQuotation, convertQuotationToOrder,
     addContract, updateContract, deleteContract, recordMilestonePayment, updateCustomerLoyalty,
     hasPermission, isAdmin: isAdminFlag
