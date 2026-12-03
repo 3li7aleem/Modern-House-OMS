@@ -616,6 +616,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   deliveryOption,
                   requestId: creatingFromRequestId
               });
+              if (savedOrder?.id) {
+                  setOrders(prev => prev.some(o => o.id === savedOrder.id) ? prev : [savedOrder, ...prev]);
+              }
               return savedOrder.id;
           }
           // Sanitize undefined fields for Firestore
@@ -650,11 +653,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ...sanitizedOrderData,
               customerName: resolvedCustomerName,
               orderNumber: cleanOrderNumber,
-              status: 'Completed'
+              status: 'Completed' as const
           };
           const data = await OrderService.add(newOrder as any); 
           if (!data) throw new Error("Failed to create order in database");
+
+          const createdOrder: Order = {
+              ...(newOrder as any),
+              id: data.id,
+          };
+          setOrders(prev => prev.some(o => o.id === createdOrder.id) ? prev : [createdOrder, ...prev]);
           
+          const stockUpdates: Record<string, number> = {};
           for (const item of newOrderData.items) {
               const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
               if (product) {
@@ -664,6 +674,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                   if (typeof (ProductService as any).adjustStock !== 'function') {
                     await ProductService.update(product.id, { stock: newStock });
                   }
+                  stockUpdates[product.id] = newStock;
                   
                   if (newStock <= product.lowStockThreshold) {
                       await addNotification(
@@ -674,6 +685,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                       );
                   }
               }
+          }
+          if (Object.keys(stockUpdates).length > 0) {
+              setProducts(prev => prev.map(p => (p.id in stockUpdates ? { ...p, stock: stockUpdates[p.id] } : p)));
           }
           
           const notificationParams = { orderNumber: newOrder.orderNumber, customerName: resolvedCustomerName };
@@ -767,7 +781,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateOrderStatus = async (orderId: string, status: Order['status']) => {
       try {
+          const existingOrder = orders.find(o => o.id === orderId);
+          const wasCancelled = existingOrder?.status === 'Cancelled';
+          const willBeCancelled = status === 'Cancelled';
+
           await OrderService.update(orderId, { status });
+          setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
+
+          // Adjust stock safely on Void/Cancel (restore) or Reactivate from Cancelled (deduct)
+          if (!window.omsDesktop && existingOrder && wasCancelled !== willBeCancelled) {
+              const stockDeltaSign = willBeCancelled ? 1 : -1;
+              const stockUpdates: Record<string, number> = {};
+              for (const item of existingOrder.items || []) {
+                  const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
+                  if (product) {
+                      const delta = stockDeltaSign * item.quantity;
+                      const nextStock = typeof (ProductService as any).adjustStock === 'function'
+                        ? await (ProductService as any).adjustStock(product.id, delta, product.stock || 0)
+                        : Math.max(0, (product.stock || 0) + delta);
+                      if (typeof (ProductService as any).adjustStock !== 'function') {
+                        await ProductService.update(product.id, { stock: nextStock });
+                      }
+                      stockUpdates[product.id] = nextStock;
+                  }
+              }
+              if (Object.keys(stockUpdates).length > 0) {
+                  setProducts(prev => prev.map(p => (p.id in stockUpdates ? { ...p, stock: stockUpdates[p.id] } : p)));
+              }
+          }
       } catch (e: any) {
           console.error("Failed to update order status", e);
           throw e;
@@ -778,23 +819,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
           if (window.omsDesktop) {
               await window.omsDesktop.call('deleteOrder', orderId);
+              setOrders(prev => prev.filter(o => o.id !== orderId));
               return;
           }
           const order = orders.find(o => o.id === orderId);
-          if (order) {
+          // Only restore stock if the order was not already Cancelled/Voided (avoids double restoration)
+          if (order && order.status !== 'Cancelled') {
+              const stockUpdates: Record<string, number> = {};
               for (const item of order.items) {
                   const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
                   if (product) {
-                      if (typeof (ProductService as any).adjustStock === 'function') {
-                        await (ProductService as any).adjustStock(product.id, item.quantity, product.stock || 0);
-                      } else {
-                        const newStock = (product.stock || 0) + item.quantity;
-                        await ProductService.update(product.id, { stock: newStock });
+                      const nextStock = typeof (ProductService as any).adjustStock === 'function'
+                        ? await (ProductService as any).adjustStock(product.id, item.quantity, product.stock || 0)
+                        : (product.stock || 0) + item.quantity;
+                      if (typeof (ProductService as any).adjustStock !== 'function') {
+                        await ProductService.update(product.id, { stock: nextStock });
                       }
+                      stockUpdates[product.id] = nextStock;
                   }
+              }
+              if (Object.keys(stockUpdates).length > 0) {
+                  setProducts(prev => prev.map(p => (p.id in stockUpdates ? { ...p, stock: stockUpdates[p.id] } : p)));
               }
           }
           await OrderService.delete(orderId);
+          setOrders(prev => prev.filter(o => o.id !== orderId));
       } catch (e) {
           console.error("Failed to delete order", e);
           throw e;

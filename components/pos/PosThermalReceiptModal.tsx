@@ -35,6 +35,17 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
   const [isCopied, setIsCopied] = useState(false);
 
+  const resolvedCustomerName = (customer?.name || order.customerName || '').trim();
+  const resolvedCustomerPhone = (customer?.phone || order.customerPhone || '').trim();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
   useEffect(() => {
     const customersList = customer ? [customer] : [];
     const invoiceUrl = buildOrderVerificationUrl(
@@ -61,7 +72,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
   };
 
   const handleWhatsAppShare = () => {
-    const phone = customer?.phone?.replace(/[^0-9]/g, '');
+    const phone = resolvedCustomerPhone.replace(/[^0-9]/g, '');
     if (!phone) {
       alert(language === 'ar' ? 'العميل لا يملك رقم هاتف مسجل.' : 'Customer has no recorded phone number.');
       return;
@@ -84,8 +95,8 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
     );
 
     const message = language === 'ar'
-      ? `مرحباً ${customer?.name || 'عزيزنا العميل'}،\nشكراً لتعاملك مع مودرن هاوس للتجارة!\n\n🧾 إيصال مبيعات #${order.orderNumber}:\n${itemsSummary}\n\n💰 الإجمالي: ${formatCurrency(order.total)}\n💳 طريقة الدفع: ${order.paymentMethod}\n📅 التاريخ: ${formatDate(order.date)}\n🔗 الرابط الرقمي: ${invoiceUrl}\n\nنتمنى لك يوماً سعيداً!`
-      : `Hello ${customer?.name || 'Valued Customer'},\nThank you for shopping at Modern House for Trading!\n\n🧾 Sales Receipt #${order.orderNumber}:\n${itemsSummary}\n\n💰 Total: ${formatCurrency(order.total)}\n💳 Payment: ${order.paymentMethod}\n📅 Date: ${formatDate(order.date)}\n🔗 Digital Link: ${invoiceUrl}\n\nHave a wonderful day!`;
+      ? `مرحباً ${resolvedCustomerName || 'عزيزنا العميل'}،\nشكراً لتعاملك مع مودرن هاوس للتجارة!\n\n🧾 إيصال مبيعات #${order.orderNumber}:\n${itemsSummary}\n\n💰 الإجمالي: ${formatCurrency(order.total)}\n💳 طريقة الدفع: ${order.paymentMethod}\n📅 التاريخ: ${formatDate(order.date)}\n🔗 الرابط الرقمي: ${invoiceUrl}\n\nنتمنى لك يوماً سعيداً!`
+      : `Hello ${resolvedCustomerName || 'Valued Customer'},\nThank you for shopping at Modern House for Trading!\n\n🧾 Sales Receipt #${order.orderNumber}:\n${itemsSummary}\n\n💰 Total: ${formatCurrency(order.total)}\n💳 Payment: ${order.paymentMethod}\n📅 Date: ${formatDate(order.date)}\n🔗 Digital Link: ${invoiceUrl}\n\nHave a wonderful day!`;
 
     sendWhatsAppMessage({
       phone,
@@ -99,7 +110,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
   return (
     <div
       id="pos-thermal-modal-backdrop"
-      className="fixed inset-0 bg-black/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 md:p-6 overflow-y-auto"
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs z-[80] flex items-center justify-center p-3 md:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -145,7 +156,7 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
             <FileText className="w-4 h-4 text-blue-500" />
             {language === 'ar' ? 'فاتورة A4' : 'A4 Invoice'}
           </button>
-          {customer?.phone && (
+          {resolvedCustomerPhone && (
             <button
               onClick={handleWhatsAppShare}
               className="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-medium flex items-center gap-1.5 transition-colors"
@@ -205,8 +216,10 @@ const PosThermalReceiptModal: React.FC<PosThermalReceiptModalProps> = ({
               </div>
               <div className="flex justify-between">
                 <span>Customer:</span>
-                <span className="truncate max-w-[130px] font-medium">
-                  {customer ? `${customer.name} (${customer.phone || ''})` : (language === 'ar' ? 'عميل نقدي عام' : 'Walk-in')}
+                <span className="truncate max-w-[140px] font-medium">
+                  {resolvedCustomerName
+                    ? (resolvedCustomerPhone ? `${resolvedCustomerName} (${resolvedCustomerPhone})` : resolvedCustomerName)
+                    : (language === 'ar' ? 'عميل نقدي عام' : 'Walk-in')}
                 </span>
               </div>
             </div>

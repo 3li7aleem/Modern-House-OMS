@@ -84,6 +84,15 @@ const OrdersScreen: React.FC = () => {
   }, [navigationFilter, setNavigationFilter]);
 
   React.useEffect(() => {
+    if (!orderToDelete) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOrderToDelete(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [orderToDelete]);
+
+  React.useEffect(() => {
         if (globalSearchQuery !== undefined) {
              setSearchQuery(globalSearchQuery);
         }
@@ -1182,33 +1191,71 @@ const OrdersScreen: React.FC = () => {
         />
       )}
       {orderToDelete && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6 shadow-2xl border border-gray-150 dark:border-gray-700 animate-in fade-in zoom-in-95 duration-200">
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2 text-left rtl:text-right">
-              {t('orders.delete_confirmation_title') || 'Confirm Deletion'}
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 text-left rtl:text-right">
-              {t('orders.delete_confirmation_desc', { orderNumber: orderToDelete.orderNumber }) || `Are you sure you want to delete order ${orderToDelete.orderNumber}?`}
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button 
-                onClick={() => setOrderToDelete(null)}
-                className="px-4 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          onClick={() => setOrderToDelete(null)}
+          onKeyDown={e => { if (e.key === 'Escape') setOrderToDelete(null); }}
+          className="fixed inset-0 bg-slate-950/65 backdrop-blur-sm flex justify-center items-center z-[80] p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 dark:border-slate-800 animate-in fade-in zoom-in-95 duration-200 space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white mb-1.5">
+                {orderToDelete.status === 'Cancelled'
+                  ? (isAr ? 'تأكيد الحذف النهائي للطلب' : 'Confirm Permanent Deletion')
+                  : (isAr ? 'إبطال أو حذف الطلب' : 'Void or Delete Order')}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {orderToDelete.status === 'Cancelled'
+                  ? (isAr
+                      ? `الطلب رقم ${orderToDelete.orderNumber} ملغي/مبطل مسبقاً. هل تريد حذفه نهائياً من السجل؟ لا يمكن التراجع عن هذا الإجراء.`
+                      : `Order ${orderToDelete.orderNumber} is already cancelled/voided. Permanently delete it from records? This cannot be undone.`)
+                  : (isAr
+                      ? `يمكنك إبطال/إلغاء الطلب رقم ${orderToDelete.orderNumber} مع إرجاع الكميات للمخزون وحفظ الفاتورة في السجل المحاسبي (موصى به)، أو حذفه نهائياً بشكل غير قابل للاسترجاع.`
+                      : `You can void/cancel order ${orderToDelete.orderNumber} to restore stock while preserving the audit record (recommended), or permanently delete it.`)}
+              </p>
+            </div>
+
+            {orderToDelete.status !== 'Cancelled' && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await updateOrderStatus(orderToDelete.id, 'Cancelled');
+                    setOrderToDelete(null);
+                  } catch (e: any) {
+                    alert(e?.message || (isAr ? 'فشل إبطال الطلب' : 'Failed to void order'));
+                  }
+                }}
+                className="w-full px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 rounded-xl text-xs sm:text-sm font-black transition shadow-sm cursor-pointer"
               >
-                {t('orders.modal.cancel_button') || 'Cancel'}
+                {isAr ? 'إبطال / إلغاء الطلب (موصى به — إرجاع المخزون)' : 'Void / Cancel Order (Recommended — Restore Stock)'}
               </button>
-              <button 
+            )}
+
+            <div className="flex flex-wrap gap-2.5 justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setOrderToDelete(null)}
+                className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                {isAr ? 'تراجع' : 'Cancel'}
+              </button>
+              <button
+                type="button"
                 onClick={async () => {
                   try {
                     await deleteOrder(orderToDelete.id);
                     setOrderToDelete(null);
                   } catch (e: any) {
-                    alert(e.message || 'Failed to delete order');
+                    alert(e?.message || (isAr ? 'فشل حذف الطلب' : 'Failed to delete order'));
                   }
                 }}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded-lg text-sm font-semibold text-white transition-colors h-10 flex items-center shadow-lg shadow-red-500/10"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 rounded-xl text-xs sm:text-sm font-bold text-white transition-colors flex items-center shadow-md shadow-rose-500/15 cursor-pointer"
               >
-                {t('general.delete') || 'Delete'}
+                {isAr ? 'حذف نهائي' : 'Delete Permanently'}
               </button>
             </div>
           </div>

@@ -75,12 +75,16 @@ const DashboardScreen: React.FC = () => {
   };
 
   // --- Real Operational KPIs Calculation ---
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayDateString = new Date().toDateString();
 
-  // 1. Today's Sales
-  const todayOrders = useMemo(() => 
-    orders.filter(o => o.date && o.date.startsWith(todayStr) && o.status !== 'Cancelled'),
-    [orders, todayStr]
+  // 1. Today's Sales (local timezone safe)
+  const todayOrders = useMemo(() =>
+    orders.filter(o => {
+      if (!o.date || o.status === 'Cancelled') return false;
+      const d = new Date(o.date);
+      return !isNaN(d.getTime()) && d.toDateString() === todayDateString;
+    }),
+    [orders, todayDateString]
   );
   const todayRevenue = useMemo(() => 
     todayOrders.reduce((sum, o) => sum + (o.total || 0), 0),

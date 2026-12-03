@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { Product, OrderItem, Order, Customer } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
@@ -168,6 +168,54 @@ const PosScreen: React.FC = () => {
   const [walkInPhone, setWalkInPhone] = useState<string>('');
 
   const DELIVERY_FEE = 2;
+
+  const closeAllUtilityModals = useCallback(() => {
+    setIsHeldOrdersModalOpen(false);
+    setIsShiftSummaryModalOpen(false);
+    setIsCustomItemModalOpen(false);
+    setIsShortcutsModalOpen(false);
+    setShowBenefitQrModal(false);
+    setIsBundlesModalOpen(false);
+    setIsAiQuotationModalOpen(false);
+  }, []);
+
+  // Global Escape key closes any open POS modal cleanly
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (
+        isAiQuotationModalOpen ||
+        isBundlesModalOpen ||
+        isHeldOrdersModalOpen ||
+        isShiftSummaryModalOpen ||
+        isCustomItemModalOpen ||
+        isShortcutsModalOpen ||
+        showBenefitQrModal
+      ) {
+        e.preventDefault();
+        closeAllUtilityModals();
+      } else if (orderToPrintThermal) {
+        e.preventDefault();
+        setOrderToPrintThermal(null);
+      } else if (orderToPrintA4) {
+        e.preventDefault();
+        setOrderToPrintA4(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    isAiQuotationModalOpen,
+    isBundlesModalOpen,
+    isHeldOrdersModalOpen,
+    isShiftSummaryModalOpen,
+    isCustomItemModalOpen,
+    isShortcutsModalOpen,
+    showBenefitQrModal,
+    orderToPrintThermal,
+    orderToPrintA4,
+    closeAllUtilityModals,
+  ]);
 
   // Persist held orders
   useEffect(() => {
@@ -677,7 +725,7 @@ const PosScreen: React.FC = () => {
 
         try {
           // Receipts use the committed record and its actual order number.
-          const receiptOrder: Order = window.omsDesktop
+          const loadedReceiptOrder: Order = window.omsDesktop
             ? await window.omsDesktop.call('get', 'orders', orderId)
             : (orders.find(o => o.id === orderId) || (getOrderById ? await getOrderById(orderId) : null) || {
               ...orderData,
@@ -685,7 +733,17 @@ const PosScreen: React.FC = () => {
               orderNumber: (orderData as Partial<Order>).orderNumber || 'ORD-1001',
               status: 'Completed',
             });
-          if (!receiptOrder) throw new Error('Saved order could not be loaded');
+          if (!loadedReceiptOrder) throw new Error('Saved order could not be loaded');
+
+          const receiptOrder: Order = {
+            ...loadedReceiptOrder,
+            ...(loadedReceiptOrder.customerName || orderData.customerName
+              ? { customerName: loadedReceiptOrder.customerName || orderData.customerName }
+              : {}),
+            ...(loadedReceiptOrder.customerPhone || orderData.customerPhone
+              ? { customerPhone: loadedReceiptOrder.customerPhone || orderData.customerPhone }
+              : {}),
+          };
 
           setOrderToPrintThermal({
             order: receiptOrder,
@@ -832,7 +890,7 @@ const PosScreen: React.FC = () => {
 
             {/* Held Orders Button */}
             <button
-              onClick={() => setIsHeldOrdersModalOpen(true)}
+              onClick={() => { closeAllUtilityModals(); setIsHeldOrdersModalOpen(true); }}
               className="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors relative"
               title={language === 'ar' ? 'الطلبات المعلقة' : 'Parked Orders'}
             >
@@ -849,7 +907,7 @@ const PosScreen: React.FC = () => {
 
             {/* Daily Shift Summary (Z-Report) */}
             <button
-              onClick={() => setIsShiftSummaryModalOpen(true)}
+              onClick={() => { closeAllUtilityModals(); setIsShiftSummaryModalOpen(true); }}
               className="px-2.5 py-1.5 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               title={language === 'ar' ? 'ملخص مبيعات اليوم والوردية' : 'Daily Shift Summary'}
             >
@@ -861,7 +919,7 @@ const PosScreen: React.FC = () => {
 
             {/* Kitchen Bundles & Offers Modal */}
             <button
-              onClick={() => setIsBundlesModalOpen(true)}
+              onClick={() => { closeAllUtilityModals(); setIsBundlesModalOpen(true); }}
               className="px-2.5 py-1.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-amber-500/30"
               title={language === 'ar' ? 'باقات وعروض أطقم المطابخ المعتمدة' : 'Kitchen Packages & Offers'}
             >
@@ -873,7 +931,7 @@ const PosScreen: React.FC = () => {
 
             {/* Smart AI Quotation & Voice Cart Generator */}
             <button
-              onClick={() => setIsAiQuotationModalOpen(true)}
+              onClick={() => { closeAllUtilityModals(); setIsAiQuotationModalOpen(true); }}
               className="px-2.5 py-1.5 bg-gradient-to-r from-purple-600/15 to-amber-500/15 hover:from-purple-600/25 hover:to-amber-500/25 text-purple-700 dark:text-purple-300 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer border border-purple-500/30 shadow-2xs group"
               title={language === 'ar' ? 'توليد فاتورة وعرض سعر ذكي بالذكاء الاصطناعي (كتابة أو صوت)' : 'Smart AI Quotation / Cart Generator'}
             >
