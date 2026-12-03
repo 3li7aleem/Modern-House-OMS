@@ -852,7 +852,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addProduct = async (newProductData: Omit<Product, 'id'>) => {
       try {
-          await ProductService.add(newProductData);
+          const sanitized = Object.fromEntries(
+              Object.entries(newProductData).filter(([_, v]) => v !== undefined)
+          ) as Omit<Product, 'id'>;
+          const created = await ProductService.add(sanitized as any);
+          if (created?.id) {
+              setProducts(prev => prev.some(p => p.id === created.id) ? prev : [{ ...sanitized, id: created.id } as Product, ...prev]);
+          }
+          return created;
       } catch (e) {
           console.error("Failed to add product", e);
           throw e;

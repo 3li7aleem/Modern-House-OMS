@@ -142,28 +142,50 @@ const CustomersScreen: React.FC = () => {
     }
   }, [globalSearchQuery]);
 
-  // Compute Customer Statistics Map (orders count, total spend, last order date)
-  const customerStatsMap = useMemo(() => {
+  // Compute Customer Statistics Map (matches by customerId, normalized phone, or exact name; excludes Cancelled)
+  const { customerStatsMap, allOrdersRevenue } = useMemo(() => {
     const map = new Map<string, { orderCount: number; totalSpent: number; lastOrderDate?: string }>();
-    
+    const phoneIndex = new Map<string, string>();
+    const nameIndex = new Map<string, string>();
+    customers.forEach(c => {
+      const digits = (c.phone || '').replace(/[^\d]/g, '').slice(-8);
+      if (digits.length >= 7) phoneIndex.set(digits, c.id);
+      const normName = (c.name || '').trim().toLowerCase();
+      if (normName) nameIndex.set(normName, c.id);
+    });
+
+    let totalAll = 0;
     orders.forEach(order => {
-      if (!order.customerId) return;
-      const current = map.get(order.customerId) || { orderCount: 0, totalSpent: 0 };
+      if (order.status === 'Cancelled') return;
+      totalAll += order.total || 0;
+
+      let matchedCustomerId = order.customerId && customers.some(c => c.id === order.customerId) ? order.customerId : '';
+      if (!matchedCustomerId && order.customerPhone) {
+        const digits = order.customerPhone.replace(/[^\d]/g, '').slice(-8);
+        if (digits.length >= 7 && phoneIndex.has(digits)) matchedCustomerId = phoneIndex.get(digits)!;
+      }
+      if (!matchedCustomerId && order.customerName) {
+        const normName = order.customerName.trim().toLowerCase();
+        if (nameIndex.has(normName)) matchedCustomerId = nameIndex.get(normName)!;
+      }
+      if (!matchedCustomerId) return;
+
+      const current = map.get(matchedCustomerId) || { orderCount: 0, totalSpent: 0 };
       const newTotal = current.totalSpent + (order.total || 0);
       const newCount = current.orderCount + 1;
       let lastDate = current.lastOrderDate;
       if (!lastDate || new Date(order.date) > new Date(lastDate)) {
         lastDate = order.date;
       }
-      map.set(order.customerId, {
+      map.set(matchedCustomerId, {
         orderCount: newCount,
         totalSpent: newTotal,
         lastOrderDate: lastDate
       });
     });
 
-    return map;
-  }, [orders]);
+    return { customerStatsMap: map, allOrdersRevenue: totalAll };
+  }, [orders, customers]);
 
   // Compute Pending / Overdue Payment Dues per Customer (balance + repairs + contracts + pending orders)
   const customerDueMap = useMemo(() => {
@@ -593,20 +615,22 @@ const CustomersScreen: React.FC = () => {
         </div>
 
         {/* Lifetime Revenue Generated */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-card dark:bg-dark-card border border-border dark:border-dark-border shadow-sm flex items-center justify-between">
-          <div>
+        <div className="p-4 sm:p-5 rounded-2xl bg-card dark:bg-dark-card border border-border dark:border-dark-border shadow-sm flex items-center justify-between gap-2">
+          <div className="min-w-0">
             <span className="text-xs font-semibold text-text-secondary dark:text-dark-text-secondary block">
-              {language === 'ar' ? 'إجمالي مشتريات العملاء' : 'Total Client Sales'}
+              {language === 'ar' ? 'مشتريات العملاء المسجلين' : 'Registered Client Sales'}
             </span>
-            <span className="text-xl sm:text-2xl font-black text-primary mt-1 block">
+            <span className="text-xl sm:text-2xl font-black text-primary mt-1 block truncate">
               {formatCurrency(kpis.totalLifetimeRevenue)}
             </span>
-            <span className="text-[11px] text-text-secondary dark:text-dark-text-secondary">
-              {language === 'ar' ? 'القيمة التراكمية للفواتير' : 'cumulative invoice value'}
+            <span className="text-[11px] text-text-secondary dark:text-dark-text-secondary block truncate">
+              {language === 'ar'
+                ? `إجمالي المبيعات (شامل النقدي): ${formatCurrency(allOrdersRevenue)}`
+                : `All orders (incl. walk-in): ${formatCurrency(allOrdersRevenue)}`}
             </span>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-            <DollarSign className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <DollarSign className="w-5 h-5" />
           </div>
         </div>
 

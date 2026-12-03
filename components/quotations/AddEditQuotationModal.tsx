@@ -486,7 +486,7 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
                   onChange={e => setStatus(e.target.value as QuotationStatus)}
                   className="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none"
                 >
-                  <option value="Draft">{isAr ? 'مسودة (Draft)' : 'Draft'}</option>
+                  <option value="Draft">{isAr ? 'مسودة' : 'Draft'}</option>
                   <option value="Sent">{isAr ? 'تم الإرسال للعميل (Sent)' : 'Sent'}</option>
                   <option value="Accepted">{isAr ? 'مقبول (Accepted)' : 'Accepted'}</option>
                   <option value="Rejected">{isAr ? 'مرفوض (Rejected)' : 'Rejected'}</option>

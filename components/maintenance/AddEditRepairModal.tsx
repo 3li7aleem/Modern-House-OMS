@@ -428,9 +428,9 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
                                     onChange={e => setPriority(e.target.value as any)}
                                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-xs sm:text-sm text-slate-900 dark:text-white"
                                 >
-                                    <option value="Normal">{isAr ? 'عادي (Normal)' : 'Normal'}</option>
-                                    <option value="High">{isAr ? 'مرتفع (High)' : 'High'}</option>
-                                    <option value="Urgent">{isAr ? 'عاجل جداً (Urgent)' : 'Urgent'}</option>
+                                    <option value="Normal">{isAr ? 'عادي' : 'Normal'}</option>
+                                    <option value="High">{isAr ? 'مرتفع' : 'High'}</option>
+                                    <option value="Urgent">{isAr ? 'عاجل جداً' : 'Urgent'}</option>
                                 </select>
                             </div>
 
@@ -526,11 +526,11 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
                                     onChange={e => setStatus(e.target.value as any)}
                                     className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl p-2.5 text-xs sm:text-sm text-slate-900 dark:text-white font-semibold"
                                 >
-                                    <option value="Pending">{isAr ? 'قيد الانتظار والاستلام (Pending)' : 'Pending'}</option>
-                                    <option value="In Progress">{isAr ? 'قيد الفحص والإصلاح (In Progress)' : 'In Progress'}</option>
-                                    <option value="Ready">{isAr ? 'جاهز للاستلام (Ready)' : 'Ready'}</option>
-                                    <option value="Delivered">{isAr ? 'تم التسليم للعميل (Delivered)' : 'Delivered'}</option>
-                                    <option value="Cancelled">{isAr ? 'ملغي (Cancelled)' : 'Cancelled'}</option>
+                                    <option value="Pending">{isAr ? 'قيد الانتظار' : 'Pending'}</option>
+                                    <option value="In Progress">{isAr ? 'قيد الفحص والإصلاح' : 'In Progress'}</option>
+                                    <option value="Ready">{isAr ? 'جاهز للاستلام' : 'Ready'}</option>
+                                    <option value="Delivered">{isAr ? 'تم التسليم للعميل' : 'Delivered'}</option>
+                                    <option value="Cancelled">{isAr ? 'ملغي' : 'Cancelled'}</option>
                                 </select>
                             </div>
 

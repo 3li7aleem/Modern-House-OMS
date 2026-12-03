@@ -1,5 +1,5 @@
-import React from 'react';
-import { PurchaseOrder } from '../../types';
+import React, { useEffect } from 'react';
+import { PurchaseOrder, PurchaseOrderItem } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 
@@ -9,13 +9,30 @@ interface PurchaseOrderDetailModalProps {
 }
 
 const PurchaseOrderDetailModal: React.FC<PurchaseOrderDetailModalProps> = ({ purchaseOrder, onClose }) => {
-  const { t, formatCurrency, formatDate } = useTranslation();
+  const { t, formatCurrency, formatDate, language } = useTranslation();
+  const isAr = language === 'ar';
   const { products, suppliers } = useAppContext();
 
-  const supplier = suppliers.find(s => s.id === purchaseOrder.supplierId);
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
-  const getProductName = (productId: string) => {
-    return products.find(p => p.id === productId)?.name || 'N/A';
+  const supplier = suppliers.find(s => s.id === purchaseOrder.supplierId || s.name === purchaseOrder.supplierId);
+
+  const getProductName = (item: PurchaseOrderItem) => {
+    const matched = products.find(
+      p => p.id === item.productId || (item.productId && p.sku === item.productId)
+    );
+    return (
+      matched?.name ||
+      (item as any).productName ||
+      (item as any).name ||
+      (item.productId && item.productId !== 'unknown' ? item.productId : (isAr ? 'منتج غير محدد' : 'Unspecified Product'))
+    );
   };
   
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -26,12 +43,13 @@ const PurchaseOrderDetailModal: React.FC<PurchaseOrderDetailModalProps> = ({ pur
 
   return (
     <div 
-      className="fixed inset-0 bg-black bg-opacity-50 z-50 flex justify-center items-center transition-opacity duration-300"
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-[80] flex justify-center items-center p-2 sm:p-4 overflow-y-auto"
       onClick={handleBackdropClick}
       aria-modal="true"
       role="dialog"
     >
-      <div className="bg-card rounded-lg shadow-xl w-full max-w-2xl m-4 transform transition-all scale-95 opacity-0 animate-fade-in-scale dark:bg-dark-card">
+      <div className="bg-card rounded-2xl shadow-2xl w-full max-w-2xl border border-border dark:border-dark-border dark:bg-dark-card overflow-hidden">
         <div className="flex justify-between items-center p-5 border-b rounded-t dark:border-dark-border">
           <h3 className="text-xl font-semibold text-text-primary dark:text-dark-text-primary">
             {t('purchaseOrders.detail_modal.title')} #{purchaseOrder.poNumber}
@@ -68,7 +86,7 @@ const PurchaseOrderDetailModal: React.FC<PurchaseOrderDetailModalProps> = ({ pur
             <tbody>
               {purchaseOrder.items.map((item, index) => (
                 <tr key={index} className="bg-card border-b dark:bg-dark-card dark:border-dark-border">
-                  <td className="px-6 py-4 font-medium text-text-primary whitespace-nowrap dark:text-white">{getProductName(item.productId)}</td>
+                  <td className="px-6 py-4 font-medium text-text-primary dark:text-white">{getProductName(item)}</td>
                   <td className="px-6 py-4 text-center">{item.quantity}</td>
                   <td className="px-6 py-4 text-right">{formatCurrency(item.purchasePrice)}</td>
                   <td className="px-6 py-4 text-right font-semibold">{formatCurrency(item.purchasePrice * item.quantity)}</td>

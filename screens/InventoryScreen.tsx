@@ -595,15 +595,53 @@ export const InventoryScreen: React.FC = () => {
     }
   };
 
+  const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
+  const [showCatalogConfirm, setShowCatalogConfirm] = useState(false);
+  const [isBulkThresholdOpen, setIsBulkThresholdOpen] = useState(false);
+  const [bulkThresholdValue, setBulkThresholdValue] = useState('3');
+
   const handleLoadOfficialCatalog = async () => {
-    if (!window.confirm(isAr ? 'هل تريد تحميل وتعيين كافة منتجات ملف الإكسيل (112 منتج) في المخازن وقاعدة البيانات؟' : 'Do you want to import all 112 official catalog products from the Excel sheet into the inventory database?')) return;
+    setShowCatalogConfirm(false);
+    setIsLoadingCatalog(true);
     try {
       const { mockProducts } = await import('../constants');
-      await importProducts(mockProducts);
-      alert(isAr ? 'تم استيراد وتحديث كافة منتجات ملف الإكسيل (112 منتج) بنجاح في المخازن!' : 'All 112 catalog products imported successfully into the inventory database!');
+      const normalized = mockProducts.map(p => ({
+        ...p,
+        lowStockThreshold: Math.min(p.lowStockThreshold ?? 3, 3),
+      }));
+      await importProducts(normalized);
+      showInventoryToast(
+        isAr
+          ? `تم استيراد وتحديث ${normalized.length} منتج من قاعدة الإكسيل الرسمية بنجاح!`
+          : `Successfully imported ${normalized.length} official Excel catalog products!`
+      );
     } catch (err: any) {
       console.error(err);
-      alert(err.message || 'Error loading catalog');
+      showInventoryToast(err?.message || (isAr ? 'حدث خطأ أثناء تحميل قاعدة الإكسيل' : 'Error loading Excel catalog'));
+    } finally {
+      setIsLoadingCatalog(false);
+    }
+  };
+
+  const handleApplyBulkThreshold = async () => {
+    const val = Math.max(0, parseInt(bulkThresholdValue, 10) || 0);
+    const targetList = selectedProductIds.size > 0
+      ? products.filter(p => selectedProductIds.has(p.id))
+      : products;
+    if (targetList.length === 0) return;
+    setIsBulkUpdating(true);
+    try {
+      await Promise.all(targetList.map(p => updateProduct(p.id, { lowStockThreshold: val })));
+      setIsBulkThresholdOpen(false);
+      showInventoryToast(
+        isAr
+          ? `تم ضبط حد تنبيه المخزون المنخفض إلى (${val}) لـ ${targetList.length} منتج بنجاح`
+          : `Set low-stock threshold to (${val}) for ${targetList.length} products`
+      );
+    } catch (err: any) {
+      showInventoryToast(err?.message || (isAr ? 'فشل تحديث حد التنبيه' : 'Failed to update threshold'));
+    } finally {
+      setIsBulkUpdating(false);
     }
   };
 
@@ -675,12 +713,13 @@ export const InventoryScreen: React.FC = () => {
           {/* Load Official Excel Catalog */}
           <button
             type="button"
-            onClick={handleLoadOfficialCatalog}
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl hover:bg-purple-100 transition shadow-sm"
+            disabled={isLoadingCatalog}
+            onClick={() => setShowCatalogConfirm(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold text-purple-700 dark:text-purple-300 bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 rounded-xl hover:bg-purple-100 transition shadow-sm disabled:opacity-50 cursor-pointer"
             title={isAr ? "تحميل منتجات الإكسيل الرسمية (112 منتج)" : "Load 112 Excel Catalog Products"}
           >
-            <Database className="w-4 h-4 text-purple-600" />
-            <span>{isAr ? 'قاعدة منتجات الإكسيل' : 'Excel Catalog'}</span>
+            <Database className={`w-4 h-4 text-purple-600 ${isLoadingCatalog ? 'animate-spin' : ''}`} />
+            <span>{isLoadingCatalog ? (isAr ? 'جاري التحميل...' : 'Loading...') : (isAr ? 'قاعدة منتجات الإكسيل' : 'Excel Catalog')}</span>
           </button>
 
           {/* Import Excel */}
@@ -1110,29 +1149,18 @@ export const InventoryScreen: React.FC = () => {
             </div>
           )}
 
-          {/* Results count & Delete All */}
-          <div className="flex items-center justify-between px-1 text-xs text-slate-500">
+          {/* Results count & Smart Threshold Adjustment (Danger bulk-delete moved to Settings only) */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500">
             <div>
               {isAr ? `عرض ${filteredProducts.length} من أصل ${products.length} صنف` : `Showing ${filteredProducts.length} of ${products.length} products`}
             </div>
             {products.length > 0 && (
-              <button 
-                onClick={async () => {
-                  if (window.confirm(t('inventory.delete_all_products_confirm'))) {
-                    setIsDeletingAll(true);
-                    try {
-                      await Promise.all(products.map(p => deleteProduct(p.id)));
-                    } catch (e) {
-                      console.error(e);
-                    } finally {
-                      setIsDeletingAll(false);
-                    }
-                  }
-                }}
-                disabled={isDeletingAll}
-                className="text-rose-500 hover:text-rose-700 font-medium transition"
+              <button
+                type="button"
+                onClick={() => setIsBulkThresholdOpen(true)}
+                className="text-amber-600 dark:text-amber-400 hover:underline font-bold transition cursor-pointer"
               >
-                {isDeletingAll ? '...' : t('inventory.delete_all_products')}
+                {isAr ? '⚙️ ضبط حد تنبيه المخزون المنخفض' : '⚙️ Adjust Low-Stock Thresholds'}
               </button>
             )}
           </div>
@@ -2040,6 +2068,119 @@ export const InventoryScreen: React.FC = () => {
           products={products}
           suppliers={suppliers}
         />
+      )}
+
+      {/* Official Excel Catalog Confirmation Modal */}
+      {showCatalogConfirm && (
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          onClick={() => setShowCatalogConfirm(false)}
+          className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-[80] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white mb-1.5">
+                {isAr ? 'استيراد قاعدة منتجات الإكسيل الرسمية' : 'Import Official Excel Catalog'}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {isAr
+                  ? 'سيتم تحميل وتحديث أصناف كتالوج مودرن هاوس الرسمي (112 منتج) داخل المخزون مع ضبط حد التنبيه الافتراضي (3 قطع). هل تود المتابعة؟'
+                  : 'This will import and update the official Modern House 112-item Excel catalog with sensible low-stock thresholds (3 units). Continue?'}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowCatalogConfirm(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={handleLoadOfficialCatalog}
+                className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black shadow-md cursor-pointer"
+              >
+                {isAr ? 'استيراد الآن' : 'Import Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Low-Stock Threshold Adjustment Modal */}
+      {isBulkThresholdOpen && (
+        <div
+          dir={isAr ? 'rtl' : 'ltr'}
+          onClick={() => !isBulkUpdating && setIsBulkThresholdOpen(false)}
+          className="fixed inset-0 bg-slate-950/65 backdrop-blur-xs z-[80] flex items-center justify-center p-4"
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white mb-1">
+                {isAr ? 'ضبط حد تنبيه المخزون المنخفض' : 'Adjust Low-Stock Thresholds'}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {selectedProductIds.size > 0
+                  ? (isAr ? `سيتم تطبيق الحد الجديد على (${selectedProductIds.size}) منتج محدد.` : `Will apply to ${selectedProductIds.size} selected products.`)
+                  : (isAr ? `سيتم تطبيق الحد الجديد على جميع المنتجات (${products.length} منتج) لتقليل التنبيهات غير الحقيقية.` : `Will apply to all ${products.length} products to eliminate noisy low-stock alerts.`)}
+              </p>
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                {isAr ? 'حد التنبيه الجديد (عدد القطع):' : 'New Low-Stock Threshold (units):'}
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  dir="ltr"
+                  value={bulkThresholdValue}
+                  onChange={e => setBulkThresholdValue(e.target.value.replace(/[^\d]/g, ''))}
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-mono font-black text-center text-base outline-none focus:border-amber-500"
+                />
+                {['2', '3', '5', '10'].map(preset => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setBulkThresholdValue(preset)}
+                    className={`px-3 py-2 rounded-xl text-xs font-black border cursor-pointer ${
+                      bulkThresholdValue === preset
+                        ? 'bg-amber-500 text-slate-950 border-amber-500'
+                        : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={isBulkUpdating}
+                onClick={() => setIsBulkThresholdOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer"
+              >
+                {isAr ? 'إلغاء' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                disabled={isBulkUpdating}
+                onClick={handleApplyBulkThreshold}
+                className="px-5 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-xs font-black shadow-md disabled:opacity-50 cursor-pointer"
+              >
+                {isBulkUpdating ? (isAr ? 'جاري التحديث...' : 'Updating...') : (isAr ? 'تطبيق الحد الآن' : 'Apply Threshold')}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
     </div>

@@ -274,26 +274,26 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
             {onWhatsAppReady && (
               <button 
                 onClick={onWhatsAppReady}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-500 rounded-lg transition-colors"
+                className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-500 rounded-lg transition-colors cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>{t('general.whatsapp_alert') === 'general.whatsapp_alert' ? 'تنبيه واتساب' : t('general.whatsapp_alert')}</span>
+                <span>{language === 'ar' ? 'تنبيه واتساب' : 'WhatsApp Alert'}</span>
               </button>
             )}
             {onPrint && (
               <button 
                 onClick={onPrint}
-                className="flex items-center gap-1 px-4 py-2 text-sm font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200 hover:bg-gray-200 rounded-lg transition-colors"
+                className="flex items-center gap-1 px-4 py-2 text-sm font-medium bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200 hover:bg-gray-200 rounded-lg transition-colors cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>{t('orders.print_modal.print_button') || 'Print'}</span>
+                <span>{language === 'ar' ? 'طباعة' : (t('orders.print_modal.print_button') || 'Print')}</span>
               </button>
             )}
             <button 
               onClick={onClose}
-              className="px-5 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg transition-colors shadow-sm"
+              className="px-5 py-2 text-sm font-semibold bg-primary hover:bg-primary-hover text-white rounded-lg transition-colors shadow-sm cursor-pointer"
             >
-              {t('general.close') || 'Close'}
+              {language === 'ar' ? 'إغلاق' : 'Close'}
             </button>
           </div>
         </div>

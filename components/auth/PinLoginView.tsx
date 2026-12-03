@@ -21,16 +21,48 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
 
   const isRtl = language === 'ar';
-  const MAX_PIN_LENGTH = 4;
+  const MAX_PIN_LENGTH = 6;
+  const MAX_FAILED_ATTEMPTS = 5;
+  const LOCKOUT_MS = 60_000;
+
+  const [failedAttempts, setFailedAttempts] = useState<number>(() => {
+    try { return Number(localStorage.getItem('oms_pin_failed_attempts') || '0') || 0; } catch { return 0; }
+  });
+  const [lockoutUntil, setLockoutUntil] = useState<number>(() => {
+    try { return Number(localStorage.getItem('oms_pin_lockout_until') || '0') || 0; } catch { return 0; }
+  });
+  const [remainingLockSec, setRemainingLockSec] = useState<number>(0);
+
+  useEffect(() => {
+    const tick = () => {
+      const diff = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
+      setRemainingLockSec(diff);
+      if (diff === 0 && lockoutUntil > 0) {
+        setLockoutUntil(0);
+        setFailedAttempts(0);
+        try {
+          localStorage.removeItem('oms_pin_lockout_until');
+          localStorage.removeItem('oms_pin_failed_attempts');
+        } catch {}
+      }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [lockoutUntil]);
+
+  const isLockedOut = remainingLockSec > 0;
 
   const handleKeyPress = (num: string) => {
-    if (pin.length < 6) {
+    if (isLockedOut || isLoading) return;
+    if (pin.length < MAX_PIN_LENGTH) {
       setError('');
       setPin(prev => prev + num);
     }
   };
 
   const handleDelete = () => {
+    if (isLockedOut || isLoading) return;
     setError('');
     setPin(prev => prev.slice(0, -1));
   };
@@ -40,19 +72,36 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
     setPin('');
   };
 
-  // Check PIN automatically once 4 digits are entered
+  // Auto-submit on 6 digits (or 4 digits only if a legacy 4-digit PIN exists for an active user)
   useEffect(() => {
-    if (pin.length >= 4 && !isLoading) {
+    if (isLockedOut || isLoading) return;
+    if (pin.length === 6) {
       handlePinSubmit(pin);
+    } else if (pin.length === 4) {
+      const matchesLegacy4 = users.some(u => u.status === 'Active' && String(u.pin || '').trim() === pin);
+      if (matchesLegacy4) {
+        handlePinSubmit(pin);
+      }
     }
-  }, [pin]);
+  }, [pin, isLockedOut]);
 
   const handlePinSubmit = async (pinToSubmit: string) => {
+    if (isLockedOut) return;
+    if (pinToSubmit.length < 4) {
+      setError(language === 'ar' ? 'يرجى إدخال رمز PIN (يفضّل 6 أرقام)' : 'Enter your PIN (6 digits recommended)');
+      return;
+    }
     setIsLoading(true);
     setError('');
 
     try {
       await loginWithPin(pinToSubmit);
+      setFailedAttempts(0);
+      setLockoutUntil(0);
+      try {
+        localStorage.removeItem('oms_pin_failed_attempts');
+        localStorage.removeItem('oms_pin_lockout_until');
+      } catch {}
       setSuccess(true);
       setTimeout(() => {
         if (onSuccess) {
@@ -60,30 +109,49 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
         }
       }, 400);
     } catch (err: any) {
-      setError(
-        err.message || 
-        (language === 'ar' ? 'رمز الـ PIN غير صحيح، يرجى المحاولة مرة أخرى.' : 'Invalid PIN code. Please try again.')
-      );
+      const nextAttempts = failedAttempts + 1;
+      setFailedAttempts(nextAttempts);
+      try { localStorage.setItem('oms_pin_failed_attempts', String(nextAttempts)); } catch {}
+      if (nextAttempts >= MAX_FAILED_ATTEMPTS) {
+        const until = Date.now() + LOCKOUT_MS;
+        setLockoutUntil(until);
+        try { localStorage.setItem('oms_pin_lockout_until', String(until)); } catch {}
+        setError(
+          language === 'ar'
+            ? 'تم تجاوز الحد المسموح للمحاولات الخاطئة. تم قفل الدخول مؤقتاً لمدة 60 ثانية.'
+            : 'Too many failed attempts. Locked for 60 seconds.'
+        );
+      } else {
+        setError(
+          language === 'ar'
+            ? `رمز PIN غير صحيح (المحاولة ${nextAttempts} من ${MAX_FAILED_ATTEMPTS})`
+            : `Invalid PIN (attempt ${nextAttempts} of ${MAX_FAILED_ATTEMPTS})`
+        );
+      }
       setPin('');
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Keyboard support (0-9, Backspace, Enter)
+  // Keyboard support (0-9, Backspace, Enter, Escape)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isLockedOut) return;
       if (/^[0-9]$/.test(e.key)) {
         handleKeyPress(e.key);
       } else if (e.key === 'Backspace') {
         handleDelete();
+      } else if (e.key === 'Enter' && pin.length >= 4) {
+        e.preventDefault();
+        handlePinSubmit(pin);
       } else if (e.key === 'Escape') {
         handleClear();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [pin]);
+  }, [pin, isLockedOut]);
 
   // List of active users with PIN or names for quick selection
   const activeStaff = users.filter(u => u.status === 'Active');
@@ -100,19 +168,19 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs">
           {language === 'ar' 
-            ? 'أدخل رمز المرور المكوّن من 4 أرقام للوصول إلى النظام' 
-            : 'Enter your 4-digit security PIN to access the terminal'}
+            ? 'أدخل رمز المرور (6 أرقام موصى به) للوصول إلى النظام' 
+            : 'Enter your security PIN (6 digits recommended) to access the terminal'}
         </p>
       </div>
 
-      {/* PIN Dots Indicator */}
-      <div className={`flex items-center justify-center gap-3 my-4 py-2 transition-all ${error ? 'animate-shake' : ''}`}>
-        {[0, 1, 2, 3].map((index) => {
+      {/* PIN Dots Indicator (6 slots) */}
+      <div className={`flex items-center justify-center gap-2.5 my-4 py-2 transition-all ${error ? 'animate-shake' : ''}`}>
+        {[0, 1, 2, 3, 4, 5].map((index) => {
           const isFilled = pin.length > index;
           return (
             <div
               key={index}
-              className={`w-4 h-4 rounded-full transition-all duration-200 border-2 ${
+              className={`w-3.5 h-3.5 rounded-full transition-all duration-200 border-2 ${
                 isFilled
                   ? 'bg-primary border-primary scale-125 shadow-md shadow-primary/40'
                   : 'bg-transparent border-slate-300 dark:border-slate-700'
@@ -122,9 +190,19 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
         })}
       </div>
 
-      {/* Error / Success Feedback */}
-      <div className="h-7 mb-2 flex items-center justify-center">
-        {error && (
+      {/* Lockout / Error / Success Feedback */}
+      <div className="min-h-[28px] mb-2 flex items-center justify-center text-center px-2">
+        {isLockedOut && (
+          <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {language === 'ar'
+                ? `تم قفل الدخول مؤقتاً — حاول بعد ${remainingLockSec} ثانية`
+                : `Temporarily locked — retry in ${remainingLockSec}s`}
+            </span>
+          </div>
+        )}
+        {!isLockedOut && error && (
           <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-500 dark:text-rose-400 animate-shake">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             <span>{error}</span>

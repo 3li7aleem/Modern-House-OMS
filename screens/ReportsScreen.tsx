@@ -986,12 +986,22 @@ const ReportsScreen: React.FC = () => {
               </div>
 
               {/* Expense Categories */}
-              {financeMetrics.expenseCategories.map(cat => (
-                <div key={cat.name} className="py-2.5 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 ps-6">
-                  <span>{cat.displayName}</span>
-                  <span className="tabular-nums text-rose-500">({formatCurrency(cat.amount)})</span>
+              {financeMetrics.expenseCategories.length === 0 ? (
+                <div className="my-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {isRtl
+                      ? 'تنبيه محاسبي: لم تُسجل أي مصروفات تشغيلية خلال هذه الفترة، لذا يعرض صافي الربح قبل خصم المصاريف (إيجار، رواتب، كهرباء...).'
+                      : 'Accounting notice: No operating expenses recorded for this period; net profit reflects gross profit before overhead.'}
+                  </span>
                 </div>
-              ))}
+              ) : (
+                financeMetrics.expenseCategories.map(cat => (
+                  <div key={cat.name} className="py-2.5 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 ps-6">
+                    <span>{cat.displayName}</span>
+                    <span className="tabular-nums text-rose-500">({formatCurrency(cat.amount)})</span>
+                  </div>
+                ))
+              )}
 
               {/* Total Expenses */}
               <div className="py-3 flex items-center justify-between font-medium text-slate-700 dark:text-slate-300 ps-4">

@@ -111,6 +111,15 @@ const MaintenanceScreen: React.FC = () => {
 
   // Quick Status change from table or kanban
   const handleStatusChange = async (id: string, newStatus: RepairInvoice['status']) => {
+    const target = repairs.find(r => r.id === id);
+    if (newStatus === 'Delivered' && target && (!target.totalAmount || target.totalAmount <= 0)) {
+      const proceed = window.confirm(
+        isAr
+          ? `تذكرة الصيانة ${target.repairNumber} تكلفتها الحالية 0.000 د.ب. هل تود إغلاقها وتسليمها كصيانة مجانية / ضمن الضمان؟ (اضغط إلغاء لتعديل التكلفة أولاً)`
+          : `Repair ticket ${target.repairNumber} has 0.000 BHD cost. Close & deliver as free/warranty service? (Cancel to enter cost first)`
+      );
+      if (!proceed) return;
+    }
     await updateRepairStatus(id, newStatus);
     if (selectedRepairForDetails && selectedRepairForDetails.id === id) {
       setSelectedRepairForDetails(prev => prev ? { ...prev, status: newStatus } : null);

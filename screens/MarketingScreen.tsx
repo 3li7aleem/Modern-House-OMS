@@ -249,14 +249,58 @@ const MarketingScreen: React.FC = () => {
         setSelectedCustomerIds(new Set());
     };
 
-    // Single WhatsApp Direct Test
+    // Approved test numbers (prevents arbitrary external spamming from quick test box)
+    const [approvedTestNumbers, setApprovedTestNumbers] = useState<string[]>(() => {
+        try {
+            const raw = localStorage.getItem('oms_approved_wa_test_numbers');
+            const parsed = raw ? JSON.parse(raw) : [];
+            const defaults = ['97335965477', '97377905477', '97333029006'];
+            return Array.from(new Set([...defaults, ...(Array.isArray(parsed) ? parsed : [])]));
+        } catch {
+            return ['97335965477', '97377905477', '97333029006'];
+        }
+    });
+    const [testSendLog, setTestSendLog] = useState<Array<{ phone: string; at: string }>>(() => {
+        try {
+            const raw = localStorage.getItem('oms_wa_test_send_log');
+            return raw ? JSON.parse(raw) : [];
+        } catch {
+            return [];
+        }
+    });
+    const [testSendNotice, setTestSendNotice] = useState<string | null>(null);
+
+    // Single WhatsApp Direct Test (restricted to approved numbers + confirmation + audit log)
     const handleSendDirectTest = () => {
+        setTestSendNotice(null);
         const phone = testPhoneNumber.trim();
         if (!phone) {
-            alert(isAr ? 'الرجاء إدخال رقم الهاتف للتجربة.' : 'Please enter a test phone number.');
+            setTestSendNotice(isAr ? 'الرجاء اختيار أو إدخال رقم معتمد للتجربة.' : 'Please select or enter an approved test number.');
             return;
         }
         const formatted = formatWhatsAppPhone(phone);
+        const isApproved = approvedTestNumbers.some(n => formatWhatsAppPhone(n) === formatted);
+        if (!isApproved) {
+            setTestSendNotice(
+                isAr
+                    ? `عذراً: الإرسال التجريبي مقيد بالأرقام المعتمدة للإدارة فقط (${approvedTestNumbers.join(' ، ')}).`
+                    : `Restricted: Quick test is limited to approved admin numbers only (${approvedTestNumbers.join(', ')}).`
+            );
+            return;
+        }
+        if (!window.confirm(
+            isAr
+                ? `تأكيد إرسال رسالة تجريبية إلى الرقم المعتمد ${formatted}؟`
+                : `Confirm sending a test WhatsApp message to approved number ${formatted}?`
+        )) {
+            return;
+        }
+        const entry = { phone: formatted, at: new Date().toLocaleTimeString(isAr ? 'ar-BH' : 'en-US') };
+        const nextLog = [entry, ...testSendLog].slice(0, 10);
+        setTestSendLog(nextLog);
+        try {
+            localStorage.setItem('oms_wa_test_send_log', JSON.stringify(nextLog));
+        } catch {}
         const encodedText = encodeURIComponent(livePreviewText);
         window.open(`https://wa.me/${formatted}?text=${encodedText}`, '_blank');
     };
@@ -706,28 +750,48 @@ const MarketingScreen: React.FC = () => {
                             </div>
                         </div>
 
-                        {/* Direct Fast Test WhatsApp Number */}
-                        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60">
-                            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                                {isAr ? 'إرسال تجريبي سريع لرقم محدد:' : 'Quick Test to Single Phone:'}
-                            </label>
+                        {/* Direct Fast Test WhatsApp Number (Restricted to Approved Admin Numbers) */}
+                        <div className="p-3.5 bg-slate-50 dark:bg-slate-800/40 rounded-xl border border-slate-200 dark:border-slate-700/60 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                    {isAr ? 'إرسال تجريبي سريع (مقيّد بالأرقام المعتمدة للإدارة):' : 'Quick Test (Approved Admin Numbers Only):'}
+                                </label>
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                                    {isAr ? 'محمي' : 'Restricted'}
+                                </span>
+                            </div>
                             <div className="flex gap-2">
-                                <input
-                                    type="text"
+                                <select
                                     value={testPhoneNumber}
-                                    onChange={e => setTestPhoneNumber(e.target.value)}
-                                    placeholder={isAr ? 'مثال: 97339000000 أو 39000000' : 'e.g. 97339000000'}
+                                    onChange={e => { setTestPhoneNumber(e.target.value); setTestSendNotice(null); }}
+                                    dir="ltr"
                                     className="flex-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs rounded-xl p-2.5 font-mono text-slate-900 dark:text-white"
-                                />
+                                >
+                                    <option value="">{isAr ? '— اختر رقماً معتمداً —' : '— Select approved number —'}</option>
+                                    {approvedTestNumbers.map(num => (
+                                        <option key={num} value={num}>{num}</option>
+                                    ))}
+                                </select>
                                 <button
                                     type="button"
                                     onClick={handleSendDirectTest}
-                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shadow-xs"
+                                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer"
                                 >
                                     <ExternalLink className="w-3.5 h-3.5" />
                                     <span>{isAr ? 'تجربة الآن' : 'Test Send'}</span>
                                 </button>
                             </div>
+                            {testSendNotice && (
+                                <p className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                                    {testSendNotice}
+                                </p>
+                            )}
+                            {testSendLog.length > 0 && (
+                                <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                                    {isAr ? 'آخر إرسال تجريبي:' : 'Last test send:'}{' '}
+                                    <span dir="ltr" className="font-mono font-bold">{testSendLog[0].phone}</span> ({testSendLog[0].at})
+                                </p>
+                            )}
                         </div>
 
                     </div>

@@ -675,6 +675,7 @@ const PosScreen: React.FC = () => {
       const warrantyEndDate = computeWarrantyEndDate(orderDateIso, warrantyMonths) || undefined;
       return {
         productId: item.product.id,
+        name: item.product.name,
         quantity: item.quantity,
         price: item.product.salePrice,
         vatPercent: isVatEnabled ? vatPercent : 0,

@@ -142,7 +142,7 @@ const RequestsScreen: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h3 className="text-2xl sm:text-3xl font-bold text-text-primary dark:text-dark-text-primary">
-                        {t('requests.title')}
+                        {isAr ? 'الطلبات الواردة' : (t('requests.title') || 'Incoming Requests')}
                     </h3>
                     <p className="text-xs sm:text-sm text-text-secondary dark:text-dark-text-secondary mt-1">
                         {t('requests.subtitle') || (isAr ? 'إدارة طلبات العملاء الواردة وتسجيل طلبات الأصناف غير المتوفرة في المخزون' : 'Manage incoming customer requests and out-of-stock special item requests')}

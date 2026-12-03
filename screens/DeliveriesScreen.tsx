@@ -104,7 +104,7 @@ const DeliveriesScreen: React.FC = () => {
 
   // Helper getters
   const getOrder = (orderId: string) => orders.find(s => s.id === orderId);
-  const getOrderNumber = (orderId: string) => getOrder(orderId)?.orderNumber || 'N/A';
+  const getOrderNumber = (orderId: string) => getOrder(orderId)?.orderNumber || (isAr ? 'طلب غير مرتبط' : 'Unlinked Order');
   const getCustomer = (customerId: string) => customers.find(c => c.id === customerId);
   const getDriver = (driverId?: string) => drivers.find(d => d.id === driverId);
 
