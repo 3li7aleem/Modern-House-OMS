@@ -403,7 +403,7 @@ export const PublicInvoiceScreen: React.FC = () => {
     if (!orderData && !orderId) return;
     const verifyUrl = orderData
       ? buildOrderVerificationUrl(orderData, ctxCustomers, ctxProducts)
-      : `https://modern-house-oms.vercel.app/?invoice=${encodeURIComponent(orderId)}`;
+      : `https://www.modernhousebh.shop/?invoice=${encodeURIComponent(orderId)}`;
     let savedLogo: string | undefined;
     try {
       savedLogo = localStorage.getItem('settings:logoUrl') || undefined;

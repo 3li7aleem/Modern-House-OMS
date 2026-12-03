@@ -619,7 +619,7 @@ const SettingsScreen: React.FC = () => {
                       <div className="flex items-center gap-2">
                         <button 
                           type="button" 
-                          onClick={() => updateInvoiceSettings({ publicServerUrl: 'https://modern-house-oms.vercel.app' })}
+                          onClick={() => updateInvoiceSettings({ publicServerUrl: 'https://www.modernhousebh.shop' })}
                           className="text-[11px] text-amber-500 hover:underline font-bold"
                         >
                           {isAr ? 'السحابة الرسمية' : 'Cloud URL'}
@@ -638,14 +638,14 @@ const SettingsScreen: React.FC = () => {
                       type="url" 
                       value={settings.invoiceSettings?.publicServerUrl ?? ''} 
                       onChange={e => updateInvoiceSettings({ publicServerUrl: e.target.value })}
-                      placeholder="https://modern-house-oms.vercel.app"
+                      placeholder="https://www.modernhousebh.shop"
                       className="bg-background border border-border text-text-primary text-xs rounded-xl focus:ring-primary focus:border-primary block w-full p-2.5 dark:bg-dark-background dark:border-dark-border dark:text-white font-mono"
                     />
                     <span className="text-[10px] text-text-secondary dark:text-dark-text-secondary mt-1 block">
                       {isAr 
                         ? 'مسار الفاتورة يولد تلقائياً: ' 
                         : 'Generated path: '} 
-                      <code className="text-amber-500 font-mono">{`${(settings.invoiceSettings?.publicServerUrl && !settings.invoiceSettings.publicServerUrl.includes('trycloudflare.com')) ? settings.invoiceSettings.publicServerUrl : 'https://modern-house-oms.vercel.app'}/?v={code}`}</code>
+                      <code className="text-amber-500 font-mono">{`${(settings.invoiceSettings?.publicServerUrl && !settings.invoiceSettings.publicServerUrl.includes('trycloudflare.com')) ? settings.invoiceSettings.publicServerUrl : 'https://www.modernhousebh.shop'}/?v={code}`}</code>
                     </span>
                   </div>
                 </div>

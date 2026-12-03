@@ -19,7 +19,7 @@ function loadCryptoModule() {
     crypto: require('node:crypto').webcrypto,
     btoa: str => Buffer.from(str, 'binary').toString('base64'),
     atob: str => Buffer.from(str, 'base64').toString('binary'),
-    window: { location: { origin: 'https://modern-house-oms.vercel.app' } },
+    window: { location: { origin: 'https://www.modernhousebh.shop' } },
     encodeURIComponent,
     decodeURIComponent
   };
@@ -41,8 +41,8 @@ test('encryptInvoicePayload produces opaque token that decrypts cleanly with ver
     pm: 'BenefitPay'
   };
 
-  const url = mod.buildEncryptedVerificationUrl('https://modern-house-oms.vercel.app', payload);
-  assert.equal(url.startsWith('https://modern-house-oms.vercel.app/?verify=MH1.'), true);
+  const url = mod.buildEncryptedVerificationUrl('https://www.modernhousebh.shop', payload);
+  assert.equal(url.startsWith('https://www.modernhousebh.shop/?verify=MH1.'), true);
   assert.equal(url.includes('ORD-1020'), false);
   assert.equal(url.includes('محمد'), false);
 
@@ -80,9 +80,9 @@ test('decryptInvoicePayload rejects any tampered ciphertext or signature', () =>
 test('buildOrderVerificationUrl creates compact invoice+10char signed link and validates tampering', () => {
   const mod = loadCryptoModule();
   const order = { id: 'doc-1020', orderNumber: 'ORD-1020', total: 26.4 };
-  const url = mod.buildOrderVerificationUrl(order, [], [], 'https://modern-house-oms.vercel.app');
+  const url = mod.buildOrderVerificationUrl(order, [], [], 'https://www.modernhousebh.shop');
 
-  assert.match(url, /^https:\/\/modern-house-oms\.vercel\.app\/\?v=ORD-1020-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+  assert.match(url, /^https:\/\/www\.modernhousebh\.shop\/\?v=ORD-1020-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
   assert.equal(url.length < 70, true);
 
   const code = decodeURIComponent(url.split('?v=')[1]);

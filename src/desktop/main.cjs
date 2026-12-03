@@ -219,8 +219,8 @@ if (locked) app.whenReady().then(async () => {
     if (details.url.includes('firestore.googleapis.com') || details.url.includes('firebaseio.com')) {
       return callback({ cancel: false });
     }
-    // Allow Modern House Cloud Showroom / Version check
-    if (details.url.includes('modern-house-oms.vercel.app')) {
+    // Allow Modern House Cloud Showroom / Version check (custom domain + Vercel fallback)
+    if (details.url.includes('modernhousebh.shop') || details.url.includes('modern-house-oms.vercel.app')) {
       return callback({ cancel: false });
     }
     // Allow local tablet connections

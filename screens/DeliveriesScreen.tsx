@@ -3,7 +3,7 @@ import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useSettings } from '../contexts/SettingsContext';
 import { Delivery, Customer, Driver } from '../types';
-import { sendDeliveryAlertWhatsApp } from '../lib/whatsappService';
+import { sendDeliveryAlertWhatsApp, buildPublicOrderUrl } from '../lib/whatsappService';
 import DeliveryTrackingModal from '../components/deliveries/DeliveryTrackingModal';
 import PrintDeliveryNoteModal from '../components/deliveries/PrintDeliveryModal';
 import CreateDeliveryModal from '../components/deliveries/CreateDeliveryModal';
@@ -287,7 +287,7 @@ const DeliveriesScreen: React.FC = () => {
 
   // Get Digital Invoice Link
   const getInvoiceLink = (orderNumber: string) => {
-    return `https://modern-house-oms.vercel.app/?invoice=${encodeURIComponent(orderNumber)}`;
+    return buildPublicOrderUrl('invoice', orderNumber, settings.invoiceSettings?.publicServerUrl);
   };
 
   // WhatsApp Customer message (Branded with Digital Invoice & Modern House Store signature)

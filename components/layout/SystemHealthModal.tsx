@@ -39,11 +39,16 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
           setCloudStatus('connected');
         }
       }
-      // Ping cloud version manifest
-      const res = await fetch('https://modern-house-oms.vercel.app/version.json', { 
+      // Ping cloud version manifest (custom domain primary with Vercel fallback)
+      const res = await fetch('https://www.modernhousebh.shop/version.json', {
         method: 'GET',
         cache: 'no-store'
-      });
+      }).catch(() =>
+        fetch('https://modern-house-oms.vercel.app/version.json', {
+          method: 'GET',
+          cache: 'no-store'
+        })
+      );
       if (res.ok) {
         setCloudStatus('connected');
       } else {
@@ -134,12 +139,12 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
                   {isAr ? 'المزامنة السحابية (Vercel Cloud)' : 'Cloud Showroom Sync (Vercel)'}
                 </span>
                 <a 
-                  href="https://modern-house-oms.vercel.app" 
+                  href="https://www.modernhousebh.shop" 
                   target="_blank" 
                   rel="noreferrer" 
                   className="font-mono text-[11px] text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
                 >
-                  <span>modern-house-oms.vercel.app</span>
+                  <span>www.modernhousebh.shop</span>
                   <ExternalLink className="w-3 h-3" />
                 </a>
                 <p className="text-[10px] text-slate-400 mt-1">

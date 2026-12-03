@@ -56,7 +56,7 @@ export function renderWhatsAppTemplate(
   });
 }
 
-const DEFAULT_CLOUD_ORIGIN = 'https://modern-house-oms.vercel.app';
+const DEFAULT_CLOUD_ORIGIN = 'https://www.modernhousebh.shop';
 
 function isNonPublicOrigin(url?: string): boolean {
   const val = String(url || '').trim().toLowerCase();

@@ -72,14 +72,24 @@ const App: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
-    // Check for latest version
+    // Check for latest version on custom domain, Vercel web, or Electron desktop
     const currentAppVersion = APP_VERSION;
-    const checkUrl = typeof window !== 'undefined' && window.location.origin.includes('vercel.app')
-      ? '/version.json'
-      : 'https://modern-house-oms.vercel.app/version.json';
+    const isHostedWeb =
+      typeof window !== 'undefined' &&
+      (window.location.hostname.includes('modernhousebh.shop') ||
+        window.location.hostname.includes('vercel.app'));
+    const fetchManifest = (url: string) => fetch(url, { cache: 'no-store' }).then(res => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    });
 
-    fetch(checkUrl, { cache: 'no-store' })
-      .then(res => res.json())
+    const versionPromise = isHostedWeb
+      ? fetchManifest('/version.json')
+      : fetchManifest('https://www.modernhousebh.shop/version.json').catch(() =>
+          fetchManifest('https://modern-house-oms.vercel.app/version.json')
+        );
+
+    versionPromise
       .then(data => {
         if (data?.version && isNewerVersion(data.version, currentAppVersion)) {
           const dismissed = localStorage.getItem(`dismissed_update_${data.version}`);

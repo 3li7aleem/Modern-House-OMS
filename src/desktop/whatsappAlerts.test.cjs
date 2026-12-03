@@ -16,7 +16,7 @@ function loadWhatsAppModule() {
     exports: {},
     module: { exports: {} },
     window: {
-      location: { origin: 'https://modern-house-oms.vercel.app' },
+      location: { origin: 'https://www.modernhousebh.shop' },
       open: url => openedUrls.push(url)
     },
     localStorage: {

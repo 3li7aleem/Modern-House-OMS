@@ -110,10 +110,11 @@ test('resolvePublicOrigin binds localhost, 127.0.0.1, LAN, and tunnel origins to
     return sandbox.module.exports;
   };
 
-  assert.equal(loadWithOrigin('http://127.0.0.1:4180').resolvePublicOrigin(), 'https://modern-house-oms.vercel.app');
-  assert.equal(loadWithOrigin('http://localhost:5173').resolvePublicOrigin(), 'https://modern-house-oms.vercel.app');
-  assert.equal(loadWithOrigin('http://127.0.0.1:4180').resolvePublicOrigin('http://localhost:3050'), 'https://modern-house-oms.vercel.app');
-  assert.equal(loadWithOrigin('file://').resolvePublicOrigin('https://washer-lines-shop-shark.trycloudflare.com'), 'https://modern-house-oms.vercel.app');
+  assert.equal(loadWithOrigin('http://127.0.0.1:4180').resolvePublicOrigin(), 'https://www.modernhousebh.shop');
+  assert.equal(loadWithOrigin('http://localhost:5173').resolvePublicOrigin(), 'https://www.modernhousebh.shop');
+  assert.equal(loadWithOrigin('http://127.0.0.1:4180').resolvePublicOrigin('http://localhost:3050'), 'https://www.modernhousebh.shop');
+  assert.equal(loadWithOrigin('file://').resolvePublicOrigin('https://washer-lines-shop-shark.trycloudflare.com'), 'https://www.modernhousebh.shop');
+  assert.equal(loadWithOrigin('https://www.modernhousebh.shop').resolvePublicOrigin(), 'https://www.modernhousebh.shop');
   assert.equal(loadWithOrigin('https://modern-house-oms.vercel.app').resolvePublicOrigin(), 'https://modern-house-oms.vercel.app');
 });
 

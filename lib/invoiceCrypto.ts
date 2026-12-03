@@ -218,7 +218,7 @@ export function expandCompactVerificationOrder(compact: CompactVerificationPaylo
   };
 }
 
-const DEFAULT_CLOUD_ORIGIN = 'https://modern-house-oms.vercel.app';
+export const DEFAULT_CLOUD_ORIGIN = 'https://www.modernhousebh.shop';
 
 export function isNonPublicOrigin(url?: string): boolean {
   const val = String(url || '').trim().toLowerCase();

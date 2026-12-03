@@ -14,7 +14,7 @@ const { exec } = require('node:child_process');
 const DB_PATH = process.env.OMS_DATABASE_PATH || 'D:/oms/oms.sqlite';
 const STORE_NAME = 'مودرن هاوس للتجارة';
 const STORE_PHONE = '+973 35965477';
-const CLOUD_BASE_URL = 'https://modern-house-oms.vercel.app';
+const CLOUD_BASE_URL = 'https://www.modernhousebh.shop';
 
 let db = null;
 try {
