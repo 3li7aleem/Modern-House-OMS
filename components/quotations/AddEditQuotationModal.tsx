@@ -523,20 +523,22 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-[11px]">
-              <div>
-                <span className="text-slate-400 block">{isAr ? 'إجمالي التكلفة التقديرية' : 'Estimated Cost'}</span>
-                <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{formatCurrency(projectCost)}</span>
+            {(currentUser?.role === 'Admin' || currentUser?.role === 'Accountant' || currentUser?.role === 'Sales Manager') && (
+              <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-[11px]">
+                <div>
+                  <span className="text-slate-400 block">{isAr ? 'إجمالي التكلفة التقديرية' : 'Estimated Cost'}</span>
+                  <span className="font-bold font-mono text-slate-800 dark:text-slate-200">{formatCurrency(projectCost)}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">{isAr ? 'صافي الربح التقديري' : 'Estimated Profit'}</span>
+                  <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">{formatCurrency(netProjectProfit)}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block">{isAr ? 'هامش ربح المشروع' : 'Project Margin'}</span>
+                  <span className="font-bold font-mono text-[#14213D] dark:text-amber-400">{projectMarginPct}%</span>
+                </div>
               </div>
-              <div>
-                <span className="text-slate-400 block">{isAr ? 'صافي الربح التقديري' : 'Estimated Profit'}</span>
-                <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">{formatCurrency(netProjectProfit)}</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">{isAr ? 'هامش ربح المشروع' : 'Project Margin'}</span>
-                <span className="font-bold font-mono text-[#14213D] dark:text-amber-400">{projectMarginPct}%</span>
-              </div>
-            </div>
+            )}
 
             <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden bg-white dark:bg-slate-900">
               <div className="overflow-x-auto">

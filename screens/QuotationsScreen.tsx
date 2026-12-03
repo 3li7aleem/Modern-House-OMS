@@ -37,7 +37,8 @@ export const QuotationsScreen: React.FC = () => {
     deleteQuotation,
     convertQuotationToOrder,
     navigationFilter,
-    setNavigationFilter
+    setNavigationFilter,
+    currentUser
   } = useAppContext();
   const { language, formatCurrency, formatDate } = useTranslation();
   const isAr = language === 'ar';
@@ -585,22 +586,24 @@ export const QuotationsScreen: React.FC = () => {
                             <Printer className="w-4 h-4" />
                           </button>
 
-                          <button
-                            onClick={() => handleSendWhatsApp(quotation)}
-                            title={isAr ? 'إرسال عبر واتساب' : 'Send via WhatsApp'}
-                            className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition"
-                          >
-                            <MessageSquare className="w-4 h-4" />
-                          </button>
+                          {(currentUser?.role === 'Admin' || currentUser?.role === 'Sales Manager') && (
+                            <button
+                              onClick={() => handleSendWhatsApp(quotation)}
+                              title={isAr ? 'إرسال عبر واتساب' : 'Send via WhatsApp'}
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-lg transition cursor-pointer"
+                            >
+                              <MessageSquare className="w-4 h-4" />
+                            </button>
+                          )}
 
-                          {quotation.status !== 'Converted' && (
+                          {quotation.status !== 'Converted' && (currentUser?.role === 'Admin' || currentUser?.role === 'Sales Manager') && (
                             <>
                               <button
                                 type="button"
                                 disabled={convertingQuoteId === quotation.id}
                                 onClick={() => handleQuickConvert(quotation, 'none')}
                                 title={isAr ? 'تحويل بضغطة زر إلى فاتورة مبيعات وخصم المخزون' : '1-Click Convert to Sales Invoice'}
-                                className="px-2 py-1 text-[10px] font-bold text-white bg-[#14213D] hover:bg-[#1F2E4D] rounded-lg transition disabled:opacity-50"
+                                className="px-2 py-1 text-[10px] font-bold text-white bg-[#14213D] hover:bg-[#1F2E4D] rounded-lg transition disabled:opacity-50 cursor-pointer"
                               >
                                 {isAr ? 'فاتورة' : 'Invoice'}
                               </button>
@@ -609,7 +612,7 @@ export const QuotationsScreen: React.FC = () => {
                                 disabled={convertingQuoteId === quotation.id}
                                 onClick={() => handleQuickConvert(quotation, 'free')}
                                 title={isAr ? 'تحويل إلى فاتورة + أمر توصيل' : 'Convert to Invoice + Delivery'}
-                                className="px-2 py-1 text-[10px] font-bold text-amber-700 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-lg transition disabled:opacity-50"
+                                className="px-2 py-1 text-[10px] font-bold text-amber-700 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 rounded-lg transition disabled:opacity-50 cursor-pointer"
                               >
                                 {isAr ? '+ توصيل' : '+ Delivery'}
                               </button>

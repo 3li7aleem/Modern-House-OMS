@@ -54,7 +54,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
     language,
     formatCurrency
 }) => {
-    const { orders = [], products = [] } = useAppContext();
+    const { orders = [], products = [], currentUser } = useAppContext();
     const isAr = language === 'ar';
 
     const [customerId, setCustomerId] = useState('');
@@ -107,7 +107,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
             setBrandModel('');
             setSerialNumber('');
             setProblemDescription('');
-            setTechnicianName(employees[0]?.name || '');
+            setTechnicianName(currentUser?.name || employees[0]?.name || '');
             setPriority('Normal');
             setWarrantyStatus('Out of Warranty');
             setItems([{ description: '', cost: 0 }]);

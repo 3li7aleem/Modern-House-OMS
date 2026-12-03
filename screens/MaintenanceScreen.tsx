@@ -36,7 +36,8 @@ import { AiMaintenanceDiagnoseModal } from '../components/ai/AiMaintenanceDiagno
 import { Sparkles } from 'lucide-react';
 
 const MaintenanceScreen: React.FC = () => {
-  const { customers, employees, repairs, deleteRepair, addRepair, updateRepair, updateRepairStatus, navigationFilter, setNavigationFilter } = useAppContext();
+  const { customers, employees, repairs, deleteRepair, addRepair, updateRepair, updateRepairStatus, navigationFilter, setNavigationFilter, currentUser } = useAppContext();
+  const canViewMaintenanceTotals = currentUser?.role === 'Admin' || currentUser?.role === 'Accountant' || currentUser?.role === 'Sales Manager';
   const { t, language, formatDate, formatCurrency } = useTranslation();
   const isAr = language === 'ar';
 
@@ -335,19 +336,21 @@ const MaintenanceScreen: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between col-span-2 sm:col-span-1">
-          <div>
-            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-              {isAr ? 'إجمالي تكاليف الصيانة' : 'Total Value'}
-            </p>
-            <p className="text-xl font-black text-primary mt-1 font-mono">
-              {formatCurrency(stats.totalRevenue)}
-            </p>
+        {canViewMaintenanceTotals && (
+          <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm flex items-center justify-between col-span-2 sm:col-span-1">
+            <div>
+              <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                {isAr ? 'إجمالي تكاليف الصيانة' : 'Total Value'}
+              </p>
+              <p className="text-xl font-black text-primary mt-1 font-mono">
+                {formatCurrency(stats.totalRevenue)}
+              </p>
+            </div>
+            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <Coins className="w-5 h-5" />
+            </div>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-            <Coins className="w-5 h-5" />
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Main Container */}
@@ -603,19 +606,21 @@ const MaintenanceScreen: React.FC = () => {
                               <Edit className="w-4 h-4" />
                             </button>
 
-                            {/* Delete */}
-                            <button 
-                              type="button"
-                              className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition" 
-                              title={isAr ? 'حذف' : 'Delete'}
-                              onClick={() => {
-                                if (window.confirm(isAr ? 'هل أنت متأكد من حذف إيصال الصيانة هذا؟' : 'Are you sure you want to delete this repair invoice?')) {
-                                  deleteRepair(repair.id);
-                                }
-                              }}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            {/* Delete (Admin only) */}
+                            {currentUser?.role === 'Admin' && (
+                              <button 
+                                type="button"
+                                className="p-1.5 text-slate-500 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/30 rounded-lg transition cursor-pointer" 
+                                title={isAr ? 'حذف' : 'Delete'}
+                                onClick={() => {
+                                  if (window.confirm(isAr ? 'هل أنت متأكد من حذف إيصال الصيانة هذا؟' : 'Are you sure you want to delete this repair invoice?')) {
+                                    deleteRepair(repair.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
                           </div>
                         </td>
                       </tr>

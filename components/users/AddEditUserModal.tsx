@@ -107,7 +107,7 @@ const AddEditUserModal: React.FC<AddEditUserModalProps> = ({ onClose, onSave, us
   
   const [activeTab, setActiveTab] = useState<'info' | 'permissions'>('info');
   const [showPassword, setShowPassword] = useState(false);
-  const [showPin, setShowPin] = useState(true);
+  const [showPin, setShowPin] = useState(false);
 
   const [userData, setUserData] = useState<Partial<Omit<User, 'id'> & { password?: string }>>({
     name: '',
@@ -132,8 +132,8 @@ const AddEditUserModal: React.FC<AddEditUserModalProps> = ({ onClose, onSave, us
         pin: userToEdit.pin || '',
       });
     } else {
-      // Generate default 4-digit PIN for new user
-      const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+      // Generate default 6-digit PIN for new user
+      const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
       setUserData(prev => ({ ...prev, pin: randomPin }));
     }
   }, [userToEdit]);
@@ -153,7 +153,7 @@ const AddEditUserModal: React.FC<AddEditUserModalProps> = ({ onClose, onSave, us
   };
 
   const handleGeneratePin = () => {
-    const randomPin = Math.floor(1000 + Math.random() * 9000).toString();
+    const randomPin = Math.floor(100000 + Math.random() * 900000).toString();
     setUserData(prev => ({ ...prev, pin: randomPin }));
   };
 

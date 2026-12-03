@@ -499,5 +499,23 @@ export const UserService = {
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, `users/${id}`);
     }
+  },
+  findByPin: async (pin: string): Promise<User | null> => {
+    try {
+      const cleanPin = String(pin ?? '').trim();
+      if (!cleanPin) return null;
+      const snap = await getDocs(collection(db, 'users'));
+      for (const docSnap of snap.docs) {
+        const u = convertDoc<User>(docSnap);
+        const storedPin = String((u as any).pin ?? '').trim();
+        if (storedPin === cleanPin && u.status === 'Active') {
+          return u;
+        }
+      }
+      return null;
+    } catch (error) {
+      console.warn('UserService.findByPin failed:', error);
+      return null;
+    }
   }
 };

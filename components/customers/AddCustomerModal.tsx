@@ -79,12 +79,29 @@ const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
         notes: customerToEdit.notes || '',
       });
 
-      // Try to parse existing address if it was combined
-      if (customerToEdit.address) {
-        setAddressComponents(prev => ({
-          ...prev,
-          area: customerToEdit.region || '',
-        }));
+      // Parse existing combined Bahrain address back into structured fields so editing never wipes it
+      const rawAddr = customerToEdit.address || '';
+      const extractField = (pattern: RegExp) => {
+        const m = rawAddr.match(pattern);
+        return m && m[1] ? m[1].trim() : '';
+      };
+      const parsedFlat = extractField(/(?:شقة\/محل|شقة|Flat\/Shop|Flat)\s+([^,،]+)/i);
+      const parsedBuilding = extractField(/(?:مبنى|Bldg|Building)\s+([^,،]+)/i);
+      const parsedRoad = extractField(/(?:طريق|Road)\s+([^,،]+)/i);
+      const parsedBlock = extractField(/(?:مجمع|Block)\s+([^,،]+)/i);
+      const parsedAreaFromAddr = extractField(/(?:المنطقة|Area)\s*:\s*([^,،]+)/i);
+      const resolvedArea = customerToEdit.region || parsedAreaFromAddr || '';
+      const isPresetArea = !resolvedArea || BAHRAIN_AREAS.includes(resolvedArea);
+
+      setAddressComponents({
+        flat: parsedFlat,
+        building: parsedBuilding,
+        road: parsedRoad,
+        block: parsedBlock,
+        area: isPresetArea ? resolvedArea : 'OTHER',
+      });
+      if (!isPresetArea) {
+        setCustomArea(resolvedArea);
       }
     }
   }, [customerToEdit]);

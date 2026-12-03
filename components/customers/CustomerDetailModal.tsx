@@ -49,7 +49,8 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
   onEditCustomer
 }) => {
   const { t, formatDate, formatCurrency, language } = useTranslation();
-  const { orders, products, quotations, repairs, updateCustomerLoyalty } = useAppContext();
+  const { orders, products, quotations, repairs, updateCustomerLoyalty, currentUser } = useAppContext();
+  const canManageCustomerPromo = currentUser?.role === 'Admin' || currentUser?.role === 'Sales Manager';
 
   const [activeTab, setActiveTab] = useState<'overview' | 'orders' | 'quotations' | 'repairs'>('overview');
   const [orderToPrint, setOrderToPrint] = useState<Order | null>(null);
@@ -222,13 +223,15 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
                   {customer.loyaltyPoints || 0} <span className="text-[11px] font-normal text-amber-700 dark:text-amber-300">({formatCurrency(((customer.loyaltyPoints || 0) * 0.1))})</span>
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleAddBonusPoints}
-                className="mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 hover:underline text-start"
-              >
-                {language === 'ar' ? '+ منح مكافأة نقاط' : '+ Reward Points'}
-              </button>
+              {canManageCustomerPromo && (
+                <button
+                  type="button"
+                  onClick={handleAddBonusPoints}
+                  className="mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-300 hover:underline text-start cursor-pointer"
+                >
+                  {language === 'ar' ? '+ منح مكافأة نقاط' : '+ Reward Points'}
+                </button>
+              )}
             </div>
 
             <div className="p-3 bg-card dark:bg-dark-card rounded-xl border border-border dark:border-dark-border">
@@ -241,21 +244,24 @@ const CustomerDetailModal: React.FC<CustomerDetailModalProps> = ({
             </div>
 
             <div className="p-2 sm:p-3 bg-card dark:bg-dark-card rounded-xl border border-border dark:border-dark-border flex items-center justify-between gap-1.5">
-              <a
-                href={whatsAppUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold transition shadow-sm"
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                <span>{language === 'ar' ? 'واتساب' : 'WhatsApp'}</span>
-              </a>
+              {canManageCustomerPromo && (
+                <a
+                  href={whatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold transition shadow-sm"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>{language === 'ar' ? 'واتساب' : 'WhatsApp'}</span>
+                </a>
+              )}
               <a
                 href={`tel:${customer.phone}`}
-                className="inline-flex items-center justify-center p-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition shadow-sm"
+                className={`${canManageCustomerPromo ? '' : 'flex-1 gap-1.5 px-2'} inline-flex items-center justify-center py-2 px-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition shadow-sm`}
                 title={language === 'ar' ? 'اتصال هاتفي' : 'Phone Call'}
               >
                 <Phone className="w-3.5 h-3.5" />
+                {!canManageCustomerPromo && <span>{language === 'ar' ? 'اتصال' : 'Call'}</span>}
               </a>
             </div>
           </div>

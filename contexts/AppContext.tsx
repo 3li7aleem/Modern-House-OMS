@@ -495,8 +495,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return user;
     }
 
-    // Look for matching user in loaded users list
-    let matchedUser = users.find(u => u.pin === cleanPin && u.status === 'Active');
+    // Look for matching user in loaded users list (strict string comparison preserves leading zeros like '000000')
+    let matchedUser = users.find(u => String(u.pin ?? '').trim() === cleanPin && u.status === 'Active');
+
+    // If not found in memory (e.g. logged-out web session where users[] is empty), query Firestore directly
+    if (!matchedUser && typeof (UserService as any).findByPin === 'function') {
+      try {
+        const fetched = await (UserService as any).findByPin(cleanPin);
+        if (fetched) matchedUser = fetched;
+      } catch (e) {
+        console.warn('Firestore PIN lookup fallback failed:', e);
+      }
+    }
     
     // If users list might not be populated or offline fallback for Admin PINs ('202600' 6-digit / legacy '1234')
     if (!matchedUser && (cleanPin === '202600' || cleanPin === '1234')) {
@@ -892,8 +902,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const addCustomer = async (newCustomerData: Omit<Customer, 'id' | 'joinDate'>) => {
       try {
-          const data = await CustomerService.add({ ...newCustomerData, joinDate: new Date().toISOString() } as any);
-          setCustomers(prev => [...prev, data]);
+          const payload = { ...newCustomerData, joinDate: new Date().toISOString() };
+          const data = await CustomerService.add(payload as any);
+          if (data?.id) {
+              setCustomers(prev => prev.some(c => c.id === data.id) ? prev : [{ ...payload, ...data } as Customer, ...prev]);
+          }
           return data.id;
       } catch (e) { console.error("Failed to add customer", e); throw e; }
   };
@@ -906,6 +919,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteCustomer = async (customerId: string) => {
       try {
           await CustomerService.delete(customerId);
+          setCustomers(prev => prev.filter(c => c.id !== customerId));
       } catch (e) { console.error("Failed to delete customer", e); throw e; }
   };
   const addExpense = async (newExpenseData: Omit<Expense, 'id'>) => {

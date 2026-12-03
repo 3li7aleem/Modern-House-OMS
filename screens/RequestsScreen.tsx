@@ -11,7 +11,7 @@ import { Edit, Trash2, Printer, Eye, MessageSquare, Plus, Search, PackageX } fro
 type RequestFilter = 'all' | 'out_of_stock' | 'Pending' | 'Processing' | 'Completed';
 
 const RequestsScreen: React.FC = () => {
-    const { requests, products, updateRequestStatus, addOrder, selectedItemId, setSelectedItemId, deleteRequest, updateRequest, addRequest } = useAppContext();
+    const { requests, products, updateRequestStatus, addOrder, selectedItemId, setSelectedItemId, deleteRequest, updateRequest, addRequest, currentUser } = useAppContext();
     const { t, formatDate, formatNumber, language } = useTranslation();
     const isAr = language === 'ar';
 
@@ -305,13 +305,15 @@ const RequestsScreen: React.FC = () => {
                                                 >
                                                     <MessageSquare className="w-4 h-4" />
                                                 </button>
-                                                <button
-                                                    onClick={() => handleDeleteRequest(request)}
-                                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors"
-                                                    title={t('general.delete') || 'Delete'}
-                                                >
-                                                    <Trash2 className="w-4 h-4" />
-                                                </button>
+                                                {currentUser?.role === 'Admin' && (
+                                                    <button
+                                                        onClick={() => handleDeleteRequest(request)}
+                                                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors cursor-pointer"
+                                                        title={t('general.delete') || 'Delete'}
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                )}
                                                 {request.status === 'Pending' && (
                                                     <button
                                                         onClick={() => handleApproveRequest(request)}

@@ -55,7 +55,7 @@ const STATUS_SELECT_STYLES: Record<Order['status'], string> = {
 const ORDERS_PAGE_SIZE = 25;
 
 const OrdersScreen: React.FC = () => {
-  const { orders, customers, employees, addOrder, updateOrder, updateOrderStatus, products, deleteOrder, isAdmin, globalSearchQuery, navigationFilter, setNavigationFilter } = useAppContext();
+  const { orders, customers, employees, addOrder, updateOrder, updateOrderStatus, products, deleteOrder, isAdmin, currentUser, globalSearchQuery, navigationFilter, setNavigationFilter } = useAppContext();
   const { t, formatCurrency, formatDate, formatTime, formatNumber } = useTranslation();
   const { settings, whatsAppSettings } = useSettings();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -98,18 +98,25 @@ const OrdersScreen: React.FC = () => {
         }
   }, [globalSearchQuery]);
 
+  const canViewFinancials = currentUser?.role === 'Admin' || currentUser?.role === 'Accountant' || currentUser?.role === 'Sales Manager';
+
+  const scopedOrders = useMemo(() => {
+    if (canViewFinancials || !currentUser?.id) return orders;
+    return orders.filter(o => o.employeeId === currentUser.id);
+  }, [orders, canViewFinancials, currentUser?.id]);
+
   const todayStats = useMemo(() => {
     const todayStr = new Date().toDateString();
-    const list = orders.filter(o => o.status !== 'Cancelled' && new Date(o.date).toDateString() === todayStr);
+    const list = scopedOrders.filter(o => o.status !== 'Cancelled' && new Date(o.date).toDateString() === todayStr);
     return {
       revenue: list.reduce((sum, o) => sum + (o.total || 0), 0),
       count: list.length,
     };
-  }, [orders]);
+  }, [scopedOrders]);
 
   const monthStats = useMemo(() => {
     const today = new Date();
-    const list = orders.filter(o => {
+    const list = scopedOrders.filter(o => {
       if (o.status === 'Cancelled') return false;
       const d = new Date(o.date);
       return d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
@@ -118,11 +125,11 @@ const OrdersScreen: React.FC = () => {
       revenue: list.reduce((sum, o) => sum + (o.total || 0), 0),
       count: list.length,
     };
-  }, [orders]);
+  }, [scopedOrders]);
 
   const pendingOrdersCount = useMemo(
-    () => orders.filter(o => (o.status || 'Completed') === 'Pending').length,
-    [orders]
+    () => scopedOrders.filter(o => (o.status || 'Completed') === 'Pending').length,
+    [scopedOrders]
   );
 
   const { language } = useTranslation();
@@ -154,7 +161,7 @@ const OrdersScreen: React.FC = () => {
     weekStart.setDate(now.getDate() - 7);
     weekStart.setHours(0, 0, 0, 0);
 
-    return orders.filter(order => {
+    return scopedOrders.filter(order => {
       if (paymentFilter !== 'ALL' && order.paymentMethod !== paymentFilter) return false;
 
       if (dateFilter !== 'all') {
@@ -366,18 +373,10 @@ const OrdersScreen: React.FC = () => {
   };
 
   const handlePrintClick = (order: Order) => {
-    if (!isAdmin()) {
-      alert(t('general.admin_required') || 'This action requires the manager user privileges.');
-      return;
-    }
     setOrderToPrint(order);
   };
 
   const handleDetailsClick = (order: Order) => {
-    if (!isAdmin()) {
-      alert(t('general.admin_required') || 'This action requires the manager user privileges.');
-      return;
-    }
     setOrderToView(order);
   };
 
@@ -571,7 +570,8 @@ const OrdersScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* 4 Summary KPI Cards */}
+      {/* Summary KPI Cards (Financial revenue cards restricted to Admin / Manager / Accountant) */}
+      {canViewFinancials && (
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         <div className="bg-white dark:bg-slate-800 shadow-sm rounded-2xl p-4 flex items-center gap-3.5 border border-slate-200/80 dark:border-slate-700/80">
           <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl dark:bg-blue-900/30 dark:text-blue-400 shrink-0">
@@ -639,6 +639,7 @@ const OrdersScreen: React.FC = () => {
           </div>
         </button>
       </div>
+      )}
 
       {/* Filters, Search & Quick Controls */}
       <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm p-4 space-y-3">
@@ -889,14 +890,16 @@ const OrdersScreen: React.FC = () => {
                     >
                       <Eye className="w-4 h-4" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEditClick(order)}
-                      className="p-1.5 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg cursor-pointer"
-                      title={t('general.edit') || 'Edit'}
-                    >
-                      <Edit className="w-4 h-4" />
-                    </button>
+                    {isAdmin() && (
+                      <button
+                        type="button"
+                        onClick={() => handleEditClick(order)}
+                        className="p-1.5 text-blue-600 bg-blue-50 dark:bg-blue-950/30 rounded-lg cursor-pointer"
+                        title={t('general.edit') || 'Edit'}
+                      >
+                        <Edit className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -935,7 +938,7 @@ const OrdersScreen: React.FC = () => {
                   </button>
                 </th>
                 <th scope="col" className="px-4 py-3.5">{t('orders.table.discount')}</th>
-                <th scope="col" className="px-4 py-3.5">{t('orders.table.net_profit')}</th>
+                {canViewFinancials && <th scope="col" className="px-4 py-3.5">{t('orders.table.net_profit')}</th>}
                 <th scope="col" className="px-4 py-3.5">{t('orders.table.payment')}</th>
                 <th scope="col" className="px-3 py-3.5 text-center">{isAr ? 'الحالة' : 'Status'}</th>
                 <th scope="col" className="px-4 py-3.5 text-center">{t('orders.table.actions')}</th>
@@ -1014,9 +1017,11 @@ const OrdersScreen: React.FC = () => {
                           <span className="text-slate-300 dark:text-slate-600">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap tabular-nums">
-                        {formatCurrency(calculateOrderProfit(order))}
-                      </td>
+                      {canViewFinancials && (
+                        <td className="px-4 py-3.5 font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap tabular-nums">
+                          {formatCurrency(calculateOrderProfit(order))}
+                        </td>
+                      )}
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
                           className={`px-2.5 py-0.5 inline-flex text-[11px] font-bold rounded-full ${
@@ -1073,14 +1078,16 @@ const OrdersScreen: React.FC = () => {
                           >
                             <Eye className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEditClick(order)}
-                            className="p-1.5 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer"
-                            title={t('general.edit') || 'Edit'}
-                          >
-                            <Edit className="w-4 h-4" />
-                          </button>
+                          {isAdmin() && (
+                            <button
+                              type="button"
+                              onClick={() => handleEditClick(order)}
+                              className="p-1.5 text-blue-500 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded-lg transition-colors cursor-pointer"
+                              title={t('general.edit') || 'Edit'}
+                            >
+                              <Edit className="w-4 h-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handlePrintClick(order)}
@@ -1089,14 +1096,16 @@ const OrdersScreen: React.FC = () => {
                           >
                             <Printer className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteOrder(order)}
-                            className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors cursor-pointer"
-                            title={t('general.delete') || 'Delete'}
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          {isAdmin() && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOrder(order)}
+                              className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors cursor-pointer"
+                              title={t('general.delete') || 'Delete'}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
