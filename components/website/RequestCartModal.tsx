@@ -19,7 +19,7 @@ interface RequestCartModalProps {
   setCart: React.Dispatch<React.SetStateAction<{ [productId: string]: number }>>;
 }
 
-const DELIVERY_FEE = 2;
+const DELIVERY_FEE = 0;
 
 const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSubmit, setCart }) => {
   const { products } = useAppContext();
@@ -325,7 +325,7 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                           }`}
                         >
                           <Truck className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'توصيل (+2 د.ب)' : 'Delivery (+2)'}</span>
+                          <span>{isAr ? 'توصيل مجاني' : 'Free Delivery'}</span>
                         </button>
                         <button
                           type="button"
@@ -429,7 +429,9 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                     <div className="space-y-0.5">
                       <span className="text-slate-400 block">
                         {isAr ? `المجموع الفرعي: ${formatCurrency(subtotal)}` : `Subtotal: ${formatCurrency(subtotal)}`}
-                        {deliveryFee > 0 ? (isAr ? ` + التوصيل: ${formatCurrency(deliveryFee)}` : ` + Delivery: ${formatCurrency(deliveryFee)}`) : ''}
+                        {deliveryMethod === 'delivery'
+                          ? (isAr ? ' • التوصيل: مجاني' : ' • Delivery: Free')
+                          : ''}
                       </span>
                       <span className="text-[11px] text-amber-300 font-bold">
                         {isAr ? 'سيصل طلبك مباشرة إلى نظام مبيعات مودرن هاوس' : 'Order sent directly to Modern House Sales'}

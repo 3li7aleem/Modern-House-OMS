@@ -1,8 +1,8 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { 
   LogIn, LayoutDashboard, ShoppingBag, 
-  Sparkles, KeyRound, CheckCircle2, ShieldCheck, Truck, 
-  Ruler, Phone, MapPin, MessageCircle, 
+  KeyRound, CheckCircle2, ShieldCheck, Truck, 
+  Phone, MapPin, MessageCircle, 
   Search, Eye, Package, Award, Sun, Moon, X, Plus, Minus,
   Clock, ArrowUpDown, ChevronDown, Check
 } from "lucide-react";
@@ -456,26 +456,20 @@ const WebsiteScreen: React.FC = () => {
         <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
 
         <div className="container mx-auto px-4 sm:px-6 relative z-10 text-center max-w-4xl">
-          {/* Badge */}
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-black bg-amber-500/15 text-amber-300 border border-amber-500/30 backdrop-blur-md mb-6 shadow-lg">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{isAr ? 'مودرن هاوس للتجارة — المتجر الرسمي في مملكة البحرين' : 'Modern House for Trading — Official Store in Bahrain'}</span>
-          </div>
-
           {/* Main Title */}
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-tight text-white mb-6">
             {isAr ? (
               <>
-                أرقى المطابخ العصرية الفاخرة<br />
+                أرقى الأجهزة البلت إن المتطورة<br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
-                  والأجهزة البلت إن المتطورة
+                  وتجهيزات المطابخ العصرية
                 </span>
               </>
             ) : (
               <>
-                Luxury Modern Kitchens &<br />
+                Premium Built-in Appliances &<br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
-                  Premium Built-in Appliances
+                  Modern Kitchen Equipment
                 </span>
               </>
             )}
@@ -484,8 +478,8 @@ const WebsiteScreen: React.FC = () => {
           {/* Subtitle */}
           <p className="text-sm sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8 font-normal">
             {isAr 
-              ? 'تسوق مباشرة من تشكيلة المعرض لأفران وشفاطات ومسطحات البلت إن وأحواض النانو الألمانية وإكسسوارات المطابخ، مع توصيل سريع لجميع مناطق البحرين وضمان معتمد.'
-              : 'Shop directly from our showroom collection of built-in ovens, hoods, hobs, German nano sinks, and kitchen accessories with fast Bahrain-wide delivery and certified warranty.'}
+              ? 'تسوق مباشرة من تشكيلة المعرض لأفران وشفاطات ومسطحات البلت إن وأحواض النانو الألمانية وإكسسوارات المطابخ، مع توصيل مجاني لجميع مناطق البحرين وضمان معتمد.'
+              : 'Shop directly from our showroom collection of built-in ovens, hoods, hobs, German nano sinks, and kitchen accessories with free Bahrain-wide delivery and certified warranty.'}
           </p>
 
           {/* Action Buttons */}
@@ -500,26 +494,26 @@ const WebsiteScreen: React.FC = () => {
             </button>
 
             <a
-              href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%AD%D8%AC%D8%B2%20%D9%85%D9%88%D8%B9%D8%AF%20%D8%A7%D8%B3%D8%AA%D8%B4%D8%A7%D8%B1%D8%A9%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%85%D8%B7%D8%A8%D8%AE%20%D9%85%D8%B9%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3"
+              href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D9%85%D9%86%D8%AA%D8%AC%D8%A7%D8%AA%20%D9%88%D8%A3%D8%AC%D9%87%D8%B2%D8%A9%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3"
               target="_blank"
               rel="noreferrer"
               className="px-6 sm:px-8 py-3.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm border border-white/20 backdrop-blur-sm transition flex items-center gap-2"
             >
               <MessageCircle className="w-4 h-4 text-emerald-400" />
-              <span>{isAr ? 'احجز تصميم مطبخ 3D' : 'Request 3D Kitchen Design'}</span>
+              <span>{isAr ? 'تواصل معنا عبر واتساب' : 'Contact Us on WhatsApp'}</span>
             </a>
           </div>
         </div>
       </section>
 
       {/* ============================================================== */}
-      {/* 3. SHOWROOM VALUE PILLARS (4 GUARANTEES)                       */}
+      {/* 3. SHOWROOM VALUE PILLARS (3 GUARANTEES)                       */}
       {/* ============================================================== */}
-      <section id="guarantees" className="py-8 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
+      <section id="guarantees" className="py-6 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
         <div className="container mx-auto px-4 sm:px-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 text-center max-w-4xl mx-auto">
             
-            <div className="space-y-1.5 p-3">
+            <div className="space-y-1.5 p-2.5">
               <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                 <ShieldCheck className="w-5 h-5" />
               </div>
@@ -531,31 +525,19 @@ const WebsiteScreen: React.FC = () => {
               </p>
             </div>
 
-            <div className="space-y-1.5 p-3">
-              <div className="w-10 h-10 mx-auto rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <Ruler className="w-5 h-5" />
-              </div>
-              <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                {isAr ? 'تصميم ثلاثي الأبعاد 3D' : 'Custom 3D Design'}
-              </h4>
-              <p className="text-[11px] text-slate-500">
-                {isAr ? 'مقايسة وتخطيط دقيق لمطبخ أحلامك' : 'Tailored spatial layout & 3D render'}
-              </p>
-            </div>
-
-            <div className="space-y-1.5 p-3">
+            <div className="space-y-1.5 p-2.5">
               <div className="w-10 h-10 mx-auto rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                 <Truck className="w-5 h-5" />
               </div>
               <h4 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                {isAr ? 'توصيل وتركيب احترافي' : 'Expert Installation'}
+                {isAr ? 'توصيل مجاني' : 'Free Delivery'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'توصيل لجميع مناطق البحرين بـ 2 د.ب' : 'Bahrain-wide delivery & installation'}
+                {isAr ? 'توصيل مجاني لجميع مناطق البحرين' : 'Free delivery across all of Bahrain'}
               </p>
             </div>
 
-            <div className="space-y-1.5 p-3">
+            <div className="space-y-1.5 p-2.5">
               <div className="w-10 h-10 mx-auto rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 flex items-center justify-center">
                 <Award className="w-5 h-5" />
               </div>
@@ -741,41 +723,35 @@ const WebsiteScreen: React.FC = () => {
       </main>
 
       {/* ============================================================== */}
-      {/* 5. SHOWROOM FOOTER & LOCATION INFO (CUSTOMER-ONLY)             */}
+      {/* 5. COMPACT SHOWROOM FOOTER & LOCATION INFO (CUSTOMER-ONLY)     */}
       {/* ============================================================== */}
-      <footer id="contact" className="bg-slate-950 text-white pt-16 pb-24 sm:pb-14 border-t border-slate-900">
-        <div className="container mx-auto px-6 grid grid-cols-1 md:grid-cols-12 gap-10">
+      <footer id="contact" className="bg-slate-950 text-white py-8 sm:py-9 border-t border-slate-900">
+        <div className="container mx-auto px-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           
-          <div className="md:col-span-5 space-y-4">
-            <Logo className="h-10 w-auto" showText={true} textColorClass="text-white" />
-            <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
+          <div className="md:col-span-5 space-y-2">
+            <Logo className="h-8 w-auto justify-start" showText={true} textColorClass="text-white" />
+            <p className="text-[11px] text-slate-400 leading-relaxed max-w-sm">
               {isAr 
-                ? 'مودرن هاوس للتجارة — رواد تصميم وتفصيل المطابخ الفاخرة وأحدث أجهزة البلت إن وأحواض النانو في مملكة البحرين.' 
-                : 'Modern House for Trading — Pioneers in luxury custom kitchens, built-in appliances, and designer sinks in Bahrain.'}
+                ? 'مودرن هاوس للتجارة — أحدث أجهزة البلت إن وأحواض النانو وإكسسوارات المطابخ الفاخرة في مملكة البحرين.' 
+                : 'Modern House for Trading — Premium built-in appliances, nano sinks, and kitchen accessories in Bahrain.'}
             </p>
-            <div className="flex items-center gap-2 pt-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs text-slate-300 font-medium">
-                {isAr ? 'المعرض مفتوح للزيارة والاستشارات' : 'Showroom Open for Consultations'}
-              </span>
-            </div>
           </div>
 
-          <div className="md:col-span-4 space-y-3">
-            <h4 className="text-xs font-black tracking-widest uppercase text-amber-400">
+          <div className="md:col-span-4 space-y-1.5">
+            <h4 className="text-[11px] font-black tracking-wider uppercase text-amber-400">
               {isAr ? 'موقع المعرض والتواصل' : 'Location & Contact'}
             </h4>
-            <div className="space-y-2.5 text-xs text-slate-300">
+            <div className="space-y-1.5 text-[11px] text-slate-300">
               <div className="flex items-center gap-2">
-                <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
+                <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span>{isAr ? 'سوق واقف - مدينة حمد - مملكة البحرين' : 'Souq Waqif, Hamad Town, Bahrain'}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                <Phone className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span dir="ltr">+973 35965477 / 77905477</span>
               </div>
               <div className="flex items-center gap-2">
-                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
+                <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <a 
                   href="https://wa.me/97335965477" 
                   target="_blank" 
@@ -788,75 +764,66 @@ const WebsiteScreen: React.FC = () => {
             </div>
           </div>
 
-          <div className="md:col-span-3 flex flex-col justify-between space-y-6">
-            <div className="space-y-3">
-              <h4 className="text-xs font-black tracking-widest uppercase text-amber-400">
-                {isAr ? 'ساعات العمل' : 'Showroom Hours'}
-              </h4>
-              <div className="space-y-2 text-xs text-slate-300">
-                <div className="flex items-start gap-2">
-                  <Clock className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                  <div>
-                    <p>{isAr ? 'السبت – الخميس: 9:00 ص – 9:00 م' : 'Sat – Thu: 9:00 AM – 9:00 PM'}</p>
-                    <p className="text-slate-400 mt-0.5">{isAr ? 'الجمعة: 4:00 م – 9:00 م' : 'Friday: 4:00 PM – 9:00 PM'}</p>
-                  </div>
-                </div>
+          <div className="md:col-span-3 space-y-2">
+            <h4 className="text-[11px] font-black tracking-wider uppercase text-amber-400">
+              {isAr ? 'ساعات العمل' : 'Showroom Hours'}
+            </h4>
+            <div className="flex items-start gap-2 text-[11px] text-slate-300">
+              <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+              <div>
+                <p>{isAr ? 'السبت – الخميس: 9:00 ص – 9:00 م' : 'Sat – Thu: 9:00 AM – 9:00 PM'}</p>
+                <p className="text-slate-400">{isAr ? 'الجمعة: 4:00 م – 9:00 م' : 'Friday: 4:00 PM – 9:00 PM'}</p>
               </div>
-
-              {/* Keep OMS access ONLY when previewing inside Desktop/OMS, never on the public storefront */}
-              {!storefrontMode && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (currentUser) {
-                      setView("oms");
-                    } else {
-                      setIsLoginModalOpen(true);
-                    }
-                  }}
-                  className="w-full mt-3 py-2.5 px-4 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <KeyRound className="w-3.5 h-3.5 text-amber-400" />
-                  <span>{isAr ? 'العودة إلى لوحة التحكم' : 'Back to Dashboard'}</span>
-                </button>
-              )}
             </div>
 
-            <div className="space-y-1">
-              <p className="text-[10px] text-slate-500">
-                &copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة — جميع الحقوق محفوظة' : 'Modern House for Trading — All rights reserved'}.
-              </p>
-              <p className="text-[10px] text-slate-400">
-                {isAr ? 'تطوير:' : 'Developed by:'}{' '}
-                <span className="font-bold text-amber-400">3li7aleem</span>
-                {' • '}
-                <a
-                  href="https://wa.me/97333029006"
-                  target="_blank"
-                  rel="noreferrer"
-                  dir="ltr"
-                  className="font-mono hover:text-amber-400 transition"
-                >
-                  33029006
-                </a>
-              </p>
-            </div>
+            {!storefrontMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentUser) {
+                    setView("oms");
+                  } else {
+                    setIsLoginModalOpen(true);
+                  }
+                }}
+                className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                <span>{isAr ? 'العودة إلى لوحة التحكم' : 'Back to Dashboard'}</span>
+              </button>
+            )}
           </div>
+        </div>
 
+        <div className="container mx-auto px-5 mt-5 pt-4 border-t border-slate-900/90 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+          <p>&copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة — جميع الحقوق محفوظة' : 'Modern House for Trading — All rights reserved'}.</p>
+          <p className="text-slate-400">
+            {isAr ? 'تطوير:' : 'Developed by:'}{' '}
+            <span className="font-bold text-amber-400">3li7aleem</span>
+            {' • '}
+            <a
+              href="https://wa.me/97333029006"
+              target="_blank"
+              rel="noreferrer"
+              dir="ltr"
+              className="font-mono hover:text-amber-400 transition"
+            >
+              33029006
+            </a>
+          </p>
         </div>
       </footer>
 
-      {/* Floating WhatsApp Consultation Button */}
+      {/* Floating WhatsApp Ask Button */}
       <a
-        href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%AA%D8%AC%D9%87%D9%8A%D8%B2%D8%A7%D8%AA%20%D9%88%D9%85%D8%B7%D8%A7%D8%A8%D8%AE%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3"
+        href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AC%D8%A7%D8%AA%20%D9%88%D8%A7%D9%84%D8%A3%D8%AC%D9%87%D8%B2%D8%A9"
         target="_blank"
         rel="noreferrer"
-        className="fixed bottom-5 left-5 z-40 px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none"
+        className="fixed bottom-5 left-5 z-40 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none"
       >
         <span className="w-2 h-2 rounded-full bg-white animate-ping" />
         <MessageCircle className="w-4 h-4" />
-        <span className="hidden sm:inline">{isAr ? 'استشر خبير المطابخ واتساب' : 'Kitchen Consultation'}</span>
-        <span className="sm:hidden">{isAr ? 'واتساب' : 'WhatsApp'}</span>
+        <span>{isAr ? 'اسأل' : 'Ask'}</span>
       </a>
 
       {/* Floating Cart Pill with Subtotal */}
