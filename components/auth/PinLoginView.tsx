@@ -261,6 +261,18 @@ const PinLoginView: React.FC<PinLoginViewProps> = ({ onSuccess, onSwitchToEmail,
         </button>
       </div>
 
+      {/* Explicit Login Submit Button (works for both 4-digit legacy & 6-digit PINs) */}
+      <button
+        type="button"
+        onClick={() => handlePinSubmit(pin)}
+        disabled={isLoading || isLockedOut || pin.length < 4}
+        className="mt-4 w-full max-w-[280px] py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-black text-sm shadow-md transition active:scale-98 disabled:opacity-40 cursor-pointer"
+      >
+        {isLoading
+          ? (language === 'ar' ? 'جاري التحقق...' : 'Verifying...')
+          : (language === 'ar' ? 'تسجيل الدخول' : 'Sign In')}
+      </button>
+
       {/* Switch to Email Login if requested */}
       {onSwitchToEmail && (
         <div className="mt-6 pt-4 border-t border-slate-200 dark:border-slate-800 w-full text-center">

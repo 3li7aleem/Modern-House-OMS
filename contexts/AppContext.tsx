@@ -498,8 +498,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     // Look for matching user in loaded users list
     let matchedUser = users.find(u => u.pin === cleanPin && u.status === 'Active');
     
-    // If users list might not be populated or offline fallback for default PIN '1234'
-    if (!matchedUser && cleanPin === '1234') {
+    // If users list might not be populated or offline fallback for Admin PINs ('202600' 6-digit / legacy '1234')
+    if (!matchedUser && (cleanPin === '202600' || cleanPin === '1234')) {
       matchedUser = users.find(u => u.status === 'Active') || {
         id: 'admin_pin_user',
         name: 'المدير العام',
@@ -507,7 +507,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         role: 'Admin',
         permissions: ROLE_PERMISSIONS['Admin'],
         status: 'Active',
-        pin: '1234'
+        pin: '202600'
       };
     }
 
