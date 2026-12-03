@@ -922,7 +922,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const addSupplier = async (newSupplierData: Omit<Supplier, 'id'>) => {
       try {
-          return await SupplierService.add(newSupplierData as any);
+          const sanitized = Object.fromEntries(
+              Object.entries(newSupplierData).filter(([_, v]) => v !== undefined)
+          ) as Omit<Supplier, 'id'>;
+          const created = await SupplierService.add(sanitized as any);
+          if (created?.id) {
+              setSuppliers(prev => prev.some(s => s.id === created.id) ? prev : [{ ...sanitized, id: created.id }, ...prev]);
+          }
+          return created;
       } catch (e) {
           console.error("Failed to add supplier", e);
           throw e;
@@ -930,7 +937,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const updateSupplier = async (supplierId: string, updatedSupplierData: Partial<Supplier>) => {
       try {
-          return await SupplierService.update(supplierId, updatedSupplierData);
+          const sanitized = Object.fromEntries(
+              Object.entries(updatedSupplierData).filter(([_, v]) => v !== undefined)
+          ) as Partial<Supplier>;
+          const res = await SupplierService.update(supplierId, sanitized);
+          setSuppliers(prev => prev.map(s => (s.id === supplierId ? { ...s, ...sanitized } : s)));
+          return res;
       } catch (e) {
           console.error("Failed to update supplier", e);
           throw e;
@@ -938,7 +950,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const deleteSupplier = async (supplierId: string) => {
       try {
-          return await SupplierService.delete(supplierId);
+          const res = await SupplierService.delete(supplierId);
+          setSuppliers(prev => prev.filter(s => s.id !== supplierId));
+          return res;
       } catch (e) {
           console.error("Failed to delete supplier", e);
           throw e;

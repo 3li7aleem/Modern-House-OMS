@@ -205,6 +205,10 @@ export interface Supplier {
   contactPerson: string;
   phone: string;
   email?: string;
+  category?: string;
+  paymentTerms?: string;
+  address?: string;
+  notes?: string;
 }
 
 export interface Employee {
