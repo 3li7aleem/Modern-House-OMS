@@ -26,7 +26,7 @@ if (typeof fs.existsSync === 'function' && fs.existsSync(firebaseConfigSrc)) {
   fs.copyFileSync(firebaseConfigSrc, path.join(here, 'firebase-applet-config.json'));
 }
 await build({
-  configFile: false, root, base: './',
+  configFile: false, root: root.replaceAll('\\', '/'), base: './',
   plugins: [
     { name: 'offline-desktop', enforce: 'pre',
       resolveId(source) {

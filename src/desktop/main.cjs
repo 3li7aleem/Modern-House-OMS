@@ -18,6 +18,7 @@ const {
   markLocalDeleted,
   setCloudSyncDisabled,
   setCloudSession,
+  signInCloudSession,
   deleteRecordFromFirestore
 } = require('./cloudSync.cjs');
 const { recordLoginLog } = require('./loginLogger.cjs');
@@ -411,6 +412,8 @@ if (locked) app.whenReady().then(async () => {
         try {
           result = db.login(...args);
           activeUser = result.id;
+          const cloudConnected = await signInCloudSession(String(args[0]).trim(), args[1]).catch(() => false);
+          if (cloudConnected) void pullRecentRequestsFromFirestore(db, win, broadcast).catch(() => {});
           recordLoginLog({
             db, platform: 'Desktop', method: 'Password', status: 'Success',
             user: result, win, broadcastFn: broadcast, pushFn: pushRecordToFirestore
@@ -428,6 +431,7 @@ if (locked) app.whenReady().then(async () => {
       case 'loginPin': {
         try {
           result = db.loginPin(...args);
+          setCloudSession(null);
           activeUser = result.id;
           recordLoginLog({
             db, platform: 'Desktop', method: 'PIN', status: 'Success',
@@ -446,6 +450,7 @@ if (locked) app.whenReady().then(async () => {
       case 'logout': {
         const prevUser = activeUser ? db.get('users', activeUser) : null;
         activeUser = null;
+        setCloudSession(null);
         if (prevUser) {
           recordLoginLog({
             db, platform: 'Desktop', method: 'Logout', status: 'Success',

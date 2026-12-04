@@ -56,12 +56,57 @@ const INTEGER_FIELDS = new Set([
 ]);
 
 let cloudSession = null;
+let refreshCredential = null;
+let expiresAt = 0;
+let refreshInFlight = null;
+let cloudSessionRevision = 0;
 
 function setCloudSession(token) {
+  cloudSessionRevision++;
   cloudSession = token;
+  refreshCredential = null;
+  expiresAt = 0;
+  refreshInFlight = null;
 }
 
-function firestoreFetch(url, options = {}) {
+async function signInCloudSession(email, password) {
+  setCloudSession(null);
+  const revision = cloudSessionRevision;
+  if (!firebaseConfig || syncDisabled || !String(email).includes('@')) return false;
+  const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseConfig.apiKey}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, returnSecureToken: true }),
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) return false;
+  const session = await response.json();
+  if (revision !== cloudSessionRevision) return false;
+  cloudSession = session.idToken;
+  refreshCredential = session.refreshToken;
+  expiresAt = Date.now() + Number(session.expiresIn) * 1000;
+  return Boolean(cloudSession);
+}
+
+async function firestoreFetch(url, options = {}) {
+  if (refreshCredential && Date.now() >= expiresAt - 60000) {
+    const credential = refreshCredential;
+    refreshInFlight ||= (async () => {
+      const response = await fetch(`https://securetoken.googleapis.com/v1/token?key=${firebaseConfig.apiKey}`, {
+        method: 'POST', body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: credential }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) throw new Error('Firebase session refresh failed');
+      const session = await response.json();
+      if (refreshCredential === credential) {
+        cloudSession = session.id_token;
+        refreshCredential = session.refresh_token;
+        expiresAt = Date.now() + Number(session.expires_in) * 1000;
+      }
+    })();
+    const pending = refreshInFlight;
+    try { await pending; }
+    finally { if (refreshInFlight === pending) refreshInFlight = null; }
+  }
   const headers = { ...options.headers };
   if (cloudSession) headers.Authorization = `Bearer ${cloudSession}`;
   return fetch(url, { ...options, headers });
@@ -953,6 +998,7 @@ async function syncBidirectional(db, win, broadcastFn = null) {
 
 module.exports = {
   setCloudSession,
+  signInCloudSession,
   SYNCED_COLLECTIONS,
   syncOrderToFirestore,
   syncProductStockToFirestore,

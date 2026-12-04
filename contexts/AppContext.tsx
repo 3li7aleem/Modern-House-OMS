@@ -449,7 +449,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     const bridge = typeof window !== 'undefined' && (window as any).omsDesktop;
-    if (!bridge?.setCloudSession) return;
+    if (!bridge?.setCloudSession || typeof authService.onIdTokenChanged !== 'function') return;
     let revision = 0;
     const unsubscribe = authService.onIdTokenChanged(async user => {
       const current = ++revision;
