@@ -93,24 +93,19 @@ function getFirestoreBaseUrl() {
 async function getStoreVisitorStats() {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled) throw new Error('Store visitor stats are unavailable while cloud sync is disabled.');
-  const aggregate = async where => {
-    const structuredQuery = { from: [{ collectionId: 'store_visitors' }], ...(where ? { where } : {}) };
-    const response = await fetch(`${base}/documents:runAggregationQuery?key=${firebaseConfig.apiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(12000),
-      body: JSON.stringify({ structuredAggregationQuery: { structuredQuery, aggregations: [{ alias: 'count', count: {} }] } })
+  const readCounter = async id => {
+    const response = await fetch(`${base}/documents/store_visitor_stats/${encodeURIComponent(id)}?key=${firebaseConfig.apiKey}`, {
+      signal: AbortSignal.timeout(12000)
     });
+    if (response.status === 404) return 0;
     if (!response.ok) throw new Error(`Visitor count query failed (${response.status}).`);
     const data = await response.json();
-    const raw = data?.[0]?.result?.aggregateFields?.count?.integerValue;
-    return Number(raw || 0);
+    return Number(parseFirestoreFields(data.fields).count || 0);
   };
   const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
   const day = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
-  const dayFilter = { fieldFilter: { field: { fieldPath: 'day' }, op: 'EQUAL', value: { stringValue: day } } };
-  const [total, today] = await Promise.all([aggregate(), aggregate(dayFilter)]);
+  const [total, today] = await Promise.all([readCounter('global'), readCounter(`day-${day}`)]);
   return { total, today };
 }
 

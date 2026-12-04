@@ -8,18 +8,17 @@ const StoreVisitorStatsPanel: React.FC = () => {
   const isAr = language === 'ar';
   const [stats, setStats] = useState<{ total: number; today: number } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
   const refresh = async () => {
     setLoading(true);
-    try { setStats(await StoreVisitorService.getStats()); }
-    catch (error) { console.warn('Could not load storefront visitor stats:', error); }
+    try { setStats(await StoreVisitorService.getStats()); setFailed(false); }
+    catch (error) { setFailed(true); console.warn('Could not load storefront visitor stats:', error); }
     finally { setLoading(false); }
   };
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 60_000);
-    return () => window.clearInterval(timer);
   }, []);
 
   const number = (value: number) => new Intl.NumberFormat(isAr ? 'ar-BH-u-nu-latn' : 'en-US').format(value);
@@ -32,6 +31,7 @@ const StoreVisitorStatsPanel: React.FC = () => {
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
         </button>
       </div>
+      {failed && <p role="status" className="mb-3 text-sm text-amber-700 dark:text-amber-300">{isAr ? 'تعذر تحميل الإحصاءات الآن. حاول التحديث لاحقاً.' : 'Visitor counts are unavailable right now. Try refreshing later.'}</p>}
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
           <div className="text-xs text-text-secondary dark:text-dark-text-secondary">{isAr ? 'اليوم' : 'Today'}</div>

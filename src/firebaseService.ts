@@ -11,9 +11,10 @@ import {
   getDoc,
   getDocs,
   getDocsFromServer,
-  getCountFromServer,
+  increment,
   runTransaction,
   where,
+  writeBatch,
   Timestamp,
   serverTimestamp
 } from 'firebase/firestore';
@@ -248,10 +249,19 @@ export const StoreVisitorService = {
     const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
     const day = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
     const storageKey = `mh_store_visit_${day}`;
-    if (localStorage.getItem(storageKey)) return false;
-    const visitorId = crypto.randomUUID().replaceAll('-', '');
+    try { if (localStorage.getItem(storageKey)) return false; } catch {}
+    let visitorId: string | null = null;
+    try { visitorId = localStorage.getItem('mh_store_visitor_id'); } catch {}
+    if (!visitorId) {
+      visitorId = crypto.randomUUID().replaceAll('-', '');
+      try { localStorage.setItem('mh_store_visitor_id', visitorId); } catch {}
+    }
     const id = `${day}_${visitorId}`;
-    await setDoc(doc(db, 'store_visitors', id), { day, visitorId, visitedAt: serverTimestamp() });
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'store_visitors', id), { day, visitorId, visitedAt: serverTimestamp() });
+    batch.set(doc(db, 'store_visitor_stats', 'global'), { count: increment(1) }, { merge: true });
+    batch.set(doc(db, 'store_visitor_stats', `day-${day}`), { day, count: increment(1) }, { merge: true });
+    await batch.commit();
     try { localStorage.setItem(storageKey, '1'); } catch {}
     return true;
   },
@@ -259,9 +269,11 @@ export const StoreVisitorService = {
     const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
     const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
     const today = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
-    const totalSnap = await getCountFromServer(collection(db, 'store_visitors'));
-    const todaySnap = await getCountFromServer(query(collection(db, 'store_visitors'), where('day', '==', today)));
-    return { total: totalSnap.data().count, today: todaySnap.data().count };
+    const [totalSnap, todaySnap] = await Promise.all([
+      getDoc(doc(db, 'store_visitor_stats', 'global')),
+      getDoc(doc(db, 'store_visitor_stats', `day-${today}`))
+    ]);
+    return { total: totalSnap.exists() ? Number(totalSnap.data().count || 0) : 0, today: todaySnap.exists() ? Number(todaySnap.data().count || 0) : 0 };
   }
 };
 

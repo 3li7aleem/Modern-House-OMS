@@ -217,6 +217,28 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /store_visitor_stats/{statId} {
+      allow read: if isStaff();
+      allow create: if request.resource.data.count is int && request.resource.data.count == 1
+        && ((statId == 'global'
+              && request.resource.data.keys().hasAll(['count'])
+              && request.resource.data.keys().hasOnly(['count']))
+          || (statId.matches('^day-[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              && request.resource.data.keys().hasAll(['day', 'count'])
+              && request.resource.data.keys().hasOnly(['day', 'count'])
+              && statId == 'day-' + request.resource.data.day
+              && request.resource.data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
+      allow update: if request.resource.data.count is int
+        && resource.data.count is int
+        && request.resource.data.count == resource.data.count + 1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count'])
+        && ((statId == 'global' && resource.data.keys().hasOnly(['count']))
+          || (statId.matches('^day-[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+              && resource.data.day == request.resource.data.day
+              && statId == 'day-' + request.resource.data.day));
+      allow delete: if false;
+    }
+
     match /repairs/{repairId} {
       allow read: if isStaff();
       allow write: if isStaff();
