@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Store, Globe, Truck, CreditCard, History, Eye, Save, Rocket, RotateCcw,
   Monitor, Smartphone, Clock, CheckCircle2, AlertTriangle, Plus, Trash2,
-  ExternalLink, ShieldAlert, CalendarClock, Sparkles, RefreshCw, Tag, Ticket, Layers
+  ExternalLink, ShieldAlert, CalendarClock, Sparkles, RefreshCw, Tag, Ticket, Layers, Palette, Package, FileText
 } from 'lucide-react';
 import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { useAppContext } from '../../contexts/AppContext';
@@ -10,8 +10,9 @@ import { useTranslation } from '../../contexts/LanguageContext';
 import { StoreConfigData, StoreDeliveryZone } from '../../types';
 import { STOREFRONT_ORIGIN } from '../../lib/surfaceMode';
 import StorePromotionsBundlesTab from './StorePromotionsBundlesTab';
+import StoreDesignProductsPagesTab from './StoreDesignProductsPagesTab';
 
-type StoreSubTab = 'general' | 'promotions' | 'coupons' | 'bundles' | 'payment_delivery' | 'publish_history';
+type StoreSubTab = 'general' | 'design' | 'products' | 'promotions' | 'coupons' | 'bundles' | 'payment_delivery' | 'pages' | 'publish_history';
 
 const StoreManagementPanel: React.FC = () => {
   const {
@@ -260,11 +261,14 @@ const StoreManagementPanel: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           {[
             { id: 'general' as StoreSubTab, labelAr: 'الإعدادات العامة وSEO', labelEn: 'General & SEO', icon: Globe },
+            { id: 'design' as StoreSubTab, labelAr: 'التصميم والمظهر', labelEn: 'Design & Theme', icon: Palette },
+            { id: 'products' as StoreSubTab, labelAr: 'المنتجات والتصنيفات', labelEn: 'Products', icon: Package },
             { id: 'promotions' as StoreSubTab, labelAr: 'العروض الترويجية', labelEn: 'Promotions', icon: Tag },
-            { id: 'coupons' as StoreSubTab, labelAr: 'الكوبونات والخصومات', labelEn: 'Coupons', icon: Ticket },
-            { id: 'bundles' as StoreSubTab, labelAr: 'الباقات (Bundles)', labelEn: 'Bundles', icon: Layers },
-            { id: 'payment_delivery' as StoreSubTab, labelAr: 'الدفع ومناطق التوصيل', labelEn: 'Payment & Delivery', icon: Truck },
-            { id: 'publish_history' as StoreSubTab, labelAr: 'المعاينة والنشر والإصدارات', labelEn: 'Preview & Revisions', icon: History },
+            { id: 'coupons' as StoreSubTab, labelAr: 'الكوبونات', labelEn: 'Coupons', icon: Ticket },
+            { id: 'bundles' as StoreSubTab, labelAr: 'الباقات', labelEn: 'Bundles', icon: Layers },
+            { id: 'payment_delivery' as StoreSubTab, labelAr: 'الدفع والتوصيل', labelEn: 'Payment & Delivery', icon: Truck },
+            { id: 'pages' as StoreSubTab, labelAr: 'صفحات المحتوى', labelEn: 'CMS Pages', icon: FileText },
+            { id: 'publish_history' as StoreSubTab, labelAr: 'المعاينة والنشر', labelEn: 'Preview & Publish', icon: History },
           ].map(tab => {
             const Icon = tab.icon;
             const active = subTab === tab.id;
@@ -470,6 +474,10 @@ const StoreManagementPanel: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {(subTab === 'design' || subTab === 'products' || subTab === 'pages') && (
+        <StoreDesignProductsPagesTab mode={subTab} form={form} onUpdateForm={updateField} actorName={actorName} />
       )}
 
       {(subTab === 'promotions' || subTab === 'coupons' || subTab === 'bundles') && (

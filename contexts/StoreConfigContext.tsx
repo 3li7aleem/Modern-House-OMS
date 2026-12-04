@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle } from '../types';
+import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle, StorePage } from '../types';
 import {
   subscribeToCollection,
   StoreConfigService,
   PromotionService,
   CouponService,
   BundleService,
+  StorePageService,
   AuditLogService
 } from '../src/firebaseService';
 
@@ -13,6 +14,70 @@ const CACHE_KEY = 'mh_store_config_doc_v1';
 const PROMOS_CACHE_KEY = 'mh_store_promos_v1';
 const COUPONS_CACHE_KEY = 'mh_store_coupons_v1';
 const BUNDLES_CACHE_KEY = 'mh_store_bundles_v1';
+const PAGES_CACHE_KEY = 'mh_store_pages_v1';
+
+export const DEFAULT_STORE_PAGES: StorePage[] = [
+  {
+    id: 'page_about',
+    slug: 'about',
+    titleAr: 'من نحن',
+    titleEn: 'About Us',
+    contentAr: 'مودرن هاوس للتجارة — متجر متخصص في أحدث الأجهزة البلت إن (أفران، مسطحات، شفاطات، ميكروويف)، أحواض النانو الألمانية، وإكسسوارات المطابخ العصرية في مملكة البحرين (سوق واقف – مدينة حمد).',
+    contentEn: 'Modern House for Trading specializes in premium built-in kitchen appliances, German nano sinks, and modern kitchen accessories in the Kingdom of Bahrain (Souq Waqif, Hamad Town).',
+    pageType: 'about',
+    published: true,
+  },
+  {
+    id: 'page_faq',
+    slug: 'faq',
+    titleAr: 'الأسئلة الشائعة',
+    titleEn: 'FAQ',
+    contentAr: '• هل التوصيل مجاني؟ نعم، التوصيل مجاني لجميع مناطق مملكة البحرين.\n• ما مدة الضمان؟ جميع الأجهزة مشمولة بضمان معتمد لمدة سنة.\n• ما طرق الدفع المتاحة؟ الدفع نقداً عند الاستلام أو عبر BenefitPay.',
+    contentEn: '• Is delivery free? Yes, free delivery across all areas of Bahrain.\n• What is the warranty? 1-year certified warranty on appliances.\n• Payment methods? Cash on Delivery or BenefitPay.',
+    pageType: 'faq',
+    published: true,
+  },
+  {
+    id: 'page_shipping',
+    slug: 'shipping',
+    titleAr: 'سياسة الشحن والتوصيل',
+    titleEn: 'Shipping & Delivery Policy',
+    contentAr: 'نوفر خدمة توصيل مجانية وسريعة لجميع مناطق مملكة البحرين خلال 24 إلى 48 ساعة، كما يمكنك اختيار الاستلام المباشر من معرضنا في سوق واقف – مدينة حمد.',
+    contentEn: 'We provide fast, free delivery across Bahrain within 24–48 hours, or direct pickup from our showroom in Souq Waqif, Hamad Town.',
+    pageType: 'shipping',
+    published: true,
+  },
+  {
+    id: 'page_returns',
+    slug: 'returns',
+    titleAr: 'سياسة الاستبدال والاسترجاع',
+    titleEn: 'Returns & Exchange Policy',
+    contentAr: 'يُرجى فحص الأصناف عند الاستلام. الاستبدال متاح خلال 7 أيام للأصناف غير المستخدمة وبعبوتها الأصلية مع إبراز الفاتورة الأصلية.',
+    contentEn: 'Please inspect items upon delivery. Exchanges are accepted within 7 days for unused items in original packaging with the original invoice.',
+    pageType: 'returns',
+    published: true,
+  },
+  {
+    id: 'page_privacy',
+    slug: 'privacy',
+    titleAr: 'سياسة الخصوصية',
+    titleEn: 'Privacy Policy',
+    contentAr: 'نلتزم بحماية بياناتك الشخصية (الاسم، رقم الهاتف، العنوان) واستخدامها حصراً لتجهيز وتوصيل طلباتك والتواصل معك بشأنها.',
+    contentEn: 'We protect your personal data (name, phone, address) and use it exclusively to process and deliver your orders.',
+    pageType: 'privacy',
+    published: true,
+  },
+  {
+    id: 'page_terms',
+    slug: 'terms',
+    titleAr: 'شروط الاستخدام',
+    titleEn: 'Terms of Use',
+    contentAr: 'جميع الأسعار المعروضة بالدينار البحريني (BHD) ومطابقة لأسعار المعرض، ويتم تأكيد توفر الكميات وتنسيق التوصيل فور استلام الطلب.',
+    contentEn: 'All prices are in Bahraini Dinars (BHD) and match showroom pricing. Availability and delivery timing are confirmed upon order receipt.',
+    pageType: 'terms',
+    published: true,
+  },
+];
 
 export const DEFAULT_STORE_CONFIG: StoreConfigData = {
   storeEnabled: true,
@@ -197,6 +262,7 @@ export interface StoreConfigContextType {
   promotions: Promotion[];
   coupons: Coupon[];
   bundles: ProductBundle[];
+  storePages: StorePage[];
   saveDraft: (nextData: StoreConfigData, actorName: string, userId?: string) => Promise<void>;
   publishDraft: (actorName: string, note?: string, userId?: string) => Promise<void>;
   schedulePublish: (isoDateTime: string | null, actorName: string, userId?: string) => Promise<void>;
@@ -212,6 +278,9 @@ export interface StoreConfigContextType {
   addBundle: (bundle: Omit<ProductBundle, 'id'>, actorName?: string) => Promise<void>;
   updateBundle: (id: string, partial: Partial<ProductBundle>, actorName?: string) => Promise<void>;
   deleteBundle: (id: string, actorName?: string) => Promise<void>;
+  addStorePage: (page: Omit<StorePage, 'id'>, actorName?: string) => Promise<void>;
+  updateStorePage: (id: string, partial: Partial<StorePage>, actorName?: string) => Promise<void>;
+  deleteStorePage: (id: string, actorName?: string) => Promise<void>;
 }
 
 const StoreConfigContext = createContext<StoreConfigContextType | undefined>(undefined);
@@ -234,6 +303,9 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   });
   const [bundles, setBundles] = useState<ProductBundle[]>(() => {
     try { const c = localStorage.getItem(BUNDLES_CACHE_KEY); return c ? JSON.parse(c) : []; } catch { return []; }
+  });
+  const [storePages, setStorePages] = useState<StorePage[]>(() => {
+    try { const c = localStorage.getItem(PAGES_CACHE_KEY); const parsed = c ? JSON.parse(c) : null; return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_STORE_PAGES; } catch { return DEFAULT_STORE_PAGES; }
   });
 
   const isPreviewingDraft = useMemo(() => {
@@ -269,6 +341,12 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       unsubs.push(subscribeToCollection<ProductBundle>('bundles', (docs) => {
         setBundles(docs);
         try { localStorage.setItem(BUNDLES_CACHE_KEY, JSON.stringify(docs)); } catch {}
+      }));
+      unsubs.push(subscribeToCollection<StorePage>('store_pages', (docs) => {
+        if (docs.length > 0) {
+          setStorePages(docs);
+          try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(docs)); } catch {}
+        }
       }));
     } catch {
       setSyncStatus('offline_cache');
@@ -431,7 +509,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
     });
   }, [storeDoc, persistDoc]);
 
-  const recordAudit = useCallback(async (module: 'promotions' | 'coupons' | 'bundles', action: string, summary: string, actorName: string = 'Admin', entityId?: string) => {
+  const recordAudit = useCallback(async (module: 'promotions' | 'coupons' | 'bundles' | 'pages', action: string, summary: string, actorName: string = 'Admin', entityId?: string) => {
     try {
       await AuditLogService.add({
         timestamp: new Date().toISOString(),
@@ -575,6 +653,45 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } catch {}
   }, [recordAudit]);
 
+  const addStorePage = useCallback(async (page: Omit<StorePage, 'id'>, actorName: string = 'Admin') => {
+    const tempId = `page_${Date.now()}`;
+    const item: StorePage = { id: tempId, ...page, updatedAt: new Date().toISOString(), updatedBy: actorName };
+    setStorePages(prev => {
+      const next = [...prev, item];
+      try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      const created = await StorePageService.add({ ...page, updatedAt: new Date().toISOString(), updatedBy: actorName });
+      await recordAudit('pages', 'create', `إنشاء صفحة متجر: ${page.titleAr}`, actorName, created?.id || tempId);
+    } catch {}
+  }, [recordAudit]);
+
+  const updateStorePage = useCallback(async (id: string, partial: Partial<StorePage>, actorName: string = 'Admin') => {
+    const payload = { ...partial, updatedAt: new Date().toISOString(), updatedBy: actorName };
+    setStorePages(prev => {
+      const next = prev.map(p => (p.id === id ? { ...p, ...payload } : p));
+      try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await StorePageService.update(id, payload);
+      await recordAudit('pages', 'update', `تعديل صفحة متجر (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const deleteStorePage = useCallback(async (id: string, actorName: string = 'Admin') => {
+    setStorePages(prev => {
+      const next = prev.filter(p => p.id !== id);
+      try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await StorePageService.delete(id);
+      await recordAudit('pages', 'delete', `حذف صفحة متجر (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
   const activeStoreConfig = isPreviewingDraft ? storeDoc.draft : storeDoc.published;
 
   return (
@@ -588,6 +705,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
         promotions,
         coupons,
         bundles,
+        storePages,
         saveDraft,
         publishDraft,
         schedulePublish,
@@ -603,6 +721,9 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addBundle,
         updateBundle,
         deleteBundle,
+        addStorePage,
+        updateStorePage,
+        deleteStorePage,
       }}
     >
       {children}
@@ -623,6 +744,7 @@ export const useStoreConfig = (): StoreConfigContextType => {
       promotions: [],
       coupons: [],
       bundles: [],
+      storePages: DEFAULT_STORE_PAGES,
       saveDraft: async () => {},
       publishDraft: async () => {},
       schedulePublish: async () => {},
@@ -638,6 +760,9 @@ export const useStoreConfig = (): StoreConfigContextType => {
       addBundle: async () => {},
       updateBundle: async () => {},
       deleteBundle: async () => {},
+      addStorePage: async () => {},
+      updateStorePage: async () => {},
+      deleteStorePage: async () => {},
     };
   }
   return ctx;

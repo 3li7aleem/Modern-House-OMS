@@ -12,7 +12,7 @@ import { useTranslation } from "../contexts/LanguageContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { useStoreConfig } from "../contexts/StoreConfigContext";
-import { Product, OrderItem, Promotion, ProductBundle } from "../types";
+import { Product, OrderItem, Promotion, ProductBundle, StorePage } from "../types";
 import { isStorefrontSurface } from "../lib/surfaceMode";
 import { getProductPricing, evaluateBundle, isWithinSchedule } from "../lib/pricingEngine";
 import RequestCartModal from "../components/website/RequestCartModal";
@@ -213,7 +213,7 @@ const PAGE_SIZE = 24;
 const WebsiteScreen: React.FC = () => {
   const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
-  const { activeStoreConfig, isPreviewingDraft, promotions, bundles } = useStoreConfig();
+  const { activeStoreConfig, isPreviewingDraft, promotions, bundles, storePages } = useStoreConfig();
   const { language, changeLanguage, formatCurrency } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isAr = language === 'ar';
@@ -238,6 +238,7 @@ const WebsiteScreen: React.FC = () => {
   const [sortBy, setSortBy] = useState<SortOption>('stock-first');
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [activeCmsPage, setActiveCmsPage] = useState<StorePage | null>(null);
 
   // Set clean customer-facing browser tab title & SEO meta description on the public storefront
   useEffect(() => {
@@ -556,16 +557,16 @@ const WebsiteScreen: React.FC = () => {
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight leading-tight text-white mb-6">
             {isAr ? (
               <>
-                أرقى الأجهزة البلت إن المتطورة<br />
+                {activeStoreConfig.design?.heroTitleAr || 'أرقى الأجهزة البلت إن المتطورة'}<br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
-                  وتجهيزات المطابخ العصرية
+                  {activeStoreConfig.design?.heroTitleHighlightAr || 'وتجهيزات المطابخ العصرية'}
                 </span>
               </>
             ) : (
               <>
-                Premium Built-in Appliances &<br />
+                {activeStoreConfig.design?.heroTitleEn || 'Premium Built-in Appliances &'}<br />
                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
-                  Modern Kitchen Equipment
+                  {activeStoreConfig.design?.heroTitleHighlightEn || 'Modern Kitchen Equipment'}
                 </span>
               </>
             )}
@@ -574,8 +575,8 @@ const WebsiteScreen: React.FC = () => {
           {/* Subtitle */}
           <p className="text-sm sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8 font-normal">
             {isAr 
-              ? 'تسوق مباشرة من تشكيلة المعرض لأفران وشفاطات ومسطحات البلت إن وأحواض النانو الألمانية وإكسسوارات المطابخ، مع توصيل مجاني لجميع مناطق البحرين وضمان معتمد.'
-              : 'Shop directly from our showroom collection of built-in ovens, hoods, hobs, German nano sinks, and kitchen accessories with free Bahrain-wide delivery and certified warranty.'}
+              ? (activeStoreConfig.design?.heroSubtitleAr || 'تسوق مباشرة من تشكيلة المعرض لأفران وشفاطات ومسطحات البلت إن وأحواض النانو الألمانية وإكسسوارات المطابخ، مع توصيل مجاني لجميع مناطق البحرين وضمان معتمد.')
+              : (activeStoreConfig.design?.heroSubtitleEn || 'Shop directly from our showroom collection of built-in ovens, hoods, hobs, German nano sinks, and kitchen accessories with free Bahrain-wide delivery and certified warranty.')}
           </p>
 
           {/* Action Buttons */}
@@ -955,24 +956,59 @@ const WebsiteScreen: React.FC = () => {
           </div>
         </div>
 
-        <div className="container mx-auto px-5 mt-5 pt-4 border-t border-slate-900/90 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
-          <p>&copy; {new Date().getFullYear()} {isAr ? 'مودرن هاوس للتجارة — جميع الحقوق محفوظة' : 'Modern House for Trading — All rights reserved'}.</p>
-          <p className="text-slate-400">
-            {isAr ? 'تطوير:' : 'Developed by:'}{' '}
-            <span className="font-bold text-amber-400">3li7aleem</span>
-            {' • '}
-            <a
-              href="https://wa.me/97333029006"
-              target="_blank"
-              rel="noreferrer"
-              dir="ltr"
-              className="font-mono hover:text-amber-400 transition"
-            >
-              33029006
-            </a>
-          </p>
+        <div className="container mx-auto px-5 mt-5 pt-4 border-t border-slate-900/90 space-y-3">
+          {storePages.filter(p => p.published).length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-400">
+              {storePages.filter(p => p.published).map(pg => (
+                <button
+                  key={pg.id}
+                  type="button"
+                  onClick={() => setActiveCmsPage(pg)}
+                  className="hover:text-amber-400 transition cursor-pointer"
+                >
+                  {isAr ? pg.titleAr : pg.titleEn}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+            <p>&copy; {new Date().getFullYear()} {isAr ? `${activeStoreConfig.storeNameAr} — جميع الحقوق محفوظة` : `${activeStoreConfig.storeNameEn} — All rights reserved`}.</p>
+            <p className="text-slate-400">
+              {isAr ? 'تطوير:' : 'Developed by:'}{' '}
+              <span className="font-bold text-amber-400">3li7aleem</span>
+              {' • '}
+              <a
+                href="https://wa.me/97333029006"
+                target="_blank"
+                rel="noreferrer"
+                dir="ltr"
+                className="font-mono hover:text-amber-400 transition"
+              >
+                33029006
+              </a>
+            </p>
+          </div>
         </div>
       </footer>
+
+      {/* CMS Page Reader Modal */}
+      {activeCmsPage && (
+        <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-[80] flex items-center justify-center p-4" onClick={() => setActiveCmsPage(null)} role="dialog" aria-modal="true">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()} dir={isAr ? 'rtl' : 'ltr'}>
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800">
+              <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+                {isAr ? activeCmsPage.titleAr : activeCmsPage.titleEn}
+              </h3>
+              <button type="button" onClick={() => setActiveCmsPage(null)} className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 overflow-y-auto text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+              {isAr ? activeCmsPage.contentAr : (activeCmsPage.contentEn || activeCmsPage.contentAr)}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating WhatsApp Ask Button */}
       <a
