@@ -160,12 +160,13 @@ const SettingsScreen: React.FC = () => {
   const apkDownloadUrl =
     isLocalHttpServer && typeof window !== 'undefined'
       ? `${window.location.origin}/download/Modern-House-OMS.apk`
-      : `https://github.com/3li7aleem/Modern-House-OMS/releases/download/v${APP_VERSION}/Modern-House-OMS.apk`;
+      : 'https://www.modernhousebh.shop/Modern-House-OMS.apk';
 
   const [apkQrUrl, setApkQrUrl] = useState('');
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateMessage, setUpdateMessage] = useState('');
   const [updateSuccess, setUpdateSuccess] = useState(false);
+  const [desktopUpdateStatus, setDesktopUpdateStatus] = useState('idle');
   const [copiedApkLink, setCopiedApkLink] = useState(false);
 
   useEffect(() => {
@@ -176,10 +177,42 @@ const SettingsScreen: React.FC = () => {
     }).then(setApkQrUrl).catch(() => {});
   }, [apkDownloadUrl]);
 
+  useEffect(() => {
+    if (!window.omsDesktop?.onUpdateStatus) return;
+    return window.omsDesktop.onUpdateStatus(status => {
+      setDesktopUpdateStatus(status.state);
+      setIsCheckingUpdate(status.state === 'checking' || status.state === 'downloading');
+      setUpdateSuccess(status.state !== 'error');
+      if (status.state === 'checking') setUpdateMessage(isAr ? 'جارٍ التحقق من تحديث سطح المكتب…' : 'Checking for a desktop update…');
+      if (status.state === 'available') setUpdateMessage(isAr ? `يتوفر تحديث سطح المكتب v${status.version}.` : `Desktop update v${status.version} is available.`);
+      if (status.state === 'downloading') setUpdateMessage(isAr ? `جارٍ تنزيل التحديث… ${status.percent || 0}%` : `Downloading update… ${status.percent || 0}%`);
+      if (status.state === 'downloaded') setUpdateMessage(isAr ? `اكتمل تنزيل الإصدار v${status.version}. ثبّته لإعادة تشغيل البرنامج.` : `Version v${status.version} is ready. Install it to restart the app.`);
+      if (status.state === 'not-available') setUpdateMessage(isAr ? `أنت تستخدم أحدث إصدار (${status.version || APP_VERSION}).` : `You are on the latest version (${status.version || APP_VERSION}).`);
+      if (status.state === 'error') setUpdateMessage(isAr ? `تعذر التحقق من التحديث: ${status.error || 'خطأ غير معروف'}` : `Could not check for updates: ${status.error || 'Unknown error'}`);
+    });
+  }, [isAr]);
+
+  const handleDesktopUpdateAction = async () => {
+    if (desktopUpdateStatus === 'available') {
+      await window.omsDesktop?.downloadUpdate();
+      return;
+    }
+    if (desktopUpdateStatus === 'downloaded') {
+      await window.omsDesktop?.installUpdate();
+      return;
+    }
+    await handleCheckUpdate();
+  };
+
   const handleCheckUpdate = async () => {
     setIsCheckingUpdate(true);
     setUpdateMessage('');
     try {
+      if (window.omsDesktop) {
+        const result = await window.omsDesktop.checkForUpdates();
+        if (!result.ok) throw new Error(result.error || (isAr ? 'تعذر بدء فحص التحديث.' : 'Could not start update check.'));
+        return;
+      }
       const checkUrl =
         typeof window !== 'undefined' &&
         !window.omsDesktop &&
@@ -202,13 +235,9 @@ const SettingsScreen: React.FC = () => {
               ? `النظام يعمل حالياً بأحدث إصدار رسمي مستقر (v${runningVersion}). كافة ملفات البرنامج وقاعدة البيانات محدثة بالكامل.`
               : `System is running the latest stable release (v${runningVersion}). All app packages and local databases are fully up to date.`)
       );
-    } catch {
-      setUpdateSuccess(true);
-      setUpdateMessage(
-        isAr
-          ? `النظام يعمل بأحدث إصدار مثبت (v${APP_VERSION}). لا توجد تحديثات معلقة.`
-          : `System is running the latest installed version (v${APP_VERSION}). No pending updates.`
-      );
+    } catch (error: any) {
+      setUpdateSuccess(false);
+      setUpdateMessage(error?.message || (isAr ? 'تعذر الاتصال بخدمة التحديث.' : 'Could not connect to the update service.'));
     } finally {
       setIsCheckingUpdate(false);
     }
@@ -1148,8 +1177,8 @@ const SettingsScreen: React.FC = () => {
                 {/* Specs Box */}
                 <div className="grid grid-cols-3 gap-2 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 mb-6 text-center text-xs">
                   <div>
-                    <span className="block text-[10px] text-slate-400">{isAr ? 'الإصدار' : 'Version'}</span>
-                    <span className="font-bold text-slate-800 dark:text-white font-mono">v{APP_VERSION}</span>
+                    <span className="block text-[10px] text-slate-400">{isAr ? 'الملف' : 'Package'}</span>
+                    <span className="font-bold text-slate-800 dark:text-white font-mono">APK</span>
                   </div>
                   <div>
                     <span className="block text-[10px] text-slate-400">{isAr ? 'حجم الملف' : 'Size'}</span>
@@ -1326,12 +1355,12 @@ const SettingsScreen: React.FC = () => {
 
               <button
                 type="button"
-                disabled={isCheckingUpdate}
-                onClick={handleCheckUpdate}
-                className="py-3 px-6 rounded-2xl bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50 shadow-md"
+                disabled={isCheckingUpdate || desktopUpdateStatus === 'checking' || desktopUpdateStatus === 'downloading'}
+                onClick={window.omsDesktop ? handleDesktopUpdateAction : handleCheckUpdate}
+                className="min-h-[44px] px-6 rounded-2xl bg-slate-900 dark:bg-amber-500 hover:bg-slate-800 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-95 disabled:opacity-50 shadow-md"
               >
-                <RefreshCw className={`w-4 h-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
-                <span>{isCheckingUpdate ? (isAr ? 'جاري الفحص...' : 'Checking...') : (isAr ? 'التحقق من التحديثات السحابية الآن' : 'Check for Updates Now')}</span>
+                {desktopUpdateStatus === 'downloaded' ? <Download className="w-4 h-4" /> : <RefreshCw className={`w-4 h-4 ${isCheckingUpdate ? 'animate-spin' : ''}`} />}
+                <span>{desktopUpdateStatus === 'available' ? (isAr ? 'تنزيل التحديث' : 'Download update') : desktopUpdateStatus === 'downloaded' ? (isAr ? 'تثبيت وإعادة تشغيل' : 'Install and restart') : isCheckingUpdate ? (desktopUpdateStatus === 'downloading' ? (isAr ? `جارٍ التنزيل ${desktopUpdateStatus === 'downloading' ? '' : ''}` : 'Downloading…') : (isAr ? 'جاري الفحص...' : 'Checking...')) : (isAr ? 'التحقق من التحديثات الآن' : 'Check for updates')}</span>
               </button>
             </div>
 
@@ -1345,13 +1374,13 @@ const SettingsScreen: React.FC = () => {
                 <div className="flex-1">
                   <span>{updateMessage}</span>
                 </div>
-                <button
+                {!window.omsDesktop && <button
                   type="button"
                   onClick={() => window.location.reload()}
                   className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold text-[11px] hover:bg-emerald-700 transition shrink-0"
                 >
                   {isAr ? 'إعادة تحميل النظام' : 'Reload'}
-                </button>
+                </button>}
               </div>
             )}
           </div>

@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -45,6 +46,25 @@ let tabletServer = null;
 let tabletPort = 3050;
 let tunnelProcess = null;
 let activeTunnelUrl = 'https://washer-lines-shop-shark.trycloudflare.com';
+let updateDownloaded = false;
+
+function publishUpdateStatus(status) {
+  if (win && !win.isDestroyed()) win.webContents.send('oms:update-status', status);
+}
+
+if (!smokeTest) {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => publishUpdateStatus({ state: 'checking' }));
+  autoUpdater.on('update-available', info => publishUpdateStatus({ state: 'available', version: info.version }));
+  autoUpdater.on('update-not-available', info => publishUpdateStatus({ state: 'not-available', version: info.version }));
+  autoUpdater.on('download-progress', progress => publishUpdateStatus({ state: 'downloading', percent: Math.round(progress.percent) }));
+  autoUpdater.on('update-downloaded', info => {
+    updateDownloaded = true;
+    publishUpdateStatus({ state: 'downloaded', version: info.version });
+  });
+  autoUpdater.on('error', error => publishUpdateStatus({ state: 'error', error: error.message }));
+}
 
 function startCloudTunnel(port) {
   const possiblePaths = [
@@ -272,6 +292,24 @@ if (locked) app.whenReady().then(async () => {
   ipcMain.on('oms:preference', (event, key, value) => {
     try { trusted(event); db.setPreference(key, value); backups.markDirty(); event.returnValue = { ok: true }; }
     catch (error) { event.returnValue = { error: error.message }; }
+  });
+  ipcMain.handle('oms:update-check', async event => {
+    trusted(event);
+    if (!app.isPackaged || smokeTest) return { ok: false, error: 'التحديث متاح للنسخة المثبتة فقط.' };
+    try { await autoUpdater.checkForUpdates(); return { ok: true }; }
+    catch (error) { publishUpdateStatus({ state: 'error', error: error.message }); return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('oms:update-download', async event => {
+    trusted(event);
+    if (!app.isPackaged || smokeTest) return { ok: false, error: 'التحديث متاح للنسخة المثبتة فقط.' };
+    try { await autoUpdater.downloadUpdate(); return { ok: true }; }
+    catch (error) { publishUpdateStatus({ state: 'error', error: error.message }); return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('oms:update-install', event => {
+    trusted(event);
+    if (!updateDownloaded) return { ok: false, error: 'لم يتم تنزيل تحديث بعد.' };
+    autoUpdater.quitAndInstall();
+    return { ok: true };
   });
   ipcMain.handle('oms:call', async (event, method, args) => {
     trusted(event);

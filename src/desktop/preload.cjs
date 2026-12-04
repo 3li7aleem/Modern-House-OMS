@@ -10,5 +10,13 @@ contextBridge.exposeInMainWorld('omsDesktop', {
     const listener = (_event, collection) => callback(collection);
     ipcRenderer.on('oms:changed', listener);
     return () => ipcRenderer.removeListener('oms:changed', listener);
+  },
+  checkForUpdates: () => ipcRenderer.invoke('oms:update-check'),
+  downloadUpdate: () => ipcRenderer.invoke('oms:update-download'),
+  installUpdate: () => ipcRenderer.invoke('oms:update-install'),
+  onUpdateStatus: callback => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('oms:update-status', listener);
+    return () => ipcRenderer.removeListener('oms:update-status', listener);
   }
 });
