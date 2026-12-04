@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import MobileSidebar from './components/layout/MobileSidebar';
@@ -273,7 +274,7 @@ const App: React.FC = () => {
         <Suspense fallback={<StorefrontSkeleton />}>
           <WebsiteScreen />
         </Suspense>
-        {!window.omsDesktop && <Analytics />}
+        {!window.omsDesktop && <><Analytics /><SpeedInsights /></>}
       </>
     );
   }
@@ -483,7 +484,7 @@ const App: React.FC = () => {
         }
       `}</style>
 
-      <Analytics />
+      <><Analytics /><SpeedInsights /></>
     </>
   );
 };

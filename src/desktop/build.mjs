@@ -33,6 +33,7 @@ await build({
         if (/\/firebaseService$/.test(source)) return path.join(here, 'localService.ts').replaceAll('\\', '/');
         if (/\/firebase$/.test(source)) return path.join(here, 'localAuth.ts').replaceAll('\\', '/');
         if (source === '@vercel/analytics/react') return path.join(here, 'noAnalytics.ts').replaceAll('\\', '/');
+        if (source === '@vercel/speed-insights/react') return path.join(here, 'noAnalytics.ts').replaceAll('\\', '/');
       },
       generateBundle() {
         for (const id of this.getModuleIds()) {
