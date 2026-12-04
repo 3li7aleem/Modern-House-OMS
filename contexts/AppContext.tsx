@@ -23,6 +23,7 @@ import {
 } from '../src/firebaseService';
 import { auth } from '../src/firebase';
 import { compressAndResizeImage } from '../src/utils/imageUtils';
+import { getBahrainDateString } from '../lib/utils';
 
 export interface NavigationFilter {
   screen: Screen;
@@ -1126,10 +1127,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const uploadProductImage = async (file: File, productId?: string): Promise<string> => {
       return compressAndResizeImage(file, {
-          maxWidth: 800,
-          maxHeight: 800,
+          maxWidth: 900,
+          maxHeight: 900,
           quality: 0.75,
-          maxBytes: 180 * 1024
+          maxBytes: 90 * 1024
       });
   };
   const deleteUser = async (userId: string) => {
@@ -1575,14 +1576,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       // Fallback safely to 'online_customer' if unauthenticated customer write is restricted
     }
 
-    let cleanOrderNumber = `WEB-${String(Date.now()).slice(-6)}`;
-    try {
-      if (typeof (OrderService as any).allocateNextOrderNumber === 'function') {
-        cleanOrderNumber = await (OrderService as any).allocateNextOrderNumber(orders);
-      }
-    } catch {
-      // fallback to WEB-XXXXXX if unauthenticated counter read is restricted
-    }
+    const storefrontSequence = globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Date.now().toString(36).toUpperCase();
+    const cleanOrderNumber = `WEB-${getBahrainDateString().replace(/-/g, '')}-${storefrontSequence}`;
 
     const orderDoc: Record<string, any> = {
       userId: 'online_store',

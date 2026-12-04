@@ -1,5 +1,6 @@
 
 import React from 'react';
+import { formatBahrainDate } from '../../lib/utils';
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import { Order } from '../../types';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -21,7 +22,7 @@ const SalesChart: React.FC<SalesChartProps> = ({ ordersData = [] }) => {
         const d = new Date();
         d.setDate(d.getDate() - i);
         return {
-            date: d.toLocaleDateString('en-US', { weekday: 'short' }),
+            date: formatBahrainDate(d, 'en-US', { weekday: 'short' }),
             sales: 0
         };
     }).reverse();

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { formatBahrainTime } from '../../lib/utils';
 import { 
   Database, 
   Cloud, 
@@ -59,7 +60,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
       setCloudStatus('offline');
     } finally {
       setChecking(false);
-      setLastCheckTime(new Date().toLocaleTimeString(isAr ? 'ar-BH' : 'en-US'));
+      setLastCheckTime(formatBahrainTime(new Date(), isAr ? 'ar-BH' : 'en-US'));
     }
   };
 

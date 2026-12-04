@@ -1,6 +1,7 @@
 import React from 'react';
 import { Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { StorageImage } from '../StorageImage';
 import ProductQrCode from './ProductQrCode';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
@@ -14,7 +15,7 @@ const PrintInventoryModal: React.FC<PrintInventoryModalProps> = ({ products, onC
   const { language } = useTranslation();
   const isAr = language === 'ar';
 
-  const currentDate = new Date().toLocaleDateString(isAr ? 'ar-BH' : 'en-GB', {
+  const currentDate = formatBahrainDate(new Date(), isAr ? 'ar-BH' : 'en-GB', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',

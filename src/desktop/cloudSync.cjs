@@ -377,6 +377,46 @@ async function queryFirestoreCollection(collection, limit = 2000) {
     }));
 }
 
+async function queryFirestoreOrdersSince(dateAfter, limit = 2000) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
+  const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'orders' }],
+          where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
+          orderBy: [{ field: { fieldPath: 'date' }, direction: 'ASCENDING' }],
+          limit
+        }
+      })
+    });
+    if (res.status === 429) {
+      quotaCooldownUntil = Date.now() + 15 * 60 * 1000;
+      console.warn('[CloudSync] Firestore quota reached during incremental order sync; retrying after cooldown.');
+      return null;
+    }
+    if (!res.ok) {
+      console.warn(`[CloudSync] Incremental order query failed (${res.status}).`);
+      return null;
+    }
+    const data = await res.json().catch(() => null);
+    if (!Array.isArray(data)) return [];
+    return data.filter(item => item.document).map(item => ({
+      id: item.document.name.split('/').pop(),
+      ...parseFirestoreFields(item.document.fields),
+      _cloudUpdateTime: item.document.updateTime || item.document.createTime || null
+    }));
+  } catch (err) {
+    console.warn('[CloudSync] Incremental order query error:', err.message);
+    return null;
+  }
+}
+
 async function pushRecordToFirestore(collection, record, db = null) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !record || !record.id) return { ok: false, skipped: true };
@@ -502,11 +542,11 @@ function getNextOrderNumber(cloudOrders, localOrders) {
   return `ORD-${maxSeq + 1}`;
 }
 
-async function syncCollectionBidirectional(collection, db, { pushLocal = true, reconcileRemovals = true } = {}) {
+async function syncCollectionBidirectional(collection, db, { pushLocal = true, reconcileRemovals = true, cloudDocs: suppliedCloudDocs = null } = {}) {
   if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
   ensureSyncMetaTable(db);
 
-  const cloudDocs = await queryFirestoreCollection(collection, 2000);
+  const cloudDocs = suppliedCloudDocs || await queryFirestoreCollection(collection, 2000);
   if (!cloudDocs || !db || !db.db) return false;
 
   const cloudMap = new Map(cloudDocs.map(d => [d.id, d]));
@@ -665,6 +705,33 @@ async function pullOrdersFromFirestore(db, win, broadcastFn = null) {
   return changed;
 }
 
+async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
+  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  const cursorKey = 'settings:orders_sync_cursor';
+  const cursor = db.preferences?.()[cursorKey] || '1970-01-01T00:00:00.000Z';
+  const recentOrders = await queryFirestoreOrdersSince(cursor, 2000);
+  if (!recentOrders) return false;
+
+  const changed = await syncCollectionBidirectional('orders', db, {
+    pushLocal: false,
+    reconcileRemovals: false,
+    cloudDocs: recentOrders
+  });
+  const latestOrderDate = recentOrders.reduce((latest, order) => {
+    const orderDate = Date.parse(order.date || '');
+    return Number.isFinite(orderDate) ? Math.max(latest, orderDate) : latest;
+  }, 0);
+  if (latestOrderDate) {
+    // Persist the last observed client timestamp so later queries only scan new order documents.
+    db.setPreference(cursorKey, new Date(latestOrderDate).toISOString());
+  }
+  if (changed) {
+    if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'orders');
+    if (typeof broadcastFn === 'function') broadcastFn(['orders']);
+  }
+  return changed;
+}
+
 async function syncProductsBidirectional(db, win, broadcastFn = null) {
   const changed = await syncCollectionBidirectional('products', db, { pushLocal: true, reconcileRemovals: true });
   if (changed) {
@@ -806,6 +873,7 @@ module.exports = {
   syncProductStockToFirestore,
   syncAllLocalOrders,
   pullOrdersFromFirestore,
+  pullRecentOrdersFromFirestore,
   syncProductsBidirectional,
   syncCollectionBidirectional,
   pushRecordToFirestore,

@@ -1,4 +1,5 @@
 import { Order, Product } from '../types';
+import { shiftBahrainDateString } from './utils';
 
 /**
  * Formats Arabic counts with proper grammatical agreement (singular / dual / plural).
@@ -63,10 +64,7 @@ export function computeWarrantyEndDate(
   warrantyMonths?: number
 ): string | null {
   if (!warrantyMonths || warrantyMonths <= 0 || !purchaseDateIso) return null;
-  const dt = new Date(purchaseDateIso);
-  if (Number.isNaN(dt.getTime())) return null;
-  dt.setMonth(dt.getMonth() + warrantyMonths);
-  return dt.toISOString().slice(0, 10);
+  return shiftBahrainDateString(purchaseDateIso.slice(0, 10), warrantyMonths, 'month');
 }
 
 export interface WarrantyLookupResult {

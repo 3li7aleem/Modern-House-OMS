@@ -9,7 +9,7 @@ const { createBackupManager } = require('./backups.cjs');
 const {
   syncBidirectional,
   syncProductsBidirectional,
-  pullOrdersFromFirestore,
+  pullRecentOrdersFromFirestore,
   pushRecordToFirestore,
   syncMutationToFirestore,
   markLocalDeleted,
@@ -172,13 +172,17 @@ if (locked) app.whenReady().then(async () => {
   if (!smokeTest) {
     const broadcastSync = cols => tabletServer && tabletServer.broadcastChange(cols);
     const runCloudSync = () => syncBidirectional(db, win, broadcastSync).catch(() => {});
-    const runFastOrdersAndStockSync = async () => {
-      await pullOrdersFromFirestore(db, win, broadcastSync).catch(() => {});
+    const runFastOrdersSync = async () => {
+      await pullRecentOrdersFromFirestore(db, win, broadcastSync).catch(error => console.warn('[CloudSync] Fast order sync failed:', error.message));
+    };
+    const runFastStockSync = async () => {
       await syncProductsBidirectional(db, win, broadcastSync).catch(() => {});
     };
     setTimeout(runCloudSync, 2000);
-    // Fast 20-second sync for Orders (prevents duplicate ORD-XXXX) & Inventory Stock
-    setInterval(runFastOrdersAndStockSync, 20 * 1000);
+    // Incremental 10-second pull for new online orders; a full reconciliation handles edits and removals.
+    setInterval(runFastOrdersSync, 10 * 1000);
+    // Keep the existing 20-second stock refresh cadence.
+    setInterval(runFastStockSync, 20 * 1000);
     // Full bidirectional sync for all 20 collections every 3 minutes
     setInterval(runCloudSync, 3 * 60 * 1000);
   }
@@ -290,7 +294,7 @@ if (locked) app.whenReady().then(async () => {
       case 'saveOrder': {
         await Promise.race([
           Promise.all([
-            pullOrdersFromFirestore(db, win, broadcast).catch(() => {}),
+            pullRecentOrdersFromFirestore(db, win, broadcast).catch(() => {}),
             syncProductsBidirectional(db, win, broadcast).catch(() => {})
           ]),
           new Promise(resolve => setTimeout(resolve, 4000))

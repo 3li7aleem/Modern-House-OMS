@@ -2,6 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { PurchaseOrder, PurchaseOrderItem } from '../../types';
 
 interface AddPurchaseOrderModalProps {
@@ -143,7 +144,7 @@ const AddPurchaseOrderModal: React.FC<AddPurchaseOrderModalProps> = ({
                 </div>
                 <div>
                     <label className="block mb-2 text-sm font-bold text-text-secondary dark:text-dark-text-secondary">{t('purchaseOrders.modal.date')}</label>
-                    <input type="text" disabled value={new Date().toLocaleDateString()} className="bg-gray-100 border border-border text-gray-500 text-sm rounded-lg block w-full p-2.5 cursor-not-allowed dark:bg-gray-700 dark:border-dark-border dark:text-gray-400" />
+                    <input type="text" disabled value={formatBahrainDate(new Date(), language === 'ar' ? 'ar-BH' : 'en-GB')} className="bg-gray-100 border border-border text-gray-500 text-sm rounded-lg block w-full p-2.5 cursor-not-allowed dark:bg-gray-700 dark:border-dark-border dark:text-gray-400" />
                 </div>
             </div>
             

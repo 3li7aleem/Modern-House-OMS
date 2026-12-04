@@ -2,6 +2,7 @@ import React from 'react';
 import { Order } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { shiftBahrainDateString } from '../../lib/utils';
 import { X, Calendar, User, Phone, MapPin, CreditCard, Receipt, Printer, Trash2, Edit, MessageSquare } from 'lucide-react';
 import { StorageImage } from '../StorageImage';
 
@@ -166,10 +167,7 @@ const OrderDetailsModal: React.FC<OrderDetailsModalProps> = ({
                                 <span className="px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold">
                                   {language === 'ar' ? 'ضمان حتى ' : 'Warranty until '}
                                   {item.warrantyEndDate || (() => {
-                                    const d = new Date(order.date);
-                                    if (Number.isNaN(d.getTime())) return '';
-                                    d.setMonth(d.getMonth() + (product?.warrantyMonths || 0));
-                                    return d.toISOString().slice(0, 10);
+                                    return shiftBahrainDateString(order.date.slice(0, 10), product?.warrantyMonths || 0, 'month');
                                   })()}
                                 </span>
                               )}

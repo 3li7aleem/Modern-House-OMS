@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { Customer } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
+import { formatBahrainTime } from '../lib/utils';
 import { 
     MessageSquare, 
     Send, 
@@ -295,7 +296,7 @@ const MarketingScreen: React.FC = () => {
         )) {
             return;
         }
-        const entry = { phone: formatted, at: new Date().toLocaleTimeString(isAr ? 'ar-BH' : 'en-US') };
+        const entry = { phone: formatted, at: formatBahrainTime(new Date(), isAr ? 'ar-BH' : 'en-US') };
         const nextLog = [entry, ...testSendLog].slice(0, 10);
         setTestSendLog(nextLog);
         try {
@@ -742,7 +743,7 @@ const MarketingScreen: React.FC = () => {
                                     <div className="self-end max-w-[90%] bg-[#dcf8c6] dark:bg-[#005c4b] text-slate-900 dark:text-emerald-50 rounded-2xl rounded-tr-xs p-3 shadow-sm text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
                                         {livePreviewText}
                                         <div className="text-[10px] text-slate-500 dark:text-emerald-300 font-mono text-end mt-1 flex items-center justify-end gap-1">
-                                            <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                            <span>{formatBahrainTime(new Date(), 'en-US', { hour: '2-digit', minute: '2-digit' })}</span>
                                             <span className="text-emerald-600 dark:text-emerald-300 font-bold">✓✓</span>
                                         </div>
                                     </div>

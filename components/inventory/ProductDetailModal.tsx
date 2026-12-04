@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { StorageImage } from '../StorageImage';
@@ -23,7 +23,11 @@ const DetailRow: React.FC<{ label: string; value: string | number }> = ({ label,
 const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, supplierName, onClose }) => {
   const { t, formatCurrency, language } = useTranslation();
   const [showQrModal, setShowQrModal] = useState(false);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const productImages = [...new Set([product.imageUrl, ...(product.galleryImages || [])].filter((image): image is string => Boolean(image)))];
   const scanValue = product.barcode || product.sku || product.id;
+
+  useEffect(() => setActiveImageIndex(0), [product.id]);
 
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (e.target === e.currentTarget) {
@@ -58,15 +62,31 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, suppli
           
           <div className="p-6 overflow-y-auto">
             <div className="flex flex-col sm:flex-row gap-6 items-center sm:items-start mb-6">
-              <div className="w-full sm:w-1/2">
+              <div className="w-full sm:w-1/2 min-w-0">
                 <div className="w-full h-56 rounded-xl bg-white border border-border dark:border-dark-border overflow-hidden flex items-center justify-center p-3">
                   <StorageImage
-                    src={product.imageUrl}
+                    src={productImages[activeImageIndex] || productImages[0]}
                     alt={product.name}
                     fallbackLabel={language === 'ar' ? 'لا توجد صورة' : 'No Image'}
                     className="w-full h-full object-contain"
                   />
                 </div>
+                {productImages.length > 1 && (
+                  <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                    {productImages.map((image, index) => (
+                      <button
+                        key={`${product.id}-image-${index}`}
+                        type="button"
+                        onClick={() => setActiveImageIndex(index)}
+                        aria-label={language === 'ar' ? `عرض الصورة ${index + 1}` : `Show image ${index + 1}`}
+                        aria-pressed={activeImageIndex === index}
+                        className={`min-w-11 min-h-11 w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 ${activeImageIndex === index ? 'border-primary' : 'border-border dark:border-dark-border'}`}
+                      >
+                        <StorageImage src={image} alt="" className="w-full h-full object-cover" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               
               <div className="w-full sm:w-1/2 flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-800/40 rounded-xl border border-border dark:border-dark-border text-center">

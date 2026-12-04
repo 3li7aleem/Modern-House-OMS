@@ -3,6 +3,7 @@ import { Order, Product, Employee } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { Banknote, CreditCard, DollarSign, Printer, X, ShoppingBag, TrendingUp, Calendar } from 'lucide-react';
+import { getBahrainDateString } from '../../lib/utils';
 
 interface PosShiftSummaryModalProps {
   orders: Order[];
@@ -22,10 +23,10 @@ const PosShiftSummaryModal: React.FC<PosShiftSummaryModalProps> = ({
   const reportRef = useRef<HTMLDivElement>(null);
 
   // Filter today's completed POS orders
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getBahrainDateString();
   const todaysOrders = orders.filter(o => {
     if (!o.date) return false;
-    const orderDateStr = o.date.split('T')[0];
+    const orderDateStr = getBahrainDateString(new Date(o.date));
     return orderDateStr === todayStr && o.status !== 'Cancelled';
   });
 

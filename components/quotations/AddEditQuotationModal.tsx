@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Quotation, QuotationItem, QuotationStatus } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { getBahrainDateString, shiftBahrainDateString } from '../../lib/utils';
 import { 
   X, 
   Plus, 
@@ -39,7 +40,7 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
 
   // Form fields
   const [quotationNumber, setQuotationNumber] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(getBahrainDateString());
   const [validUntil, setValidUntil] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>('');
   const [customerName, setCustomerName] = useState('');
@@ -63,16 +64,14 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
 
   // Helper to add days to current date
   const setValidityDays = (days: number) => {
-    const base = new Date(date || new Date());
-    base.setDate(base.getDate() + days);
-    setValidUntil(base.toISOString().split('T')[0]);
+    setValidUntil(shiftBahrainDateString(date || getBahrainDateString(), days));
   };
 
   useEffect(() => {
     if (isOpen) {
       if (quotationToEdit) {
         setQuotationNumber(quotationToEdit.quotationNumber);
-        setDate(quotationToEdit.date ? quotationToEdit.date.split('T')[0] : new Date().toISOString().split('T')[0]);
+        setDate(quotationToEdit.date ? quotationToEdit.date.split('T')[0] : getBahrainDateString());
         setValidUntil(quotationToEdit.validUntil ? quotationToEdit.validUntil.split('T')[0] : '');
         setSelectedCustomerId(quotationToEdit.customerId || '');
         setCustomerName(quotationToEdit.customerName || '');
@@ -91,15 +90,13 @@ export const AddEditQuotationModal: React.FC<AddEditQuotationModalProps> = ({
       } else {
         // New Quote
         const randomNum = Math.floor(1000 + Math.random() * 9000);
-        const autoNumber = `QT-${new Date().getFullYear()}-${randomNum}`;
+        const autoNumber = `QT-${getBahrainDateString().slice(0, 4)}-${randomNum}`;
         setQuotationNumber(autoNumber);
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = getBahrainDateString();
         setDate(todayStr);
         
         // Default valid for 15 days
-        const expireDate = new Date();
-        expireDate.setDate(expireDate.getDate() + 15);
-        setValidUntil(expireDate.toISOString().split('T')[0]);
+        setValidUntil(shiftBahrainDateString(todayStr, 15));
 
         setSelectedCustomerId('');
         setCustomerName('');

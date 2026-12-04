@@ -7,6 +7,7 @@ import { useSettings } from '../../contexts/SettingsContext';
 import { Share2 } from 'lucide-react';
 import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
 import { cleanPhoneForWhatsApp } from '../../lib/whatsappService';
+import { getBahrainDateString } from '../../lib/utils';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
 
 interface PrintOrderModalProps {
@@ -30,7 +31,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
   );
   const [editDate, setEditDate] = useState(() => {
     const d = new Date(order.date);
-    return Number.isNaN(d.getTime()) ? new Date().toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
+    return Number.isNaN(d.getTime()) ? getBahrainDateString() : getBahrainDateString(d);
   });
   const [editDiscountPct, setEditDiscountPct] = useState(String(order.discount || 0));
   const [editFooterNote, setEditFooterNote] = useState(

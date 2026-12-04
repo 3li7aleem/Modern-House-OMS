@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, QrCode, Package, Lock } from 'lucide-react';
 import { queryFirestoreDocFirst, readFirestoreDocById } from '../../src/firebase';
+import { formatBahrainDate, formatBahrainTime } from '../../lib/utils';
 import { AppContext } from '../../contexts/AppContext';
 import {
   buildOrderVerificationUrl,
@@ -488,8 +489,8 @@ export const PublicInvoiceScreen: React.FC = () => {
   const order = orderData;
   const items = order.items || [];
   const orderDate = order.date ? new Date(order.date) : new Date();
-  const formattedDate = orderDate.toLocaleDateString('ar-BH', { year: 'numeric', month: 'long', day: 'numeric' });
-  const formattedTime = orderDate.toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' });
+  const formattedDate = formatBahrainDate(orderDate, 'ar-BH', { year: 'numeric', month: 'long', day: 'numeric' });
+  const formattedTime = formatBahrainTime(orderDate, 'ar-BH', { hour: '2-digit', minute: '2-digit' });
   const subtotal = Number(order.subtotal || order.total || 0).toFixed(3);
   const discount = Number(order.discount || 0).toFixed(3);
   const total = Number(order.total || 0).toFixed(3);

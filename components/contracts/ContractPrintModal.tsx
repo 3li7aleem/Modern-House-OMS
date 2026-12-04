@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KitchenContract } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { MessageCircle, ShieldCheck } from 'lucide-react';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
 
@@ -81,11 +82,11 @@ export const ContractPrintModal: React.FC<ContractPrintModalProps> = ({
               {isAr ? 'رقم العقد:' : 'Contract No:'} <span className="text-[#0A222D]">{contract.contractNumber}</span>
             </p>
             <p className="text-slate-600">
-              {isAr ? 'تاريخ العقد:' : 'Date:'} {new Date(contract.contractDate).toLocaleDateString('ar-BH')}
+              {isAr ? 'تاريخ العقد:' : 'Date:'} {formatBahrainDate(contract.contractDate, 'ar-BH')}
             </p>
             <p className="text-slate-600">
               {isAr ? 'تاريخ التسليم المتوقع:' : 'Expected Delivery:'}{' '}
-              {contract.expectedDeliveryDate ? new Date(contract.expectedDeliveryDate).toLocaleDateString('ar-BH') : '35 يوم'}
+              {contract.expectedDeliveryDate ? formatBahrainDate(contract.expectedDeliveryDate, 'ar-BH') : '35 يوم'}
             </p>
           </div>
         </div>

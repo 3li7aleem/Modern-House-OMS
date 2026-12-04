@@ -9,6 +9,7 @@ import {
   StorePageService,
   AuditLogService
 } from '../src/firebaseService';
+import { formatBahrainDateTime } from '../lib/utils';
 
 const CACHE_KEY = 'mh_store_config_doc_v1';
 const PROMOS_CACHE_KEY = 'mh_store_promos_v1';
@@ -523,7 +524,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       userId,
       userName: actorName || 'Admin',
       action: 'restore_revision',
-      summary: `استعادة إصدار سابق للمتجر (${new Date(target.savedAt).toLocaleString('ar-BH')}) إلى المسودة`,
+      summary: `استعادة إصدار سابق للمتجر (${formatBahrainDateTime(target.savedAt, 'ar-BH')}) إلى المسودة`,
     });
   }, [storeDoc, persistDoc]);
 

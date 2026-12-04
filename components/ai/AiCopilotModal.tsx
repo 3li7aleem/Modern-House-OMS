@@ -33,6 +33,7 @@ import {
   recomputeCopilotDraftTotals
 } from '../../lib/aiService';
 import { useVoiceInput } from '../../lib/voiceInput';
+import { formatBahrainTime } from '../../lib/utils';
 import { speakAssistantReply, stopVoiceSound } from '../../lib/voiceGreeting';
 
 interface Message {
@@ -53,7 +54,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
     {
       role: 'assistant',
       content: `مرحباً بك! أنا **مساعد مودرن هاوس التنفيذي الذكي** ✨\nأنا مرتبط بقاعدة بيانات المعرض الحية لمساعدتك في:\n- تحليل المبيعات والإيرادات اليومية والشهرية.\n- فحص نواقص المخزون والتنبؤ بمواعيد النفاد.\n- تجهيز ومراجعة مسودات الفواتير بأمان (دون أي حفظ قبل قولك أو ضغطك على "اعتمد الفاتورة").\n\nكيف يمكنني خدمتك اليوم؟`,
-      timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
+      timestamp: formatBahrainTime(new Date(), 'ar-BH', { hour: '2-digit', minute: '2-digit' })
     }
   ]);
   const [inputQuery, setInputQuery] = useState('');
@@ -106,7 +107,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
     const msg: Message = {
       role: 'assistant',
       content,
-      timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
+      timestamp: formatBahrainTime(new Date(), 'ar-BH', { hour: '2-digit', minute: '2-digit' })
     };
     setMessages(prev => [...prev, msg]);
     speakReply(content);
@@ -176,7 +177,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({ isOpen, onClose 
     const userMsg: Message = {
       role: 'user',
       content: q,
-      timestamp: new Date().toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })
+      timestamp: formatBahrainTime(new Date(), 'ar-BH', { hour: '2-digit', minute: '2-digit' })
     };
 
     setMessages(prev => [...prev, userMsg]);

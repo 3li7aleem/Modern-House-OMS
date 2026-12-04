@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Database, Server, Cloud, Folder, Upload, CheckCircle2, AlertCircle, RefreshCw, Globe, KeyRound } from 'lucide-react';
+import { formatBahrainDate, formatBahrainTime } from '../../lib/utils';
 
 export default function LocalDataPanel() {
   const [busy, setBusy] = useState(false);
@@ -263,7 +264,7 @@ export default function LocalDataPanel() {
           </div>
           {lastUploadTime && (
             <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-              آخر رفع: {new Date(lastUploadTime).toLocaleDateString('ar-BH')} {new Date(lastUploadTime).toLocaleTimeString('ar-BH', { hour: '2-digit', minute: '2-digit' })}
+              آخر رفع: {formatBahrainDate(lastUploadTime, 'ar-BH')} {formatBahrainTime(lastUploadTime, 'ar-BH', { hour: '2-digit', minute: '2-digit' })}
             </span>
           )}
         </div>

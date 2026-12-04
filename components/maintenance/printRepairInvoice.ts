@@ -1,4 +1,5 @@
 import { RepairInvoice, Customer } from '../../types';
+import { formatBahrainDate } from '../../lib/utils';
 
 export const printRepairInvoice = (
     repair: RepairInvoice, 
@@ -201,7 +202,7 @@ export const printRepairInvoice = (
                 </div>
                 <div class="badge-num">${repair.repairNumber}</div>
                 <div style="font-size: 11px; color: #64748b;">
-                  ${isAr ? 'تاريخ الاستلام:' : 'Date:'} ${new Date(repair.date).toLocaleDateString()}
+                  ${isAr ? 'تاريخ الاستلام:' : 'Date:'} ${formatBahrainDate(repair.date, isAr ? 'ar-BH' : 'en-GB')}
                 </div>
               </div>
             </div>

@@ -9,6 +9,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { StoreConfigData, StoreDeliveryZone } from '../../types';
 import { STOREFRONT_ORIGIN } from '../../lib/surfaceMode';
+import { bahrainDateTimeLocalToISO, formatBahrainDateTime, getBahrainDateTimeLocalString } from '../../lib/utils';
 import StorePromotionsBundlesTab from './StorePromotionsBundlesTab';
 import StoreDesignProductsPagesTab from './StoreDesignProductsPagesTab';
 import StoreOrdersReportsGovernanceTab from './StoreOrdersReportsGovernanceTab';
@@ -34,7 +35,7 @@ const StoreManagementPanel: React.FC = () => {
   const [form, setForm] = useState<StoreConfigData>(storeDoc.draft);
   const [isDirty, setIsDirty] = useState(false);
   const [publishNote, setPublishNote] = useState('');
-  const [scheduleInput, setScheduleInput] = useState(storeDoc.scheduledPublishAt || '');
+  const [scheduleInput, setScheduleInput] = useState(() => storeDoc.scheduledPublishAt ? getBahrainDateTimeLocalString(new Date(storeDoc.scheduledPublishAt)) : '');
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [showInlinePreview, setShowInlinePreview] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -45,7 +46,7 @@ const StoreManagementPanel: React.FC = () => {
   // Sync local form when storeDoc.draft updates from outside (e.g. restore revision / discard)
   useEffect(() => {
     setForm(storeDoc.draft);
-    setScheduleInput(storeDoc.scheduledPublishAt || '');
+    setScheduleInput(storeDoc.scheduledPublishAt ? getBahrainDateTimeLocalString(new Date(storeDoc.scheduledPublishAt)) : '');
     setIsDirty(false);
   }, [storeDoc.lastUpdatedAt]);
 
@@ -77,7 +78,7 @@ const StoreManagementPanel: React.FC = () => {
       showNotice('error', isAr ? 'يرجى تحديد تاريخ ووقت النشر أولاً.' : 'Please pick a publish date and time first.');
       return;
     }
-    await schedulePublish(new Date(scheduleInput).toISOString(), actorName, actorId, isDirty ? form : undefined);
+    await schedulePublish(bahrainDateTimeLocalToISO(scheduleInput), actorName, actorId, isDirty ? form : undefined);
     setIsDirty(false);
     showNotice('info', isAr ? 'تمت جدولة نشر التعديلات تلقائياً.' : 'Scheduled publish saved.');
   };
@@ -184,8 +185,8 @@ const StoreManagementPanel: React.FC = () => {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
                 {isAr
-                  ? `آخر تحديث: ${new Date(storeDoc.lastUpdatedAt).toLocaleString('ar-BH')} بواسطة ${storeDoc.lastUpdatedBy}`
-                  : `Last updated: ${new Date(storeDoc.lastUpdatedAt).toLocaleString()} by ${storeDoc.lastUpdatedBy}`}
+                  ? `آخر تحديث: ${formatBahrainDateTime(storeDoc.lastUpdatedAt, 'ar-BH')} بواسطة ${storeDoc.lastUpdatedBy}`
+                  : `Last updated: ${formatBahrainDateTime(storeDoc.lastUpdatedAt, 'en-US')} by ${storeDoc.lastUpdatedBy}`}
               </p>
             </div>
           </div>
@@ -675,7 +676,7 @@ const StoreManagementPanel: React.FC = () => {
                 <div className="flex gap-2">
                   <input
                     type="datetime-local"
-                    value={scheduleInput ? scheduleInput.slice(0, 16) : ''}
+                    value={scheduleInput}
                     onChange={e => setScheduleInput(e.target.value)}
                     className={inputCls}
                   />
@@ -689,7 +690,7 @@ const StoreManagementPanel: React.FC = () => {
                 </div>
                 {storeDoc.scheduledPublishAt && (
                   <div className="flex items-center justify-between p-2.5 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
-                    <span>{isAr ? `مجدول للنشر في: ${new Date(storeDoc.scheduledPublishAt).toLocaleString('ar-BH')}` : `Scheduled: ${new Date(storeDoc.scheduledPublishAt).toLocaleString()}`}</span>
+                    <span>{isAr ? `مجدول للنشر في: ${formatBahrainDateTime(storeDoc.scheduledPublishAt, 'ar-BH')}` : `Scheduled: ${formatBahrainDateTime(storeDoc.scheduledPublishAt, 'en-US')}`}</span>
                     <button type="button" onClick={handleCancelSchedule} className="underline text-rose-500">
                       {isAr ? 'إلغاء' : 'Cancel'}
                     </button>
@@ -715,7 +716,7 @@ const StoreManagementPanel: React.FC = () => {
                       <div className="min-w-0">
                         <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{rev.note || (isAr ? 'نسخة سابقة' : 'Previous Snapshot')}</p>
                         <p className="text-[10px] text-slate-500">
-                          {new Date(rev.savedAt).toLocaleString('ar-BH')} • {rev.savedBy}
+                          {formatBahrainDateTime(rev.savedAt, 'ar-BH')} • {rev.savedBy}
                         </p>
                       </div>
                       <button

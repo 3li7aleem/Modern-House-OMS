@@ -59,6 +59,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { StorageImage } from '../components/StorageImage';
+import { shiftBahrainDateString } from '../lib/utils';
 
 const POS_CATEGORY_LABELS_AR: Record<string, string> = {
   'Built-in Appliances': 'أجهزة مدمجة (Built-in)',
@@ -76,10 +77,7 @@ const translateCategoryLabel = (category: string, isAr: boolean): string =>
 
 const computeWarrantyEndDate = (purchaseDateIso: string, warrantyMonths?: number): string | null => {
   if (!warrantyMonths || warrantyMonths <= 0 || !purchaseDateIso) return null;
-  const dt = new Date(purchaseDateIso);
-  if (Number.isNaN(dt.getTime())) return null;
-  dt.setMonth(dt.getMonth() + warrantyMonths);
-  return dt.toISOString().slice(0, 10);
+  return shiftBahrainDateString(purchaseDateIso.slice(0, 10), warrantyMonths, 'month');
 };
 
 const HELD_ORDERS_STORAGE_KEY = 'pos_held_orders_v1';

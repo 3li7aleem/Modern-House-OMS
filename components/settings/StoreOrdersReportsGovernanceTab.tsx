@@ -8,6 +8,7 @@ import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { Order, StoreConfigData, StorePermission, User } from '../../types';
 import { OrderService, AuditLogService } from '../../src/firebaseService';
+import { formatBahrainDateTime } from '../../lib/utils';
 
 interface Props {
   mode: 'dashboard' | 'orders' | 'governance';
@@ -498,7 +499,7 @@ const StoreOrdersReportsGovernanceTab: React.FC<Props> = ({ mode, form, onUpdate
                       <span className="text-slate-500 mx-1.5">•</span>
                       <span className="text-slate-700 dark:text-slate-300">{log.summary}</span>
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400 shrink-0">{new Date(log.timestamp).toLocaleString('ar-BH')}</span>
+                    <span className="text-[10px] font-mono text-slate-400 shrink-0">{formatBahrainDateTime(log.timestamp, 'ar-BH')}</span>
                   </div>
                 ))}
               </div>

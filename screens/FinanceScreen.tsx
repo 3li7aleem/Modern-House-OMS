@@ -10,6 +10,7 @@ import {
 } from 'recharts';
 import { ChartContainer } from '../components/common/ChartContainer';
 import { useTheme } from '../contexts/ThemeContext';
+import { formatBahrainDate } from '../lib/utils';
 import { 
   Plus, Search, Filter, Download, Printer, Edit2, Trash2, 
   TrendingUp, TrendingDown, DollarSign, Wallet, ArrowUpRight, 
@@ -164,7 +165,7 @@ const FinanceScreen: React.FC = () => {
     return months.map(mKey => {
       const [year, month] = mKey.split('-');
       const dObj = new Date(Number(year), Number(month) - 1);
-      const label = dObj.toLocaleString(isRtl ? 'ar-BH' : 'en-US', { month: 'short', year: '2-digit' });
+      const label = formatBahrainDate(dObj, isRtl ? 'ar-BH' : 'en-US', { month: 'short', year: '2-digit' });
 
       const mOrders = orders.filter(o => o.date.startsWith(mKey));
       const mExpenses = expenses.filter(e => e.date.startsWith(mKey));
@@ -429,7 +430,7 @@ const FinanceScreen: React.FC = () => {
             {availableMonths.map(m => {
               const [y, mo] = m.split('-');
               const d = new Date(Number(y), Number(mo) - 1);
-              const label = d.toLocaleString(isRtl ? 'ar-BH' : 'en-US', { month: 'long', year: 'numeric' });
+              const label = formatBahrainDate(d, isRtl ? 'ar-BH' : 'en-US', { month: 'long', year: 'numeric' });
               return (
                 <option key={m} value={m}>{label}</option>
               );

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
+import { formatBahrainDate } from '../lib/utils';
 import { KitchenContract, ContractMilestone, KitchenContractStatus } from '../types';
 import { sendOverduePaymentWhatsApp } from '../lib/whatsappService';
 import { AddEditContractModal } from '../components/contracts/AddEditContractModal';
@@ -368,7 +369,7 @@ export const KitchenContractsScreen: React.FC = () => {
                     <span className="text-text-secondary block font-semibold">{isAr ? 'التسليم المتوقع:' : 'Delivery Date:'}</span>
                     <span className="font-medium text-text-primary dark:text-dark-text-primary flex items-center gap-1">
                       <Calendar className="w-3 h-3 text-primary" />
-                      <span>{contract.expectedDeliveryDate ? new Date(contract.expectedDeliveryDate).toLocaleDateString('ar-BH') : '-'}</span>
+                      <span>{contract.expectedDeliveryDate ? formatBahrainDate(contract.expectedDeliveryDate, 'ar-BH') : '-'}</span>
                     </span>
                   </div>
                 </div>

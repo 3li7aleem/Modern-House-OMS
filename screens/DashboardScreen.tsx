@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useAppContext } from '../contexts/AppContext';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useSettings } from '../contexts/SettingsContext';
+import { formatBahrainDate, getBahrainDateString } from '../lib/utils';
 import { Order, Quotation, Delivery } from '../types';
 import { 
   TrendingUp, 
@@ -232,13 +233,13 @@ const DashboardScreen: React.FC = () => {
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const ds = d.toISOString().slice(0, 10);
+      const ds = getBahrainDateString(d);
       dailyMap[ds] = 0;
     }
 
     orders.forEach(o => {
       if (o.status !== 'Cancelled' && o.date) {
-        const ds = o.date.slice(0, 10);
+        const ds = getBahrainDateString(new Date(o.date));
         if (dailyMap[ds] !== undefined) {
           dailyMap[ds] += o.total || 0;
         }
@@ -247,7 +248,7 @@ const DashboardScreen: React.FC = () => {
 
     return Object.entries(dailyMap).map(([date, amount]) => {
       const dObj = new Date(date);
-      const label = dObj.toLocaleDateString(isAr ? 'ar-BH' : 'en-GB', { weekday: 'short', day: 'numeric' });
+      const label = formatBahrainDate(dObj, isAr ? 'ar-BH' : 'en-GB', { weekday: 'short', day: 'numeric' });
       return {
         date,
         label,
@@ -271,7 +272,7 @@ const DashboardScreen: React.FC = () => {
   // Today Date Formatted
   const currentDateFormatted = useMemo(() => {
     const now = new Date();
-    return now.toLocaleDateString(isAr ? 'ar-BH' : 'en-GB', {
+    return formatBahrainDate(now, isAr ? 'ar-BH' : 'en-GB', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',

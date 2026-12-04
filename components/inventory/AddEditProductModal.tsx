@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { Product, Supplier } from '../../types';
 import { StorageImage } from '../StorageImage';
@@ -8,7 +8,6 @@ import {
   Sparkles,
   Plus,
   Minus,
-  Trash2,
   AlertTriangle,
   TrendingUp,
   Upload,
@@ -18,7 +17,7 @@ interface AddEditProductModalProps {
   suppliers: Supplier[];
   categories?: string[];
   onClose: () => void;
-  onSave: (productData: Omit<Product, 'id'>, imageFile: File | null, productId?: string) => void;
+  onSave: (productData: Omit<Product, 'id'>, imageFiles: File[], productId?: string) => void;
   productToEdit: Product | null;
   isSaving: boolean;
 }
@@ -47,6 +46,7 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
   const { t, language, formatCurrency, formatNumber } = useTranslation();
   const isAr = language === 'ar';
   const isEditing = !!productToEdit;
+  const maxProductImages = 6;
 
   const [productData, setProductData] = useState<Omit<Product, 'id'>>({
     name: '',
@@ -60,6 +60,7 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
     lowStockThreshold: 10,
     warrantyMonths: 0,
     imageUrl: '',
+    galleryImages: [],
     description: '',
     status: 'Active',
   });
@@ -71,15 +72,30 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
   const [stockDeltaStr, setStockDeltaStr] = useState<string>('');
   const [lowThresholdStr, setLowThresholdStr] = useState<string>('10');
   const [warrantyStr, setWarrantyStr] = useState<string>('0');
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [pendingImages, setPendingImages] = useState<{ file: File; previewUrl: string }[]>([]);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const previewUrlsRef = useRef(new Set<string>());
   const [validationError, setValidationError] = useState<string>('');
+
+  const imageEntries = useMemo(() => [
+    ...(productData.imageUrl ? [{ src: productData.imageUrl, kind: 'primary' as const, galleryIndex: -1 }] : []),
+    ...(productData.galleryImages || []).filter(Boolean).map((src, galleryIndex) => ({ src, kind: 'gallery' as const, galleryIndex })),
+    ...pendingImages.map((image, pendingIndex) => ({ src: image.previewUrl, kind: 'pending' as const, galleryIndex: pendingIndex }))
+  ], [productData.imageUrl, productData.galleryImages, pendingImages]);
+  const activeImage = imageEntries[Math.min(activeImageIndex, Math.max(0, imageEntries.length - 1))]?.src || imageEntries[0]?.src || null;
+
+  const clearPendingImages = () => {
+    previewUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    previewUrlsRef.current.clear();
+    setPendingImages([]);
+  };
 
   const baseStock = productToEdit?.stock ?? 0;
 
   useEffect(() => {
     setValidationError('');
-    setImageFile(null);
+    clearPendingImages();
+    setActiveImageIndex(0);
     setStockMode('set');
     setStockDeltaStr('');
     if (productToEdit) {
@@ -98,6 +114,7 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         lowStockThreshold: initialLow,
         warrantyMonths: initialWarranty,
         imageUrl: productToEdit.imageUrl || '',
+        galleryImages: productToEdit.galleryImages || [],
         description: productToEdit.description || '',
         status: productToEdit.status || 'Active',
       });
@@ -110,7 +127,6 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
       setStockStr(String(initialStock));
       setLowThresholdStr(String(initialLow));
       setWarrantyStr(String(initialWarranty));
-      setImagePreview(productToEdit.imageUrl || null);
     } else {
       setProductData({
         name: '',
@@ -124,6 +140,7 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         lowStockThreshold: 10,
         warrantyMonths: 0,
         imageUrl: '',
+        galleryImages: [],
         description: '',
         status: 'Active',
       });
@@ -132,9 +149,13 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
       setStockStr('0');
       setLowThresholdStr('10');
       setWarrantyStr('0');
-      setImagePreview(null);
     }
   }, [productToEdit, suppliers]);
+
+  useEffect(() => () => {
+    previewUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    previewUrlsRef.current.clear();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -245,37 +266,54 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
     setValidationError('');
   };
 
-  const handlePaste = (e: React.ClipboardEvent) => {
-    if (e.clipboardData.files && e.clipboardData.files[0]) {
-      const file = e.clipboardData.files[0];
-      if (file.type.startsWith('image/')) {
-        setImageFile(file);
-        setImagePreview(URL.createObjectURL(file));
-        setProductData(prev => ({ ...prev, imageUrl: '' }));
-      }
+  const addImageFiles = (files: FileList | File[]) => {
+    const validFiles = Array.from(files).filter(file => file.type.startsWith('image/'));
+    const remainingSlots = Math.max(0, maxProductImages - imageEntries.length);
+    const acceptedFiles = validFiles.slice(0, remainingSlots);
+    if (validFiles.length > remainingSlots) {
+      setValidationError(isAr ? `يمكن إضافة ${maxProductImages} صور كحد أقصى للمنتج.` : `A product can have up to ${maxProductImages} images.`);
     }
+    if (!acceptedFiles.length) return;
+
+    const additions = acceptedFiles.map(file => {
+      const previewUrl = URL.createObjectURL(file);
+      previewUrlsRef.current.add(previewUrl);
+      return { file, previewUrl };
+    });
+    setPendingImages(prev => [...prev, ...additions]);
+    if (imageEntries.length === 0) setActiveImageIndex(0);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    if (e.clipboardData.files.length) addImageFiles(e.clipboardData.files);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setImageFile(file);
-      setImagePreview(URL.createObjectURL(file));
-      setProductData(prev => ({ ...prev, imageUrl: '' }));
-    }
+    if (e.target.files?.length) addImageFiles(e.target.files);
+    e.currentTarget.value = '';
   };
 
   const handleImageUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { value } = e.target;
     setProductData(prev => ({ ...prev, imageUrl: value }));
-    setImagePreview(value || null);
-    setImageFile(null);
+    setActiveImageIndex(0);
   };
 
-  const handleClearImage = () => {
-    setImageFile(null);
-    setImagePreview(null);
-    setProductData(prev => ({ ...prev, imageUrl: '' }));
+  const handleRemoveImage = (entry: typeof imageEntries[number]) => {
+    if (entry.kind === 'primary') {
+      const gallery = productData.galleryImages || [];
+      setProductData(prev => ({ ...prev, imageUrl: gallery[0] || '', galleryImages: gallery.slice(1) }));
+    } else if (entry.kind === 'gallery') {
+      setProductData(prev => ({ ...prev, galleryImages: (prev.galleryImages || []).filter((_, index) => index !== entry.galleryIndex) }));
+    } else {
+      const pending = pendingImages[entry.galleryIndex];
+      if (pending) {
+        URL.revokeObjectURL(pending.previewUrl);
+        previewUrlsRef.current.delete(pending.previewUrl);
+      }
+      setPendingImages(prev => prev.filter((_, index) => index !== entry.galleryIndex));
+    }
+    setActiveImageIndex(0);
   };
 
   const handleSubmit = (e?: React.FormEvent) => {
@@ -299,7 +337,7 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
         stock: effectiveStock,
         category: (productData.category || '').trim() || (isAr ? 'عام' : 'General'),
       },
-      imageFile,
+      pendingImages.map(image => image.file),
       productToEdit?.id
     );
   };
@@ -729,51 +767,42 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
             />
           </div>
 
-          {/* Image Upload / URL / Clear */}
+          {/* Product image gallery */}
           <div>
             <label className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300">
-              {t('inventory.edit_modal.image')}
+              {isAr ? 'صور المنتج' : 'Product images'}
             </label>
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/70">
-              {imagePreview ? (
+              {activeImage ? (
                 <StorageImage
-                  src={imagePreview}
+                  src={activeImage}
                   alt="Product Preview"
-                  className="w-20 h-20 rounded-xl object-contain bg-white border border-slate-200 shrink-0 p-1"
+                  className="w-28 h-28 rounded-xl object-contain bg-white border border-slate-200 shrink-0 p-1"
                 />
               ) : (
-                <div className="w-20 h-20 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0 text-slate-400">
+                <div className="w-28 h-28 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center shrink-0 text-slate-400">
                   <Package className="w-7 h-7" />
                 </div>
               )}
               <div className="flex-1 w-full space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <label
-                    htmlFor="image-upload"
-                    className="inline-flex items-center gap-1.5 cursor-pointer bg-primary text-white text-xs font-bold px-3.5 py-2 rounded-xl hover:bg-primary-hover transition"
+                    htmlFor="product-images-upload"
+                    className="min-h-11 inline-flex items-center gap-1.5 cursor-pointer bg-primary text-white text-xs font-bold px-3.5 py-2 rounded-xl hover:bg-primary-hover transition"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>{t('inventory.edit_modal.upload_image')}</span>
+                    <span>{isAr ? 'إضافة صور' : 'Add images'}</span>
                   </label>
                   <input
-                    id="image-upload"
+                    id="product-images-upload"
                     type="file"
                     className="hidden"
                     accept="image/*"
+                    multiple
                     onChange={handleFileChange}
                   />
-                  {imagePreview && (
-                    <button
-                      type="button"
-                      onClick={handleClearImage}
-                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl hover:bg-rose-100 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>{isAr ? 'حذف الصورة' : 'Clear'}</span>
-                    </button>
-                  )}
-                  <span className="text-[11px] text-slate-400">
-                    {isAr ? '(أو الصق الصورة مباشرة Ctrl+V)' : '(or paste with Ctrl+V)'}
+                  <span className="text-[11px] text-slate-500">
+                    {isAr ? `${imageEntries.length} من ${maxProductImages} صور` : `${imageEntries.length} of ${maxProductImages} images`}
                   </span>
                 </div>
                 <input
@@ -782,11 +811,41 @@ const AddEditProductModal: React.FC<AddEditProductModalProps> = ({
                   dir="ltr"
                   value={productData.imageUrl}
                   onChange={handleImageUrlChange}
-                  placeholder="https://example.com/image.png"
+                  placeholder={isAr ? 'رابط الصورة الرئيسية (اختياري)' : 'Main image URL (optional)'}
                   className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white text-xs font-mono rounded-xl focus:ring-2 focus:ring-primary/30 focus:border-primary block w-full p-2 outline-none"
                 />
+                <p className="text-[11px] text-slate-400">{isAr ? 'يمكنك تحديد عدة صور معًا أو لصق صورة مباشرة.' : 'Select multiple files at once or paste an image.'}</p>
               </div>
             </div>
+            {imageEntries.length > 0 && (
+              <div className="mt-3 grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {imageEntries.map((entry, index) => (
+                  <div key={`${entry.kind}-${index}`} className="relative min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveImageIndex(index)}
+                      aria-label={isAr ? `اختيار الصورة ${index + 1}` : `Select image ${index + 1}`}
+                      className={`w-full aspect-square rounded-xl border-2 overflow-hidden bg-white dark:bg-slate-900 ${activeImageIndex === index ? 'border-primary' : 'border-slate-200 dark:border-slate-700'}`}
+                    >
+                      <StorageImage src={entry.src} alt={`${productData.name || 'Product'} ${index + 1}`} className="w-full h-full object-cover" />
+                    </button>
+                    {index === 0 && (
+                      <span className="absolute bottom-1 inset-x-1 text-center rounded-md bg-slate-950/75 text-white text-[9px] font-bold py-0.5">
+                        {isAr ? 'رئيسية' : 'Main'}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveImage(entry)}
+                      aria-label={isAr ? `حذف الصورة ${index + 1}` : `Remove image ${index + 1}`}
+                      className="absolute top-0.5 end-0.5 min-w-11 min-h-11 rounded-full bg-rose-600 text-white shadow flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

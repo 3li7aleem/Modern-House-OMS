@@ -8,6 +8,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { Promotion, Coupon, ProductBundle, BundleComponent } from '../../types';
 import { evaluateBundle, isWithinSchedule } from '../../lib/pricingEngine';
+import { bahrainDateTimeLocalToISO, formatBahrainDate, getBahrainDateTimeLocalString } from '../../lib/utils';
 
 interface Props {
   mode: 'promotions' | 'coupons' | 'bundles';
@@ -33,8 +34,8 @@ const StorePromotionsBundlesTab: React.FC<Props> = ({ mode, actorName }) => {
   );
 
   // ---------- PROMOTION FORM STATE ----------
-  const todayIso = new Date().toISOString().slice(0, 16);
-  const nextMonthIso = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 16);
+  const todayIso = getBahrainDateTimeLocalString();
+  const nextMonthIso = getBahrainDateTimeLocalString(new Date(Date.now() + 30 * 86400000));
 
   const [promoForm, setPromoForm] = useState({
     nameAr: '',
@@ -117,8 +118,8 @@ const StorePromotionsBundlesTab: React.FC<Props> = ({ mode, actorName }) => {
       discountType: promoForm.discountType,
       discountValue: Number(promoForm.discountValue) || 0,
       maxDiscountAmount: Number(promoForm.maxDiscountAmount) || undefined,
-      startDate: new Date(promoForm.startDate).toISOString(),
-      endDate: new Date(promoForm.endDate).toISOString(),
+      startDate: bahrainDateTimeLocalToISO(promoForm.startDate),
+      endDate: bahrainDateTimeLocalToISO(promoForm.endDate),
       showCountdown: promoForm.showCountdown,
       showHomeBanner: promoForm.showHomeBanner,
       priority: Number(promoForm.priority) || 1,
@@ -143,8 +144,8 @@ const StorePromotionsBundlesTab: React.FC<Props> = ({ mode, actorName }) => {
       maxDiscountAmount: Number(couponForm.maxDiscountAmount) || undefined,
       usageLimit: Number(couponForm.usageLimit) || undefined,
       usedCount: 0,
-      startDate: new Date(couponForm.startDate).toISOString(),
-      endDate: new Date(couponForm.endDate).toISOString(),
+      startDate: bahrainDateTimeLocalToISO(couponForm.startDate),
+      endDate: bahrainDateTimeLocalToISO(couponForm.endDate),
       stackable: couponForm.stackable,
       priority: Number(couponForm.priority) || 5,
       active: true,
@@ -185,8 +186,8 @@ const StorePromotionsBundlesTab: React.FC<Props> = ({ mode, actorName }) => {
       descriptionAr: bundleForm.descriptionAr.trim(),
       items: bundleForm.items,
       bundlePrice: Number(bundleForm.bundlePrice) || 0,
-      startDate: new Date(bundleForm.startDate).toISOString(),
-      endDate: new Date(bundleForm.endDate).toISOString(),
+      startDate: bahrainDateTimeLocalToISO(bundleForm.startDate),
+      endDate: bahrainDateTimeLocalToISO(bundleForm.endDate),
       showOnHome: bundleForm.showOnHome,
       active: true,
     }, actorName);
@@ -349,7 +350,7 @@ const StorePromotionsBundlesTab: React.FC<Props> = ({ mode, actorName }) => {
                         </div>
                         <p className="text-[11px] text-slate-500 mt-1">
                           {promo.scope === 'all' ? (isAr ? 'كل المتجر' : 'All Store') : promo.scope === 'category' ? `${isAr ? 'التصنيف:' : 'Cat:'} ${promo.category}` : `${promo.productIds?.length || 0} ${isAr ? 'منتج' : 'items'}`}
-                          {' • '}{new Date(promo.startDate).toLocaleDateString('ar-BH')} → {new Date(promo.endDate).toLocaleDateString('ar-BH')}
+                          {' • '}{formatBahrainDate(promo.startDate, 'ar-BH')} → {formatBahrainDate(promo.endDate, 'ar-BH')}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Customer, Employee, RepairInvoice } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { findWarrantyBySerialOrOrder } from '../../lib/arabicHelpers';
+import { getBahrainDateString } from '../../lib/utils';
 import { 
     X, 
     Wrench, 
@@ -58,7 +59,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
     const isAr = language === 'ar';
 
     const [customerId, setCustomerId] = useState('');
-    const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+    const [date, setDate] = useState(getBahrainDateString());
     const [expectedReturnDate, setExpectedReturnDate] = useState('');
     const [status, setStatus] = useState<RepairInvoice['status']>('Pending');
     const [deviceType, setDeviceType] = useState('');
@@ -81,7 +82,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
     useEffect(() => {
         if (editingRepair) {
             setCustomerId(editingRepair.customerId || '');
-            setDate(editingRepair.date ? editingRepair.date.split('T')[0] : new Date().toISOString().split('T')[0]);
+            setDate(editingRepair.date ? editingRepair.date.split('T')[0] : getBahrainDateString());
             setExpectedReturnDate(editingRepair.expectedReturnDate ? editingRepair.expectedReturnDate.split('T')[0] : '');
             setStatus(editingRepair.status || 'Pending');
             setDeviceType(editingRepair.deviceType || '');
@@ -100,7 +101,7 @@ export const AddEditRepairModal: React.FC<AddEditRepairModalProps> = ({
             setNotes(editingRepair.notes || '');
         } else {
             setCustomerId('');
-            setDate(new Date().toISOString().split('T')[0]);
+            setDate(getBahrainDateString());
             setExpectedReturnDate('');
             setStatus('Pending');
             setDeviceType('');

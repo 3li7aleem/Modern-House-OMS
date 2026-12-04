@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Order } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { shiftBahrainDateString } from '../../lib/utils';
 import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { StorageImage } from '../StorageImage';
@@ -220,10 +221,7 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
                           {(item.warrantyEndDate || order.date) && (
                             <div dir="ltr" className="text-[10px] font-mono text-slate-500">
                               {item.warrantyEndDate || (() => {
-                                const d = new Date(order.date);
-                                if (Number.isNaN(d.getTime())) return '';
-                                d.setMonth(d.getMonth() + (product.warrantyMonths || 0));
-                                return d.toISOString().slice(0, 10);
+                                return shiftBahrainDateString(order.date.slice(0, 10), product.warrantyMonths || 0, 'month');
                               })()}
                             </div>
                           )}

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { KitchenContract, ContractMilestone } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { X, CheckCircle2, MessageCircle, DollarSign, Calendar, CreditCard } from 'lucide-react';
 
 interface MilestonePaymentModalProps {
@@ -47,7 +48,7 @@ export const MilestonePaymentModal: React.FC<MilestonePaymentModalProps> = ({
   const handleSendWhatsAppReceipt = () => {
     const phone = contract.customerPhone.replace(/[^0-9]/g, '');
     const text = isAr 
-      ? `تم استلام دفعة من مودرن هاوس للمطابخ ✨\n\nعزيزي العميل: ${contract.customerName}\nعقد رقم: ${contract.contractNumber}\nطراز المطبخ: ${contract.kitchenDesign}\n\nتم استلام: ${milestone.title}\nالمبلغ المستلم: ${formatCurrency(milestone.amount)}\nطريقة السداد: ${paymentMethod}\nالتاريخ: ${new Date().toLocaleDateString('ar-BH')}\n\nالمتبقي على العقد: ${formatCurrency(Math.max(0, contract.remainingAmount - milestone.amount))}\n\nنشكركم على ثقتكم بمودرن هاوس للمطابخ والتجارة.`
+      ? `تم استلام دفعة من مودرن هاوس للمطابخ ✨\n\nعزيزي العميل: ${contract.customerName}\nعقد رقم: ${contract.contractNumber}\nطراز المطبخ: ${contract.kitchenDesign}\n\nتم استلام: ${milestone.title}\nالمبلغ المستلم: ${formatCurrency(milestone.amount)}\nطريقة السداد: ${paymentMethod}\nالتاريخ: ${formatBahrainDate(new Date(), 'ar-BH')}\n\nالمتبقي على العقد: ${formatCurrency(Math.max(0, contract.remainingAmount - milestone.amount))}\n\nنشكركم على ثقتكم بمودرن هاوس للمطابخ والتجارة.`
       : `Payment Receipt - Modern House Kitchens ✨\n\nDear ${contract.customerName},\nContract #: ${contract.contractNumber}\nReceived Milestone: ${milestone.title}\nAmount: ${formatCurrency(milestone.amount)}\nPayment Method: ${paymentMethod}\n\nRemaining Balance: ${formatCurrency(Math.max(0, contract.remainingAmount - milestone.amount))}\n\nThank you for choosing Modern House!`;
 
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');

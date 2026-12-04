@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Delivery, Order, Customer, Driver } from '../../types';
 import { optimizeBahrainDeliveryRoute, OptimizedDeliveryStop } from '../../lib/aiService';
+import { formatBahrainDate } from '../../lib/utils';
 import {
   Sparkles,
   X,
@@ -62,7 +63,7 @@ export const AiDeliveryRouteModal: React.FC<AiDeliveryRouteModalProps> = ({
 
   const handleSendToDriver = () => {
     let manifestText = `🗺️ *خطة المسار الذكي لتوصيل شحنات مودرن هاوس*\n`;
-    manifestText += `التاريخ: ${new Date().toLocaleDateString('ar-BH')} | إجمالي الشحنات: ${stops.length}\n`;
+    manifestText += `التاريخ: ${formatBahrainDate(new Date(), 'ar-BH')} | إجمالي الشحنات: ${stops.length}\n`;
     manifestText += `------------------------------------\n\n`;
 
     stops.forEach((s) => {

@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { Expense } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
+import { getBahrainDateString } from '../../lib/utils';
 
 interface AddExpenseModalProps {
   onClose: () => void;
@@ -13,7 +14,7 @@ interface AddExpenseModalProps {
 const AddExpenseModal: React.FC<AddExpenseModalProps> = ({ onClose, onSave, initialData }) => {
   const { t } = useTranslation();
   const { customers, orders } = useAppContext();
-  const today = new Date().toISOString().split('T')[0];
+  const today = getBahrainDateString();
   
   const [date, setDate] = useState(initialData?.date.split('T')[0] || today);
   const [category, setCategory] = useState<Expense['category']>(initialData?.category || 'Other');

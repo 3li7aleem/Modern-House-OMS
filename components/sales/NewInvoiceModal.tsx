@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { Order, OrderItem, Customer, Request, Product } from '../../types';
 import AddCustomerModal from '../customers/AddCustomerModal';
 import BarcodeScanner from './BarcodeScanner';
@@ -17,7 +18,7 @@ interface NewOrderModalProps {
 const DELIVERY_FEE = 2;
 
 const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestToConvert, orderToEdit }) => {
-  const { t, formatCurrency } = useTranslation();
+  const { t, formatCurrency, language } = useTranslation();
   const { products, customers, employees, addCustomer, currentUser } = useAppContext();
   const isEditing = !!orderToEdit;
 
@@ -459,7 +460,7 @@ const NewOrderModal: React.FC<NewOrderModalProps> = ({ onClose, onSave, requestT
                  </div>
                  <div>
                     <label className="block mb-2 text-sm font-medium text-text-secondary dark:text-dark-text-secondary">{t('orders.modal.date')}</label>
-                    <input type="text" disabled value={new Date().toLocaleDateString()} className="bg-gray-100 border border-border text-gray-500 text-sm rounded-lg block w-full p-2.5 cursor-not-allowed dark:bg-gray-700 dark:border-dark-border dark:text-gray-400" />
+                    <input type="text" disabled value={formatBahrainDate(new Date(), language === 'ar' ? 'ar-BH' : 'en-GB')} className="bg-gray-100 border border-border text-gray-500 text-sm rounded-lg block w-full p-2.5 cursor-not-allowed dark:bg-gray-700 dark:border-dark-border dark:text-gray-400" />
                 </div>
             </div>
             

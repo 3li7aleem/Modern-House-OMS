@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { KitchenContract, ContractMilestone, KitchenContractStatus } from '../../types';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { getBahrainDateString, shiftBahrainDateString } from '../../lib/utils';
 import { X, Plus, Trash2, Calendar, DollarSign, Shield, Layers, User, Phone, MapPin, CheckCircle2 } from 'lucide-react';
 
 interface AddEditContractModalProps {
@@ -51,11 +52,9 @@ export const AddEditContractModal: React.FC<AddEditContractModalProps> = ({
   const [countertopType, setCountertopType] = useState('رخام صناعي كوارتز نانو');
   const [accessories, setAccessories] = useState('مفصلات بلوم نمساوي هيدروليك + إضاءة LED');
   const [appliancesIncluded, setAppliancesIncluded] = useState('');
-  const [contractDate, setContractDate] = useState(new Date().toISOString().slice(0, 10));
+  const [contractDate, setContractDate] = useState(getBahrainDateString());
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 35);
-    return d.toISOString().slice(0, 10);
+    return shiftBahrainDateString(getBahrainDateString(), 35);
   });
   const [totalAmount, setTotalAmount] = useState<number>(2500);
   const [warrantyYears, setWarrantyYears] = useState<number>(10);
@@ -79,7 +78,7 @@ export const AddEditContractModal: React.FC<AddEditContractModalProps> = ({
       setCountertopType(contract.countertopType || '');
       setAccessories(contract.accessories || '');
       setAppliancesIncluded(contract.appliancesIncluded || '');
-      setContractDate(contract.contractDate ? contract.contractDate.slice(0, 10) : new Date().toISOString().slice(0, 10));
+      setContractDate(contract.contractDate ? contract.contractDate.slice(0, 10) : getBahrainDateString());
       setExpectedDeliveryDate(contract.expectedDeliveryDate ? contract.expectedDeliveryDate.slice(0, 10) : '');
       setTotalAmount(contract.totalAmount || 0);
       setWarrantyYears(contract.warrantyYears || 10);
@@ -99,10 +98,9 @@ export const AddEditContractModal: React.FC<AddEditContractModalProps> = ({
       setCountertopType('رخام صناعي كوارتز نانو');
       setAccessories('مفصلات بلوم نمساوي هيدروليك + إضاءة LED مخفية');
       setAppliancesIncluded('شفاط 90 سم + مسطح غاز 5 عيون + حوض جرانيت');
-      setContractDate(new Date().toISOString().slice(0, 10));
-      const exp = new Date();
-      exp.setDate(exp.getDate() + 35);
-      setExpectedDeliveryDate(exp.toISOString().slice(0, 10));
+      const today = getBahrainDateString();
+      setContractDate(today);
+      setExpectedDeliveryDate(shiftBahrainDateString(today, 35));
       setTotalAmount(2500);
       setWarrantyYears(10);
       setTechnicianName('فريق التركيبات المعتمد - مودرن هاوس');
@@ -117,14 +115,12 @@ export const AddEditContractModal: React.FC<AddEditContractModalProps> = ({
     if (!preset) return;
     const baseDate = new Date();
     const newMilestones: ContractMilestone[] = preset.milestones.map((p, idx) => {
-      const due = new Date(baseDate);
-      due.setDate(due.getDate() + (idx * 10));
       return {
         id: `ms_${Date.now()}_${idx}`,
         title: p.title,
         percentage: p.percentage,
         amount: Number(((currentTotal * p.percentage) / 100).toFixed(3)),
-        dueDate: due.toISOString().slice(0, 10),
+        dueDate: shiftBahrainDateString(getBahrainDateString(baseDate), idx * 10),
         status: idx === 0 ? 'Pending' : 'Pending',
         notes: ''
       };

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { X, ShoppingCart, Send, CheckCircle2, AlertTriangle, Building2, Calculator, Printer } from 'lucide-react';
 import { Product, Supplier } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { formatBahrainDate } from '../../lib/utils';
 import { useAppContext } from '../../contexts/AppContext';
 
 interface SmartReorderModalProps {
@@ -184,7 +185,7 @@ export const SmartReorderModal: React.FC<SmartReorderModalProps> = ({
     const lines = [
       `*طلب بضاعة وتوريد جديد — Modern House*`,
       supplierName ? `السادة: ${supplierName}` : '',
-      `التاريخ: ${new Date().toLocaleDateString('ar-BH')}`,
+      `التاريخ: ${formatBahrainDate(new Date(), 'ar-BH')}`,
       `---------------------------------`,
       ...selectedItems.map((item, idx) => 
         `${idx + 1}. *${item.product.name}*` +

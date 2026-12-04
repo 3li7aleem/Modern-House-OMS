@@ -15,6 +15,7 @@ import {
   AlertCircle, ChevronRight, X, Percent, BarChart3, ArrowLeftRight, Search
 } from 'lucide-react';
 import PrintReportModal from '../components/reports/PrintReportModal';
+import { getBahrainDateString, shiftBahrainDateString } from '../lib/utils';
 
 const PALETTE = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
 
@@ -44,7 +45,7 @@ const ReportsScreen: React.FC = () => {
 
   // Date filtering logic
   const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
+  const todayStr = getBahrainDateString(now);
 
   const isDateWithinTimeframe = (dateStr?: string) => {
     if (!dateStr) return false;
@@ -53,23 +54,19 @@ const ReportsScreen: React.FC = () => {
 
     switch (timeframe) {
       case 'today':
-        return dateStr.startsWith(todayStr);
+        return getBahrainDateString(d) === todayStr;
       case 'week': {
-        const weekAgo = new Date();
-        weekAgo.setDate(weekAgo.getDate() - 7);
-        return d >= weekAgo;
+        return getBahrainDateString(d) >= shiftBahrainDateString(todayStr, -7);
       }
       case 'month': {
-        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        return dateStr.startsWith(ym);
+        return getBahrainDateString(d).startsWith(todayStr.slice(0, 7));
       }
       case 'last_month': {
-        const lm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        const lmStr = `${lm.getFullYear()}-${String(lm.getMonth() + 1).padStart(2, '0')}`;
-        return dateStr.startsWith(lmStr);
+        const lastMonth = shiftBahrainDateString(`${todayStr.slice(0, 7)}-01`, -1, 'month').slice(0, 7);
+        return getBahrainDateString(d).startsWith(lastMonth);
       }
       case 'year':
-        return d.getFullYear() === now.getFullYear();
+        return getBahrainDateString(d).slice(0, 4) === todayStr.slice(0, 4);
       case 'all':
       default:
         return true;

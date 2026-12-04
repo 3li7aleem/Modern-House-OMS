@@ -11,6 +11,7 @@
  */
 
 import { Product, Order, Customer, Supplier, Delivery, Driver, RepairInvoice, OrderItem } from '../types';
+import { getBahrainDateString } from './utils';
 
 export interface AiConfig {
   apiKey: string;
@@ -259,8 +260,8 @@ export function answerLocalOmsCopilotFallback(
     return 'عذراً، أنا مساعد تنفيذي مخصص حصرياً لنظام مودرن هاوس لإدارة العمليات والمبيعات ولا أُجيب على أي استفسارات خارج نطاق النظام.';
   }
 
-  const todayPrefix = new Date().toISOString().slice(0, 10);
-  const todayOrders = orders.filter(o => String(o.date || '').startsWith(todayPrefix));
+  const todayPrefix = getBahrainDateString();
+  const todayOrders = orders.filter(o => o.date && getBahrainDateString(new Date(o.date)) === todayPrefix);
   const todayRevenue = todayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const totalRevenue = orders.reduce((s, o) => s + (Number(o.total) || 0), 0);
   const lowStock = products.filter(p => Number(p.stock) <= Number(p.lowStockThreshold || 5));
@@ -691,7 +692,7 @@ export function calculateInventoryForecasts(
 
     const depletion = new Date();
     depletion.setDate(now.getDate() + Math.min(daysUntilStockout, 365));
-    const depletionDateStr = depletion.toISOString().split('T')[0];
+    const depletionDateStr = getBahrainDateString(depletion);
 
     // Suggest 45-day supply as optimal reorder quantity
     const recommendedQty = Math.max(5, Math.ceil(dailyVelocity * 45) || (product.lowStockThreshold ? product.lowStockThreshold * 2 : 10));

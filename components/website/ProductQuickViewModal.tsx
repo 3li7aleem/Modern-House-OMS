@@ -19,6 +19,13 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
   const maxStock = Math.max(0, Number(product.stock) || 0);
   const isAvailable = maxStock > 0;
   const [quantity, setQuantity] = useState(1);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const productImages = [...new Set([product.imageUrl, ...(product.galleryImages || [])].filter((image): image is string => Boolean(image)))];
+  const fallbackImage = 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=800&auto=format&fit=crop';
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+  }, [product.id]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -76,24 +83,47 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
 
         {/* Body */}
         <div className="flex-grow overflow-y-auto p-6 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
-          {/* Product Image */}
-          <div className="relative rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800/80 aspect-square flex items-center justify-center p-4 border border-slate-200/70 dark:border-slate-700/60">
-            <StorageImage
-              src={product.imageUrl || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=800&auto=format&fit=crop'}
-              alt={localizedProductName}
-              className="max-h-full max-w-full object-contain rounded-xl"
-            />
-            <span
-              className={`absolute top-3 right-3 rtl:right-auto rtl:left-3 px-3 py-1 rounded-full text-[11px] font-bold shadow-sm ${
-                isAvailable
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-rose-500 text-white'
-              }`}
-            >
-              {isAvailable
-                ? (isAr ? 'متوفر بالمعرض' : 'In Stock')
-                : (isAr ? 'غير متوفر حالياً' : 'Out of Stock')}
-            </span>
+          {/* Product image gallery */}
+          <div className="min-w-0 space-y-2">
+            <div className="relative rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800/80 aspect-square flex items-center justify-center p-4 border border-slate-200/70 dark:border-slate-700/60">
+              <StorageImage
+                src={productImages[activeImageIndex] || productImages[0] || fallbackImage}
+                alt={localizedProductName}
+                className="max-h-full max-w-full object-contain rounded-xl"
+              />
+              {productImages.length > 1 && (
+                <span className="absolute bottom-3 start-3 rounded-full bg-slate-950/75 text-white px-2.5 py-1 text-xs font-bold">
+                  {activeImageIndex + 1} / {productImages.length}
+                </span>
+              )}
+              <span
+                className={`absolute top-3 right-3 rtl:right-auto rtl:left-3 px-3 py-1 rounded-full text-[11px] font-bold shadow-sm ${
+                  isAvailable
+                    ? 'bg-emerald-500 text-white'
+                    : 'bg-rose-500 text-white'
+                }`}
+              >
+                {isAvailable
+                  ? (isAr ? 'متوفر بالمعرض' : 'In Stock')
+                  : (isAr ? 'غير متوفر حالياً' : 'Out of Stock')}
+              </span>
+            </div>
+            {productImages.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto pb-1" aria-label={isAr ? 'صور المنتج' : 'Product images'}>
+                {productImages.map((image, index) => (
+                  <button
+                    key={`${product.id}-image-${index}`}
+                    type="button"
+                    onClick={() => setActiveImageIndex(index)}
+                    aria-label={isAr ? `عرض الصورة ${index + 1}` : `Show image ${index + 1}`}
+                    aria-pressed={activeImageIndex === index}
+                    className={`min-w-11 min-h-11 w-14 h-14 rounded-xl border-2 overflow-hidden shrink-0 bg-white dark:bg-slate-900 ${activeImageIndex === index ? 'border-amber-500' : 'border-slate-200 dark:border-slate-700'}`}
+                  >
+                    <StorageImage src={image} alt="" className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Product Details */}

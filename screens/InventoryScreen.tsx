@@ -402,14 +402,16 @@ export const InventoryScreen: React.FC = () => {
     setProductToEdit(null);
   };
 
-  const handleSaveProduct = async (productData: Omit<Product, 'id'>, imageFile: File | null, productId?: string) => {
+  const handleSaveProduct = async (productData: Omit<Product, 'id'>, imageFiles: File[], productId?: string) => {
     setIsSavingProduct(true);
     try {
       const finalProductData = { ...productData } as any;
-      if (imageFile) {
-        const imageUrl = await uploadProductImage(imageFile, productId);
-        finalProductData.imageUrl = imageUrl;
+      const uploadedImages = await Promise.all(imageFiles.map(file => uploadProductImage(file, productId)));
+      const galleryImages = [...(Array.isArray(finalProductData.galleryImages) ? finalProductData.galleryImages : [])];
+      if (!finalProductData.imageUrl) {
+        finalProductData.imageUrl = galleryImages.shift() || uploadedImages.shift() || '';
       }
+      finalProductData.galleryImages = [...galleryImages, ...uploadedImages].filter((imageUrl: string) => imageUrl && imageUrl !== finalProductData.imageUrl);
 
       if (productId) {
         await updateProduct(productId, finalProductData);

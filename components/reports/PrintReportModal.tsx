@@ -3,6 +3,7 @@ import { useTranslation } from '../../contexts/LanguageContext';
 import { useAppContext } from '../../contexts/AppContext';
 import { FileText } from 'lucide-react';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
+import { formatBahrainDate } from '../../lib/utils';
 
 export type ReportType = 'sales' | 'inventory' | 'stock_movement' | 'finance' | 'staff';
 
@@ -32,7 +33,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
   const isAr = language === 'ar';
 
   const now = new Date();
-  const defaultDateStr = now.toLocaleDateString(isAr ? 'ar-BH' : 'en-GB', {
+  const defaultDateStr = formatBahrainDate(now, isAr ? 'ar-BH' : 'en-GB', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
