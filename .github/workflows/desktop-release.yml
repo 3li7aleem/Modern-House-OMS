@@ -2,6 +2,8 @@ name: Desktop release
 
 on:
   push:
+    branches:
+      - 'codex/desktop-release-1-3-4'
     tags:
       - 'v*'
 
