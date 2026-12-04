@@ -11,6 +11,7 @@ import { useAppContext } from "../contexts/AppContext";
 import { useTranslation } from "../contexts/LanguageContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSettings } from "../contexts/SettingsContext";
+import { useStoreConfig } from "../contexts/StoreConfigContext";
 import { Product, OrderItem } from "../types";
 import { isStorefrontSurface } from "../lib/surfaceMode";
 import RequestCartModal from "../components/website/RequestCartModal";
@@ -195,10 +196,12 @@ const PAGE_SIZE = 24;
 const WebsiteScreen: React.FC = () => {
   const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
+  const { activeStoreConfig, isPreviewingDraft } = useStoreConfig();
   const { language, changeLanguage, formatCurrency } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isAr = language === 'ar';
   const storefrontMode = isStorefrontSurface();
+  const whatsappNumber = (activeStoreConfig.whatsapp || '97335965477').replace(/[^\d]/g, '') || '97335965477';
 
   // Keep hook indices 0..5 stable for desktop auth-flow tests
   const [cart, setCart] = useState<{ [productId: string]: number }>(() => {
@@ -219,13 +222,23 @@ const WebsiteScreen: React.FC = () => {
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
-  // Set clean customer-facing browser tab title on the public storefront (no "OMS")
+  // Set clean customer-facing browser tab title & SEO meta description on the public storefront
   useEffect(() => {
     if (!storefrontMode) return;
     document.title = isAr
-      ? 'مودرن هاوس للتجارة — المتجر الإلكتروني للمطابخ والأجهزة'
-      : 'Modern House Store — Luxury Kitchens & Built-in Appliances';
-  }, [storefrontMode, isAr]);
+      ? (activeStoreConfig.seo?.titleAr || 'مودرن هاوس للتجارة — المتجر الإلكتروني للمطابخ والأجهزة')
+      : (activeStoreConfig.seo?.titleEn || 'Modern House Store — Luxury Kitchens & Built-in Appliances');
+    const descContent = isAr ? activeStoreConfig.seo?.descriptionAr : activeStoreConfig.seo?.descriptionEn;
+    if (descContent) {
+      let meta = document.querySelector('meta[name="description"]') as HTMLMetaElement | null;
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'description';
+        document.head.appendChild(meta);
+      }
+      meta.content = descContent;
+    }
+  }, [storefrontMode, isAr, activeStoreConfig.seo]);
 
   useEffect(() => {
     try {
@@ -238,7 +251,10 @@ const WebsiteScreen: React.FC = () => {
     setVisibleCount(PAGE_SIZE);
   }, [selectedCategory, searchQuery, sortBy, onlyInStock]);
 
-  const activeProducts = useMemo(() => products.filter(p => p.status === 'Active'), [products]);
+  const activeProducts = useMemo(
+    () => products.filter(p => p.status === 'Active' && p.showInStore !== false && !(p.outOfStockMode === 'hide' && (Number(p.stock) || 0) <= 0)),
+    [products]
+  );
   
   const cartItemCount = useMemo(() => {
     return Object.values(cart).reduce<number>((sum, qty) => sum + (Number(qty) || 0), 0);
@@ -334,8 +350,48 @@ const WebsiteScreen: React.FC = () => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 
+  // Maintenance / Store Disabled screen on public storefront
+  if (storefrontMode && !isPreviewingDraft && (!activeStoreConfig.storeEnabled || activeStoreConfig.maintenanceMode)) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6 text-center" dir={isAr ? 'rtl' : 'ltr'}>
+        <div className="max-w-lg w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-8 sm:p-10 shadow-2xl space-y-6">
+          <div className="flex justify-center">
+            <Logo className="h-12 w-auto" showText={true} textColorClass="text-white" />
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-amber-400">
+            {activeStoreConfig.maintenanceMode
+              ? (isAr ? 'المتجر قيد التحديث حالياً' : 'Store Under Maintenance')
+              : (isAr ? 'المتجر الإلكتروني متوقف مؤقتاً' : 'Online Store Temporarily Paused')}
+          </h1>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            {isAr ? activeStoreConfig.maintenanceMessageAr : activeStoreConfig.maintenanceMessageEn}
+          </p>
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
+            <a
+              href={`https://wa.me/${whatsappNumber}`}
+              target="_blank"
+              rel="noreferrer"
+              className="px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm inline-flex items-center gap-2 transition"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>{isAr ? 'تواصل معنا عبر واتساب' : 'Contact Us on WhatsApp'}</span>
+            </a>
+          </div>
+          <p className="text-[11px] text-slate-500">
+            {isAr ? activeStoreConfig.addressAr : activeStoreConfig.addressEn} • <span dir="ltr">{activeStoreConfig.phone}</span>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div id="top" className="bg-slate-50 dark:bg-slate-950 min-h-screen font-sans selection:bg-amber-500 selection:text-slate-950 overflow-x-hidden relative" dir={isAr ? 'rtl' : 'ltr'}>
+      {isPreviewingDraft && (
+        <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] shadow-2xl border border-amber-300 whitespace-nowrap">
+          {isAr ? 'وضع معاينة المسودة — التعديلات غير منشورة بعد للزوار' : 'Draft Preview Mode — Changes Not Yet Published'}
+        </div>
+      )}
       
       {/* ============================================================== */}
       {/* 1. TOP STOREFRONT NAVIGATION BAR                               */}
@@ -744,16 +800,16 @@ const WebsiteScreen: React.FC = () => {
             <div className="space-y-1.5 text-[11px] text-slate-300">
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span>{isAr ? 'سوق واقف - مدينة حمد - مملكة البحرين' : 'Souq Waqif, Hamad Town, Bahrain'}</span>
+                <span>{isAr ? activeStoreConfig.addressAr : activeStoreConfig.addressEn}</span>
               </div>
               <div className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span dir="ltr">+973 35965477 / 77905477</span>
+                <span dir="ltr">{activeStoreConfig.phone}</span>
               </div>
               <div className="flex items-center gap-2">
                 <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 <a 
-                  href="https://wa.me/97335965477" 
+                  href={`https://wa.me/${whatsappNumber}`} 
                   target="_blank" 
                   rel="noreferrer"
                   className="hover:text-amber-400 transition underline"
@@ -771,8 +827,8 @@ const WebsiteScreen: React.FC = () => {
             <div className="flex items-start gap-2 text-[11px] text-slate-300">
               <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
               <div>
-                <p>{isAr ? 'السبت – الخميس: 9:00 ص – 9:00 م' : 'Sat – Thu: 9:00 AM – 9:00 PM'}</p>
-                <p className="text-slate-400">{isAr ? 'الجمعة: 4:00 م – 9:00 م' : 'Friday: 4:00 PM – 9:00 PM'}</p>
+                <p>{isAr ? activeStoreConfig.hoursWeekdayAr : activeStoreConfig.hoursWeekdayEn}</p>
+                <p className="text-slate-400">{isAr ? activeStoreConfig.hoursFridayAr : activeStoreConfig.hoursFridayEn}</p>
               </div>
             </div>
 

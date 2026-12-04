@@ -166,6 +166,7 @@ test('logged-out website desktop button opens LoginModal and does not silently e
     '../contexts/LanguageContext': { useTranslation: () => ({ t: key => key, language: 'en' }) },
     '../contexts/ThemeContext': { useTheme: () => ({ theme: 'light' }) },
     '../contexts/SettingsContext': { useSettings: () => ({ settings: {} }) },
+    '../contexts/StoreConfigContext': { useStoreConfig: () => ({ isPreviewingDraft: false, activeStoreConfig: { storeEnabled: true, maintenanceMode: false, whatsapp: '97335965477', phone: '+973 35965477', addressAr: '', addressEn: '', hoursWeekdayAr: '', hoursWeekdayEn: '', hoursFridayAr: '', hoursFridayEn: '', seo: {}, design: {}, payment: {}, delivery: { zones: [] } } }) },
     '../lib/surfaceMode': { OMS_ORIGIN: 'https://app.modernhousebh.shop', isStorefrontSurface: () => false },
     '../src/desktop/localService': { authService: { signInAnonymously: async () => { anonymousCalls++; } } }
   }, { window: { omsDesktop: {}, location: { pathname: '/' } } });

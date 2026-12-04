@@ -42,6 +42,19 @@ export const RepairService = service('repairs');
 export const QuotationService = service('quotations');
 export const KitchenContractService = service('contracts');
 export const NotificationService = service('notifications');
+export const StoreConfigService = {
+  get: (id: string = 'main') => api().call('get', 'store_config', id),
+  upsert: async (id: string, data: any) => {
+    const existing = await api().call('get', 'store_config', id);
+    if (existing) return updateItem('store_config', id, data);
+    return api().call('create', 'store_config', { ...data, userId: getActiveUserId(data?.userId) }, id);
+  }
+};
+export const PromotionService = service('promotions');
+export const CouponService = service('coupons');
+export const BundleService = service('bundles');
+export const StorePageService = service('store_pages');
+export const AuditLogService = service('audit_logs');
 export const UserService = {
   ...service('users'),
   add: async (user: any) => {

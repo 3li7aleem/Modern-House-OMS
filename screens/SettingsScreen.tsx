@@ -12,6 +12,7 @@ import BarcodePrintPreviewModal from '../components/settings/BarcodePrintPreview
 import { compressAndResizeImage } from '../src/utils/imageUtils';
 import LocalDataPanel from '../components/settings/LocalDataPanel';
 import VoiceAudioSettingsTab from '../components/settings/VoiceAudioSettingsTab';
+import StoreManagementPanel from '../components/settings/StoreManagementPanel';
 import { APP_VERSION, DEVELOPER_INFO, isNewerVersion } from '../lib/appVersion';
 import QRCode from 'qrcode';
 import { 
@@ -67,7 +68,7 @@ const SettingsScreen: React.FC = () => {
   const { orders, deliveries, drivers, products, customers, expenses, suppliers, users, purchaseOrders, notifications, requests } = useAppContext();
   const { language } = useTranslation();
   const isAr = language === 'ar';
-  const [activeTab, setActiveTab] = useState<'invoice' | 'delivery' | 'barcode_printing' | 'data_management' | 'app_download' | 'voice_audio' | 'whatsapp_mcp' | 'gemini_ai'>('invoice');
+  const [activeTab, setActiveTab] = useState<'store_management' | 'invoice' | 'delivery' | 'barcode_printing' | 'data_management' | 'app_download' | 'voice_audio' | 'whatsapp_mcp' | 'gemini_ai'>('store_management');
   const [isDeletingData, setIsDeletingData] = useState(false);
 
   // Gemini AI Engine States
@@ -364,6 +365,14 @@ const SettingsScreen: React.FC = () => {
     iconBg: string;
   }> = [
     {
+      id: 'store_management',
+      title: isAr ? 'إدارة المتجر الإلكتروني' : 'Online Store Management',
+      subtitle: isAr ? 'المتجر، التوصيل، SEO والنشر' : 'Storefront, Zones, SEO & Publish',
+      icon: <Store className="w-5 h-5" />,
+      activeAccent: 'border-amber-500 bg-amber-500/15 ring-2 ring-amber-500/25',
+      iconBg: 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+    },
+    {
       id: 'invoice',
       title: t('settings.invoice_customization'),
       subtitle: isAr ? 'بيانات المعرض، QR والضمان' : 'Showroom, QR & Warranty',
@@ -503,6 +512,10 @@ const SettingsScreen: React.FC = () => {
           );
         })}
       </div>
+
+      {activeTab === 'store_management' && (
+        <StoreManagementPanel />
+      )}
 
       {activeTab === 'invoice' && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">

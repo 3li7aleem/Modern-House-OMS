@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
+import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { OrderItem } from '../../types';
 import { StorageImage } from '../StorageImage';
 import { X, ShoppingBag, Truck, Store, Banknote, Smartphone, CheckCircle2, MessageCircle, AlertCircle } from 'lucide-react';
@@ -19,17 +20,28 @@ interface RequestCartModalProps {
   setCart: React.Dispatch<React.SetStateAction<{ [productId: string]: number }>>;
 }
 
-const DELIVERY_FEE = 0;
-
 const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSubmit, setCart }) => {
   const { products } = useAppContext();
   const { formatCurrency, language } = useTranslation();
+  const { activeStoreConfig } = useStoreConfig();
   const isAr = language === 'ar';
+
+  const enabledZones = useMemo(
+    () => (activeStoreConfig.delivery?.zones || []).filter(z => z.enabled),
+    [activeStoreConfig.delivery?.zones]
+  );
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>('delivery');
-  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'BenefitPay'>('Cash');
+  const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>(
+    activeStoreConfig.delivery?.deliveryEnabled === false ? 'pickup' : 'delivery'
+  );
+  const [selectedZoneId, setSelectedZoneId] = useState<string>(enabledZones[0]?.id || '');
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'BenefitPay'>(
+    activeStoreConfig.payment?.cashOnDeliveryEnabled === false && activeStoreConfig.payment?.benefitPayEnabled
+      ? 'BenefitPay'
+      : 'Cash'
+  );
   const [addressFlat, setAddressFlat] = useState('');
   const [addressBuilding, setAddressBuilding] = useState('');
   const [addressRoad, setAddressRoad] = useState('');
@@ -61,7 +73,19 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
     return cartItems.reduce((acc, item) => acc + item.product.salePrice * item.quantity, 0);
   }, [cartItems]);
 
-  const deliveryFee = deliveryMethod === 'delivery' ? DELIVERY_FEE : 0;
+  const selectedZone = useMemo(
+    () => enabledZones.find(z => z.id === selectedZoneId) || enabledZones[0] || null,
+    [enabledZones, selectedZoneId]
+  );
+
+  const deliveryFee = useMemo(() => {
+    if (deliveryMethod !== 'delivery') return 0;
+    const freeEnabled = activeStoreConfig.delivery?.freeDeliveryEnabled ?? true;
+    const freeThreshold = Number(activeStoreConfig.delivery?.freeDeliveryThreshold) || 0;
+    if (freeEnabled && subtotal >= freeThreshold) return 0;
+    if (selectedZone) return Number(selectedZone.fee) || 0;
+    return Number(activeStoreConfig.delivery?.defaultDeliveryFee) || 0;
+  }, [deliveryMethod, activeStoreConfig.delivery, subtotal, selectedZone]);
   const grandTotal = subtotal + deliveryFee;
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
@@ -80,6 +104,11 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
 
     if (cartItems.length === 0) {
       setErrorMsg(isAr ? 'السلة فارغة.' : 'Your cart is empty.');
+      return;
+    }
+    const minOrder = Number(activeStoreConfig.delivery?.minOrderAmount) || 0;
+    if (minOrder > 0 && subtotal < minOrder) {
+      setErrorMsg(isAr ? `الحد الأدنى للطلب هو ${formatCurrency(minOrder)}.` : `Minimum order amount is ${formatCurrency(minOrder)}.`);
       return;
     }
     if (!customerName.trim() || !customerPhone.trim()) {
@@ -315,30 +344,38 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                         {isAr ? 'طريقة الاستلام' : 'Fulfillment'}
                       </label>
                       <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setDeliveryMethod('delivery')}
-                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                            deliveryMethod === 'delivery'
-                              ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
-                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          <Truck className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'توصيل مجاني' : 'Free Delivery'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeliveryMethod('pickup')}
-                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-                            deliveryMethod === 'pickup'
-                              ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
-                              : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                          }`}
-                        >
-                          <Store className="w-3.5 h-3.5" />
-                          <span>{isAr ? 'استلام بالمعرض' : 'Pickup'}</span>
-                        </button>
+                        {activeStoreConfig.delivery?.deliveryEnabled !== false && (
+                          <button
+                            type="button"
+                            onClick={() => setDeliveryMethod('delivery')}
+                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                              deliveryMethod === 'delivery'
+                                ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>
+                              {deliveryFee === 0
+                                ? (isAr ? 'توصيل مجاني' : 'Free Delivery')
+                                : (isAr ? `توصيل (${formatCurrency(deliveryFee)})` : `Delivery (${formatCurrency(deliveryFee)})`)}
+                            </span>
+                          </button>
+                        )}
+                        {activeStoreConfig.delivery?.showroomPickupEnabled !== false && (
+                          <button
+                            type="button"
+                            onClick={() => setDeliveryMethod('pickup')}
+                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                              deliveryMethod === 'pickup'
+                                ? 'bg-amber-500/15 border-amber-500 text-amber-700 dark:text-amber-300'
+                                : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            <Store className="w-3.5 h-3.5" />
+                            <span>{isAr ? 'استلام بالمعرض' : 'Pickup'}</span>
+                          </button>
+                        )}
                       </div>
                     </div>
 
@@ -378,9 +415,29 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                   {/* Bahrain Address */}
                   {deliveryMethod === 'delivery' && (
                     <div className="space-y-2.5 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/60">
-                      <span className="block text-xs font-black text-slate-700 dark:text-slate-200">
-                        {isAr ? 'تفاصيل عنوان التوصيل (البحرين)' : 'Delivery Address (Bahrain)'}
-                      </span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="block text-xs font-black text-slate-700 dark:text-slate-200">
+                          {isAr ? 'تفاصيل عنوان التوصيل (البحرين)' : 'Delivery Address (Bahrain)'}
+                        </span>
+                        {selectedZone && (
+                          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                            {isAr ? selectedZone.estimatedTimeAr : selectedZone.estimatedTimeEn}
+                          </span>
+                        )}
+                      </div>
+                      {enabledZones.length > 0 && (
+                        <select
+                          value={selectedZoneId}
+                          onChange={e => setSelectedZoneId(e.target.value)}
+                          className="w-full px-3 py-2 text-xs font-bold rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        >
+                          {enabledZones.map(z => (
+                            <option key={z.id} value={z.id}>
+                              {isAr ? z.nameAr : z.nameEn} — {z.fee === 0 ? (isAr ? 'مجاني' : 'Free') : formatCurrency(z.fee)}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                       <div className="grid grid-cols-2 gap-2.5">
                         <input
                           type="text"

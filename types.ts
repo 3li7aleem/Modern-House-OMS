@@ -123,6 +123,7 @@ export interface Product {
   sku: string;
   barcode: string;
   category: string;
+  subcategory?: string;
   supplierId: string;
   purchasePrice: number;
   salePrice: number;
@@ -130,7 +131,12 @@ export interface Product {
   lowStockThreshold: number;
   warrantyMonths?: number;
   imageUrl?: string;
+  galleryImages?: string[];
   description?: string;
+  specs?: Record<string, string>;
+  showInStore?: boolean;
+  storeBadges?: ('featured' | 'new' | 'bestseller')[];
+  outOfStockMode?: 'show' | 'hide' | 'inquiry';
   status: 'Active' | 'Inactive';
 }
 
@@ -173,6 +179,16 @@ export interface Order {
   customerAddress?: string;
   source?: 'POS' | 'OMS' | 'Online Store';
   verificationToken?: string;
+  storeStatus?: 'New' | 'Under Review' | 'Confirmed' | 'Preparing' | 'Out for Delivery' | 'Completed' | 'Cancelled';
+  stockReserved?: boolean;
+  stockDeducted?: boolean;
+  invoiceLocked?: boolean;
+  couponCode?: string;
+  couponDiscount?: number;
+  promotionIds?: string[];
+  bundleIds?: string[];
+  deliveryZone?: string;
+  costOfGoodsSold?: number;
 }
 
 export interface Customer {
@@ -265,12 +281,24 @@ export interface PurchaseOrder {
 
 export type UserRole = 'Admin' | 'Sales Manager' | 'Accountant' | 'Warehouse Staff' | 'Delivery' | 'Salesperson' | 'Maintenance';
 
+export type StorePermission =
+  | 'store_manage'
+  | 'store_design'
+  | 'store_products'
+  | 'store_pricing'
+  | 'store_promotions'
+  | 'store_bundles'
+  | 'store_publish'
+  | 'store_orders'
+  | 'store_reports';
+
 export interface User {
   id: string; // Firebase Auth UID
   name: string;
   email: string;
   role: UserRole;
   permissions: Screen[];
+  storePermissions?: StorePermission[];
   status: 'Active' | 'Inactive';
   imageUrl?: string;
   pin?: string; // 4 to 6 digit security PIN for quick login
@@ -321,4 +349,260 @@ export interface Request {
     notes?: string;
     source?: 'website' | 'showroom';
     isOutOfStockRequest?: boolean;
+}
+
+// ============================================================
+// UNIFIED STOREFRONT MANAGEMENT TYPES (CENTRALIZED ACROSS ALL CHANNELS)
+// ============================================================
+
+export interface StoreDeliveryZone {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  fee: number;
+  estimatedTimeAr: string;
+  estimatedTimeEn: string;
+  enabled: boolean;
+}
+
+export interface StoreBanner {
+  id: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr?: string;
+  subtitleEn?: string;
+  imageUrl?: string;
+  ctaTextAr?: string;
+  ctaTextEn?: string;
+  ctaLink?: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface StoreHomeSection {
+  id: 'hero' | 'guarantees' | 'promotions' | 'bundles' | 'featured' | 'catalog';
+  labelAr: string;
+  labelEn: string;
+  enabled: boolean;
+  order: number;
+}
+
+export interface StoreMenuLink {
+  id: string;
+  labelAr: string;
+  labelEn: string;
+  target: string;
+  enabled: boolean;
+}
+
+export interface StoreConfigData {
+  // 1. General Settings
+  storeEnabled: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessageAr: string;
+  maintenanceMessageEn: string;
+  storeNameAr: string;
+  storeNameEn: string;
+  logoUrl?: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  addressAr: string;
+  addressEn: string;
+  hoursWeekdayAr: string;
+  hoursWeekdayEn: string;
+  hoursFridayAr: string;
+  hoursFridayEn: string;
+  defaultLanguage: 'ar' | 'en';
+  currency: 'BHD';
+  socialLinks: {
+    instagram?: string;
+    facebook?: string;
+    tiktok?: string;
+    snapchat?: string;
+    youtube?: string;
+  };
+  seo: {
+    titleAr: string;
+    titleEn: string;
+    descriptionAr: string;
+    descriptionEn: string;
+    keywords?: string;
+  };
+
+  // 2. Design & Appearance
+  design: {
+    primaryColor: string;
+    accentColor: string;
+    fontFamily: 'Cairo' | 'IBM Plex Sans Arabic' | 'Tajawal';
+    productCardStyle: 'luxury' | 'compact' | 'minimal';
+    heroTitleAr: string;
+    heroTitleHighlightAr: string;
+    heroTitleEn: string;
+    heroTitleHighlightEn: string;
+    heroSubtitleAr: string;
+    heroSubtitleEn: string;
+    warrantyTextAr: string;
+    warrantyTextEn: string;
+    deliveryTextAr: string;
+    deliveryTextEn: string;
+    paymentTextAr: string;
+    paymentTextEn: string;
+    floatingAskLabelAr: string;
+    floatingAskLabelEn: string;
+    footerAboutAr: string;
+    footerAboutEn: string;
+    banners: StoreBanner[];
+    homeSections: StoreHomeSection[];
+    headerLinks: StoreMenuLink[];
+  };
+
+  // 3. Payment & Delivery
+  payment: {
+    cashOnDeliveryEnabled: boolean;
+    benefitPayEnabled: boolean;
+    benefitPayNumber?: string;
+    cardOnDeliveryEnabled: boolean;
+  };
+  delivery: {
+    deliveryEnabled: boolean;
+    showroomPickupEnabled: boolean;
+    freeDeliveryEnabled: boolean;
+    freeDeliveryThreshold: number; // 0 = always free
+    defaultDeliveryFee: number;
+    minOrderAmount: number;
+    defaultEstimatedTimeAr: string;
+    defaultEstimatedTimeEn: string;
+    zones: StoreDeliveryZone[];
+  };
+
+  // 4. Financial Controls & Notifications
+  financial: {
+    minProfitMarginPercent: number;
+    warnBelowCost: boolean;
+    blockBelowCost: boolean;
+    vatPercent: number;
+  };
+  notifications: {
+    adminOrderAlertEnabled: boolean;
+    lowStockAlertEnabled: boolean;
+    expiringPromoAlertEnabled: boolean;
+    customerConfirmTemplateAr: string;
+    statusUpdateTemplateAr: string;
+  };
+}
+
+export interface StoreConfigRevision {
+  id: string;
+  savedAt: string;
+  savedBy: string;
+  note?: string;
+  data: StoreConfigData;
+}
+
+export interface StoreConfigDocument {
+  id: string; // 'main'
+  published: StoreConfigData;
+  draft: StoreConfigData;
+  hasUnpublishedChanges: boolean;
+  scheduledPublishAt?: string | null;
+  lastUpdatedAt: string;
+  lastUpdatedBy: string;
+  lastPublishedAt?: string;
+  lastPublishedBy?: string;
+  revisions: StoreConfigRevision[];
+}
+
+export interface Promotion {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  bannerImageUrl?: string;
+  scope: 'product' | 'products' | 'category' | 'all';
+  productIds?: string[];
+  category?: string;
+  discountType: 'percentage' | 'fixed';
+  discountValue: number;
+  maxDiscountAmount?: number;
+  startDate: string;
+  endDate: string;
+  showCountdown: boolean;
+  showHomeBanner: boolean;
+  isSeasonal?: boolean;
+  priority: number; // higher wins
+  stackable: boolean;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  nameAr: string;
+  nameEn?: string;
+  type: 'percentage' | 'fixed' | 'quantity_tier' | 'first_order' | 'bogo';
+  discountValue: number;
+  minOrderAmount?: number;
+  minQuantity?: number;
+  buyQuantity?: number; // for BOGO
+  getFreeQuantity?: number; // for BOGO
+  maxDiscountAmount?: number;
+  usageLimit?: number;
+  usedCount: number;
+  startDate: string;
+  endDate: string;
+  stackable: boolean;
+  priority: number;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface BundleComponent {
+  productId: string;
+  quantity: number;
+}
+
+export interface ProductBundle {
+  id: string;
+  nameAr: string;
+  nameEn: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  imageUrl?: string;
+  items: BundleComponent[];
+  bundlePrice: number;
+  startDate?: string;
+  endDate?: string;
+  showOnHome: boolean;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface StorePage {
+  id: string;
+  slug: string;
+  titleAr: string;
+  titleEn: string;
+  contentAr: string;
+  contentEn: string;
+  pageType: 'about' | 'contact' | 'faq' | 'privacy' | 'terms' | 'returns' | 'shipping' | 'custom';
+  published: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  userId: string;
+  userName: string;
+  module: 'store_config' | 'design' | 'products' | 'pricing' | 'promotions' | 'coupons' | 'bundles' | 'orders' | 'pages' | 'permissions';
+  action: string;
+  entityId?: string;
+  summary: string;
 }

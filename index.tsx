@@ -11,6 +11,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AppProvider } from './contexts/AppContext';
 import { SettingsProvider } from './contexts/SettingsContext';
+import { StoreConfigProvider } from './contexts/StoreConfigContext';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -24,7 +25,9 @@ root.render(
       <LanguageProvider>
         <AppProvider>
           <SettingsProvider>
-            <App />
+            <StoreConfigProvider>
+              <App />
+            </StoreConfigProvider>
           </SettingsProvider>
         </AppProvider>
       </LanguageProvider>

@@ -428,6 +428,55 @@ export const NotificationService = {
   delete: (id: string) => deleteItem('notifications', id),
 };
 
+export const StoreConfigService = {
+  get: async (id: string = 'main') => {
+    try {
+      const snap = await getDoc(doc(db, 'store_config', id));
+      return snap.exists() ? convertDoc<any>(snap) : null;
+    } catch (error) {
+      console.warn('StoreConfigService.get failed:', error);
+      return null;
+    }
+  },
+  upsert: async (id: string, data: any) => {
+    try {
+      const safe = sanitizeFirestoreData({ ...data, userId: getActiveUserId(data?.userId), updatedAt: serverTimestamp() });
+      await setDoc(doc(db, 'store_config', id), safe, { merge: true });
+      return { id, ...data };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `store_config/${id}`);
+    }
+  },
+};
+
+export const PromotionService = {
+  add: (promo: any) => createItem('promotions', promo),
+  update: (id: string, promo: any) => updateItem('promotions', id, promo),
+  delete: (id: string) => deleteItem('promotions', id),
+};
+
+export const CouponService = {
+  add: (coupon: any) => createItem('coupons', coupon),
+  update: (id: string, coupon: any) => updateItem('coupons', id, coupon),
+  delete: (id: string) => deleteItem('coupons', id),
+};
+
+export const BundleService = {
+  add: (bundle: any) => createItem('bundles', bundle),
+  update: (id: string, bundle: any) => updateItem('bundles', id, bundle),
+  delete: (id: string) => deleteItem('bundles', id),
+};
+
+export const StorePageService = {
+  add: (page: any) => createItem('store_pages', page),
+  update: (id: string, page: any) => updateItem('store_pages', id, page),
+  delete: (id: string) => deleteItem('store_pages', id),
+};
+
+export const AuditLogService = {
+  add: (entry: any) => createItem('audit_logs', entry),
+};
+
 export const authService = {
   login: (email: string, password: string) => signInWithEmailAndPassword(auth, email, password),
   register: (email: string, password: string) => createUserWithEmailAndPassword(auth, email, password),

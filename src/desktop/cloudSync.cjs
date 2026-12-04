@@ -15,7 +15,13 @@ const SYNCED_COLLECTIONS = [
   'quotations',
   'requests',
   'notifications',
-  'contracts'
+  'contracts',
+  'store_config',
+  'promotions',
+  'coupons',
+  'bundles',
+  'store_pages',
+  'audit_logs'
 ];
 
 // Collections synced in parent->child dependency order
@@ -32,7 +38,13 @@ const PULL_ORDER = [
   'quotations',
   'requests',
   'notifications',
-  'contracts'
+  'contracts',
+  'store_config',
+  'promotions',
+  'coupons',
+  'bundles',
+  'store_pages',
+  'audit_logs'
 ];
 
 const INTEGER_FIELDS = new Set([

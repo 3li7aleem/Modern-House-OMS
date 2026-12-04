@@ -213,5 +213,42 @@ service cloud.firestore {
       allow read: if isStaff();
       allow write: if isStaff();
     }
+
+    match /contracts/{contractId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
+    }
+
+    // Unified Storefront Management Collections
+    match /store_config/{configId} {
+      allow read: if true; // Public storefront reads published config
+      allow write: if isStaff();
+    }
+
+    match /promotions/{promoId} {
+      allow read: if true; // Public storefront & POS read active promotions
+      allow write: if isStaff();
+    }
+
+    match /coupons/{couponId} {
+      allow read: if true; // Storefront & POS validate coupons
+      allow write: if isStaff();
+    }
+
+    match /bundles/{bundleId} {
+      allow read: if true; // Public storefront & POS read active bundles
+      allow write: if isStaff();
+    }
+
+    match /store_pages/{pageId} {
+      allow read: if true; // Public storefront reads CMS pages
+      allow write: if isStaff();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update, delete: if false; // Immutable audit log
+    }
   }
 }

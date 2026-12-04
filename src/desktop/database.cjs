@@ -5,7 +5,7 @@ try {
   DatabaseSync = null;
 }
 const { randomUUID, randomBytes, scryptSync, timingSafeEqual } = require('node:crypto');
-const COLLECTIONS = ['products', 'orders', 'customers', 'expenses', 'suppliers', 'drivers', 'deliveries', 'users', 'purchase_orders', 'notifications', 'requests', 'repairs', 'quotations', 'contracts'];
+const COLLECTIONS = ['products', 'orders', 'customers', 'expenses', 'suppliers', 'drivers', 'deliveries', 'users', 'purchase_orders', 'notifications', 'requests', 'repairs', 'quotations', 'contracts', 'store_config', 'promotions', 'coupons', 'bundles', 'store_pages', 'audit_logs'];
 const publicRecord = ({ passwordHash, pinHash, ...record }) => record;
 const hash = value => {
   const salt = randomBytes(16).toString('hex');
