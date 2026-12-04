@@ -12,6 +12,7 @@ const {
   syncProductsBidirectional,
   pullRecentOrdersFromFirestore,
   pullRecentRequestsFromFirestore,
+  getStoreVisitorStats,
   pushRecordToFirestore,
   syncMutationToFirestore,
   markLocalDeleted,
@@ -319,6 +320,7 @@ if (locked) app.whenReady().then(async () => {
     let changed = [collection];
     const broadcast = cols => tabletServer && tabletServer.broadcastChange(cols);
     switch (method) {
+      case 'getStoreVisitorStats': return await getStoreVisitorStats();
       case 'list': return db.list(collection, id);
       case 'get': return db.get(collection, id);
       case 'syncNow': return await syncBidirectional(db, win, broadcast);

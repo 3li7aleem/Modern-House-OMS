@@ -167,7 +167,9 @@ const RequestsScreen: React.FC = () => {
                     orderId = await addOrder(orderData as any, deliveryOption, request.id) || undefined;
                     if (!orderId) throw new Error(isAr ? 'تعذر إنشاء الطلب في سجل الطلبات.' : 'Could not create the order record.');
                 }
-                if (alreadyCreated) await updateRequest(request.id, { status: 'Completed' });
+                // Mark the incoming request complete after the order save succeeds. This is
+                // idempotent and also covers desktop saves where ancillary sync may lag.
+                await updateRequest(request.id, { status: 'Completed' });
                 setRequestToView(null);
             } catch (error: any) {
                 console.error('Failed to approve online store order:', error);

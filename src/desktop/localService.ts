@@ -55,6 +55,10 @@ export const CouponService = service('coupons');
 export const BundleService = service('bundles');
 export const StorePageService = service('store_pages');
 export const AuditLogService = service('audit_logs');
+export const StoreVisitorService = {
+  recordVisit: async () => false,
+  getStats: async (): Promise<{ total: number; today: number }> => api().call('getStoreVisitorStats')
+};
 export const UserService = {
   ...service('users'),
   add: async (user: any) => {

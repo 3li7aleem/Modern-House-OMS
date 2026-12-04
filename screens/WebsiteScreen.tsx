@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { StoreVisitorService } from "../src/firebaseService";
 import { 
   LogIn, LayoutDashboard, ShoppingBag, 
   KeyRound, CheckCircle2, ShieldCheck, Truck, 
@@ -294,6 +295,11 @@ const WebsiteScreen: React.FC = () => {
   const [onlyInStock, setOnlyInStock] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeCmsPage, setActiveCmsPage] = useState<StorePage | null>(null);
+
+  useEffect(() => {
+    if (!storefrontMode || isPreviewingDraft || !activeStoreConfig.storeEnabled || activeStoreConfig.maintenanceMode) return;
+    void StoreVisitorService.recordVisit().catch(error => console.warn('Could not record storefront visit:', error));
+  }, [storefrontMode, isPreviewingDraft, activeStoreConfig.storeEnabled, activeStoreConfig.maintenanceMode]);
 
   // Set clean customer-facing browser tab title & SEO meta description on the public storefront
   useEffect(() => {

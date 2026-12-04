@@ -90,6 +90,30 @@ function getFirestoreBaseUrl() {
   return `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}`;
 }
 
+async function getStoreVisitorStats() {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled) throw new Error('Store visitor stats are unavailable while cloud sync is disabled.');
+  const aggregate = async where => {
+    const structuredQuery = { from: [{ collectionId: 'store_visitors' }], ...(where ? { where } : {}) };
+    const response = await fetch(`${base}/documents:runAggregationQuery?key=${firebaseConfig.apiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(12000),
+      body: JSON.stringify({ structuredAggregationQuery: { structuredQuery, aggregations: [{ alias: 'count', count: {} }] } })
+    });
+    if (!response.ok) throw new Error(`Visitor count query failed (${response.status}).`);
+    const data = await response.json();
+    const raw = data?.[0]?.result?.aggregateFields?.count?.integerValue;
+    return Number(raw || 0);
+  };
+  const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
+  const day = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
+  const dayFilter = { fieldFilter: { field: { fieldPath: 'day' }, op: 'EQUAL', value: { stringValue: day } } };
+  const [total, today] = await Promise.all([aggregate(), aggregate(dayFilter)]);
+  return { total, today };
+}
+
 function parseFirestoreValue(val) {
   if (!val || typeof val !== 'object') return null;
   if ('stringValue' in val) return val.stringValue;
@@ -166,6 +190,7 @@ function computeContentHash(record, collection = null, db = null) {
   delete clone.id;
   delete clone.createdAt;
   delete clone.updatedAt;
+  delete clone.syncUpdatedAt;
   delete clone.updateTime;
   delete clone.createTime;
   delete clone._cloudUpdateTime;
@@ -377,7 +402,7 @@ async function queryFirestoreCollection(collection, limit = 2000) {
     }));
 }
 
-async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000) {
+async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000, fieldPath = 'syncUpdatedAt') {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
@@ -389,8 +414,8 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: collection }],
-          where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
-          orderBy: [{ field: { fieldPath: 'date' }, direction: 'ASCENDING' }],
+          where: { fieldFilter: { field: { fieldPath }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
+          orderBy: [{ field: { fieldPath }, direction: 'ASCENDING' }],
           limit
         }
       })
@@ -425,6 +450,7 @@ async function pushRecordToFirestore(collection, record, db = null) {
   try {
     const docId = String(record.id);
     const normalized = normalizeForFirestore(collection, record, db);
+    if (collection === 'orders' || collection === 'requests') normalized.syncUpdatedAt = new Date().toISOString();
     const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
     const res = await fetch(url, {
       method: 'PATCH',
@@ -707,11 +733,19 @@ async function pullOrdersFromFirestore(db, win, broadcastFn = null) {
 
 async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
   if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
-  const cursorKey = 'settings:orders_sync_cursor';
-  const cursor = db.preferences?.()[cursorKey] || '1970-01-01T00:00:00.000Z';
-  const cursorMs = Date.parse(cursor) || 0;
-  const overlappingCursor = new Date(Math.max(0, cursorMs - 5000)).toISOString();
-  const recentOrders = await queryFirestoreCollectionSince('orders', overlappingCursor, 2000);
+  const updateCursorKey = 'settings:orders_sync_update_cursor';
+  const legacyCursorKey = 'settings:orders_sync_cursor';
+  const updateCursor = db.preferences?.()[updateCursorKey] || '1970-01-01T00:00:00.000Z';
+  const legacyCursor = db.preferences?.()[legacyCursorKey] || '1970-01-01T00:00:00.000Z';
+  const updateCursorMs = Date.parse(updateCursor) || 0;
+  const legacyCursorMs = Date.parse(legacyCursor) || 0;
+  const [recentOrdersByUpdate, legacyOrders] = await Promise.all([
+    queryFirestoreCollectionSince('orders', new Date(Math.max(0, updateCursorMs - 5000)).toISOString(), 2000),
+    queryFirestoreCollectionSince('orders', new Date(Math.max(0, legacyCursorMs - 5000)).toISOString(), 2000, 'date')
+  ]);
+  const recentOrders = recentOrdersByUpdate && legacyOrders
+    ? [...new Map([...legacyOrders, ...recentOrdersByUpdate].map(order => [order.id, order])).values()]
+    : (recentOrdersByUpdate || legacyOrders);
   if (!recentOrders) return false;
 
   const changed = await syncCollectionBidirectional('orders', db, {
@@ -719,14 +753,16 @@ async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
     reconcileRemovals: false,
     cloudDocs: recentOrders
   });
-  const latestOrderDate = recentOrders.reduce((latest, order) => {
+  const latestOrderUpdate = recentOrdersByUpdate?.reduce((latest, order) => {
+    const orderDate = Date.parse(order.syncUpdatedAt || '');
+    return Number.isFinite(orderDate) ? Math.max(latest, orderDate) : latest;
+  }, 0);
+  if (latestOrderUpdate) db.setPreference(updateCursorKey, new Date(latestOrderUpdate).toISOString());
+  const latestLegacyOrderDate = legacyOrders?.reduce((latest, order) => {
     const orderDate = Date.parse(order.date || '');
     return Number.isFinite(orderDate) ? Math.max(latest, orderDate) : latest;
   }, 0);
-  if (latestOrderDate) {
-    // Persist the last observed client timestamp so later queries only scan new order documents.
-    db.setPreference(cursorKey, new Date(latestOrderDate).toISOString());
-  }
+  if (latestLegacyOrderDate) db.setPreference(legacyCursorKey, new Date(latestLegacyOrderDate).toISOString());
   if (changed) {
     if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'orders');
     if (typeof broadcastFn === 'function') broadcastFn(['orders']);
@@ -736,11 +772,19 @@ async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
 
 async function pullRecentRequestsFromFirestore(db, win, broadcastFn = null) {
   if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
-  const cursorKey = 'settings:requests_sync_cursor';
-  const cursor = db.preferences?.()[cursorKey] || '1970-01-01T00:00:00.000Z';
-  const cursorMs = Date.parse(cursor) || 0;
-  const overlappingCursor = new Date(Math.max(0, cursorMs - 5000)).toISOString();
-  const recentRequests = await queryFirestoreCollectionSince('requests', overlappingCursor, 2000);
+  const updateCursorKey = 'settings:requests_sync_update_cursor';
+  const legacyCursorKey = 'settings:requests_sync_cursor';
+  const updateCursor = db.preferences?.()[updateCursorKey] || '1970-01-01T00:00:00.000Z';
+  const legacyCursor = db.preferences?.()[legacyCursorKey] || '1970-01-01T00:00:00.000Z';
+  const updateCursorMs = Date.parse(updateCursor) || 0;
+  const legacyCursorMs = Date.parse(legacyCursor) || 0;
+  const [recentRequestsByUpdate, legacyRequests] = await Promise.all([
+    queryFirestoreCollectionSince('requests', new Date(Math.max(0, updateCursorMs - 5000)).toISOString(), 2000),
+    queryFirestoreCollectionSince('requests', new Date(Math.max(0, legacyCursorMs - 5000)).toISOString(), 2000, 'date')
+  ]);
+  const recentRequests = recentRequestsByUpdate && legacyRequests
+    ? [...new Map([...legacyRequests, ...recentRequestsByUpdate].map(request => [request.id, request])).values()]
+    : (recentRequestsByUpdate || legacyRequests);
   if (!recentRequests) return false;
 
   const changed = await syncCollectionBidirectional('requests', db, {
@@ -748,11 +792,16 @@ async function pullRecentRequestsFromFirestore(db, win, broadcastFn = null) {
     reconcileRemovals: false,
     cloudDocs: recentRequests
   });
-  const latestRequestDate = recentRequests.reduce((latest, request) => {
+  const latestRequestUpdate = recentRequestsByUpdate?.reduce((latest, request) => {
+    const requestDate = Date.parse(request.syncUpdatedAt || '');
+    return Number.isFinite(requestDate) ? Math.max(latest, requestDate) : latest;
+  }, 0);
+  if (latestRequestUpdate) db.setPreference(updateCursorKey, new Date(latestRequestUpdate).toISOString());
+  const latestLegacyRequestDate = legacyRequests?.reduce((latest, request) => {
     const requestDate = Date.parse(request.date || '');
     return Number.isFinite(requestDate) ? Math.max(latest, requestDate) : latest;
   }, 0);
-  if (latestRequestDate) db.setPreference(cursorKey, new Date(latestRequestDate).toISOString());
+  if (latestLegacyRequestDate) db.setPreference(legacyCursorKey, new Date(latestLegacyRequestDate).toISOString());
   if (changed) {
     if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'requests');
     if (typeof broadcastFn === 'function') broadcastFn(['requests']);
@@ -903,6 +952,7 @@ module.exports = {
   pullOrdersFromFirestore,
   pullRecentOrdersFromFirestore,
   pullRecentRequestsFromFirestore,
+  getStoreVisitorStats,
   syncProductsBidirectional,
   syncCollectionBidirectional,
   pushRecordToFirestore,

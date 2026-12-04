@@ -13,6 +13,7 @@ import { compressAndResizeImage } from '../src/utils/imageUtils';
 import LocalDataPanel from '../components/settings/LocalDataPanel';
 import VoiceAudioSettingsTab from '../components/settings/VoiceAudioSettingsTab';
 import StoreManagementPanel from '../components/settings/StoreManagementPanel';
+import StoreVisitorStatsPanel from '../components/settings/StoreVisitorStatsPanel';
 import { APP_VERSION, DEVELOPER_INFO, isNewerVersion } from '../lib/appVersion';
 import QRCode from 'qrcode';
 import { 
@@ -543,7 +544,10 @@ const SettingsScreen: React.FC = () => {
       </div>
 
       {activeTab === 'store_management' && (
-        <StoreManagementPanel />
+        <>
+          <StoreVisitorStatsPanel />
+          <StoreManagementPanel />
+        </>
       )}
 
       {activeTab === 'invoice' && (

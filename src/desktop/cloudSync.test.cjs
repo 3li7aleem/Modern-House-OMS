@@ -164,6 +164,44 @@ test('syncCollectionBidirectional pulls cloud orders/customers, resolves orderNu
   });
 });
 
+test('fast order sync pulls an approved WEB order even when its business date is behind the desktop cursor', async () => {
+  await withDatabase(async db => {
+    const syncUpdatedAt = new Date().toISOString();
+    const oldBusinessDate = '2024-01-15T08:00:00.000Z';
+    db.setPreference('settings:orders_sync_cursor', '2026-12-04T00:00:00.000Z');
+    db.setPreference('settings:orders_sync_update_cursor', '2026-12-04T00:00:00.000Z');
+    const order = {
+      id: 'web-order-test', userId: 'web-user', orderNumber: 'WEB-TEST-1', customerId: 'online_customer',
+      items: [], subtotal: 10, discount: 0, total: 10, paymentMethod: 'Cash', employeeId: 'online_store',
+      status: 'Completed', source: 'Online Store', sourceRequestId: 'request-test', date: oldBusinessDate, syncUpdatedAt
+    };
+    const originalFetch = global.fetch;
+    global.fetch = async (url, init = {}) => {
+      if (!String(url).includes(':runQuery')) throw new Error(`Unexpected request: ${url}`);
+      const query = JSON.parse(init.body).structuredQuery;
+      const field = query.where.fieldFilter.field.fieldPath;
+      const threshold = query.where.fieldFilter.value.stringValue;
+      const value = field === 'syncUpdatedAt' ? order.syncUpdatedAt : order.date;
+      const matches = value > threshold;
+      const body = matches ? [{ document: {
+        name: `projects/p/databases/d/documents/orders/${order.id}`,
+        fields: cloudSync.toFirestoreFields(order),
+        updateTime: syncUpdatedAt
+      } }] : [{ readTime: syncUpdatedAt }];
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    try {
+      const changed = await cloudSync.pullRecentOrdersFromFirestore(db, null);
+      assert.equal(changed, true);
+      assert.equal(db.get('orders', order.id).orderNumber, 'WEB-TEST-1');
+      assert.equal(db.get('orders', order.id).date, oldBusinessDate);
+      assert.equal(db.preferences()['settings:orders_sync_update_cursor'], syncUpdatedAt);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+});
+
 test('recordLoginLog persists read audit notifications safely without storing raw PINs or passwords', async () => {
   await withDatabase(async db => {
     const pushed = [];

@@ -11,6 +11,7 @@ import {
   getDoc,
   getDocs,
   getDocsFromServer,
+  getCountFromServer,
   runTransaction,
   where,
   Timestamp,
@@ -213,6 +214,7 @@ export const createItem = async (collectionName: string, payload: any) => {
       userId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      ...(['orders', 'requests'].includes(collectionName) ? { syncUpdatedAt: new Date().toISOString() } : {}),
     });
     const docRef = await addDoc(collection(db, collectionName), docData);
     return { id: docRef.id, ...safePayload, userId };
@@ -227,7 +229,8 @@ export const updateItem = async (collectionName: string, id: string, payload: an
     const safePayload = await ensureSafePayloadImages({ ...payload });
     const sanitizedPayload = sanitizeFirestoreData({
       ...safePayload,
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
+      ...(['orders', 'requests'].includes(collectionName) ? { syncUpdatedAt: new Date().toISOString() } : {}),
     });
     if ('id' in sanitizedPayload) {
       delete sanitizedPayload.id;
@@ -236,6 +239,29 @@ export const updateItem = async (collectionName: string, id: string, payload: an
     return { id, ...payload };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${collectionName}/${id}`);
+  }
+};
+
+export const StoreVisitorService = {
+  recordVisit: async () => {
+    const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
+    const day = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
+    const storageKey = `mh_store_visit_${day}`;
+    if (localStorage.getItem(storageKey)) return false;
+    const visitorId = crypto.randomUUID().replaceAll('-', '');
+    const id = `${day}_${visitorId}`;
+    await setDoc(doc(db, 'store_visitors', id), { day, visitorId, visitedAt: serverTimestamp() });
+    try { localStorage.setItem(storageKey, '1'); } catch {}
+    return true;
+  },
+  getStats: async () => {
+    const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
+    const today = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
+    const totalSnap = await getCountFromServer(collection(db, 'store_visitors'));
+    const todaySnap = await getCountFromServer(query(collection(db, 'store_visitors'), where('day', '==', today)));
+    return { total: totalSnap.data().count, today: todaySnap.data().count };
   }
 };
 
