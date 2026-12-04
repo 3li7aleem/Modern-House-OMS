@@ -800,15 +800,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateOrderStatus = async (orderId: string, status: Order['status']) => {
       try {
           const existingOrder = orders.find(o => o.id === orderId);
+          const isOnlineStoreOrder = Boolean(existingOrder && (existingOrder.source === 'Online Store' || existingOrder.employeeId === 'online_store'));
           const wasCancelled = existingOrder?.status === 'Cancelled';
           const willBeCancelled = status === 'Cancelled';
 
-          await OrderService.update(orderId, { status });
-          setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, status } : o)));
+          let nextStockDeducted = existingOrder?.stockDeducted;
+          let stockDeltaSign = 0;
 
-          // Adjust stock safely on Void/Cancel (restore) or Reactivate from Cancelled (deduct)
-          if (!window.omsDesktop && existingOrder && wasCancelled !== willBeCancelled) {
-              const stockDeltaSign = willBeCancelled ? 1 : -1;
+          if (isOnlineStoreOrder && existingOrder) {
+              const alreadyDeducted = Boolean(existingOrder.stockDeducted);
+              if ((status === 'Completed' || status === 'Shipped') && !alreadyDeducted) {
+                  stockDeltaSign = -1;
+                  nextStockDeducted = true;
+              } else if (willBeCancelled && alreadyDeducted) {
+                  stockDeltaSign = 1;
+                  nextStockDeducted = false;
+              }
+          } else if (!window.omsDesktop && existingOrder && wasCancelled !== willBeCancelled) {
+              stockDeltaSign = willBeCancelled ? 1 : -1;
+          }
+
+          const orderPatch: Partial<Order> = { status };
+          if (isOnlineStoreOrder) {
+              orderPatch.stockDeducted = Boolean(nextStockDeducted);
+              orderPatch.storeStatus = status === 'Completed' ? 'Completed' : status === 'Cancelled' ? 'Cancelled' : status === 'Shipped' ? 'Out for Delivery' : 'Under Review';
+          }
+
+          await OrderService.update(orderId, orderPatch);
+          setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, ...orderPatch } : o)));
+
+          // Adjust stock safely (approval deducts once; cancel restores only if previously deducted)
+          if (existingOrder && stockDeltaSign !== 0) {
               const stockUpdates: Record<string, number> = {};
               for (const item of existingOrder.items || []) {
                   const product = products.find(p => p.id === item.productId || (item.productId && p.sku === item.productId));
@@ -1580,8 +1602,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       employeeId: 'online_store',
       status: 'Pending',
       storeStatus: 'New',
-      stockReserved: true,
-      stockDeducted: true,
+      stockReserved: false,
+      stockDeducted: false,
       invoiceLocked: false,
       source: 'Online Store',
     };
@@ -1589,20 +1611,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const created = await OrderService.add(orderDoc as any);
     if (!created?.id) {
       throw new Error('Failed to submit online store order');
-    }
-
-    // Deduct stock immediately in central Firestore so Storefront, Web OMS, and Desktop stay 100% synced
-    for (const it of payload.items) {
-      const prod = products.find(p => p.id === it.productId);
-      if (prod) {
-        const nextStock = Math.max(0, (Number(prod.stock) || 0) - (Number(it.quantity) || 1));
-        try {
-          await ProductService.update(prod.id, { stock: nextStock });
-          setProducts(prev => prev.map(p => (p.id === prod.id ? { ...p, stock: nextStock } : p)));
-        } catch (stockErr) {
-          console.warn('Storefront immediate stock deduction warning:', prod.id, stockErr);
-        }
-      }
     }
 
     setOrders(prev => prev.some(o => o.id === created.id) ? prev : [{ ...(orderDoc as Order), id: created.id }, ...prev]);
