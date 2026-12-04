@@ -2,9 +2,10 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { useStoreConfig } from '../../contexts/StoreConfigContext';
+import { evaluateCartPricing } from '../../lib/pricingEngine';
 import { OrderItem } from '../../types';
 import { StorageImage } from '../StorageImage';
-import { X, ShoppingBag, Truck, Store, Banknote, Smartphone, CheckCircle2, MessageCircle, AlertCircle } from 'lucide-react';
+import { X, ShoppingBag, Truck, Store, Banknote, Smartphone, CheckCircle2, MessageCircle, AlertCircle, Ticket } from 'lucide-react';
 
 interface RequestCartModalProps {
   cart: { [productId: string]: number };
@@ -23,7 +24,7 @@ interface RequestCartModalProps {
 const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSubmit, setCart }) => {
   const { products } = useAppContext();
   const { formatCurrency, language } = useTranslation();
-  const { activeStoreConfig } = useStoreConfig();
+  const { activeStoreConfig, promotions, coupons, incrementCouponUsage } = useStoreConfig();
   const isAr = language === 'ar';
 
   const enabledZones = useMemo(
@@ -33,6 +34,8 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
 
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCouponCode, setAppliedCouponCode] = useState('');
   const [deliveryMethod, setDeliveryMethod] = useState<'delivery' | 'pickup'>(
     activeStoreConfig.delivery?.deliveryEnabled === false ? 'pickup' : 'delivery'
   );
@@ -69,9 +72,17 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
       .filter((x): x is { product: NonNullable<typeof x>['product']; quantity: number } => Boolean(x));
   }, [cart, products]);
 
-  const subtotal = useMemo(() => {
-    return cartItems.reduce((acc, item) => acc + item.product.salePrice * item.quantity, 0);
-  }, [cartItems]);
+  const cartPricing = useMemo(() => {
+    return evaluateCartPricing({
+      items: cartItems,
+      promotions,
+      coupons,
+      couponCode: appliedCouponCode,
+      financial: activeStoreConfig.financial,
+    });
+  }, [cartItems, promotions, coupons, appliedCouponCode, activeStoreConfig.financial]);
+
+  const subtotal = cartPricing.netSubtotal;
 
   const selectedZone = useMemo(
     () => enabledZones.find(z => z.id === selectedZoneId) || enabledZones[0] || null,
@@ -132,11 +143,11 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
       combinedAddress = parts.join('، ');
     }
 
-    const itemsToSubmit: OrderItem[] = cartItems.map(item => ({
+    const itemsToSubmit: OrderItem[] = cartPricing.lineItems.map(item => ({
       productId: item.product.id,
       name: item.product.name,
       quantity: item.quantity,
-      price: item.product.salePrice,
+      price: item.unitFinalPrice,
     }));
 
     setIsSubmitting(true);
@@ -149,6 +160,9 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
         paymentMethod,
         deliveryFee,
       });
+      if (cartPricing.appliedCoupon) {
+        void incrementCouponUsage(cartPricing.appliedCoupon.id);
+      }
       setConfirmedOrder({ orderNumber: res.orderNumber, total: grandTotal });
     } catch (error: any) {
       console.error('Failed to submit storefront order:', error);
@@ -481,13 +495,52 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                     </div>
                   )}
 
+                  {/* Coupon Code Input */}
+                  <div className="space-y-1.5">
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Ticket className="w-3.5 h-3.5 absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-slate-400" />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={couponInput}
+                          onChange={e => setCouponInput(e.target.value.toUpperCase())}
+                          placeholder={isAr ? 'كود الخصم (اختياري)' : 'Coupon code (optional)'}
+                          className="w-full pl-9 pr-3 rtl:pl-3 rtl:pr-9 py-2 text-xs font-mono uppercase rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 outline-none focus:border-amber-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAppliedCouponCode(couponInput.trim().toUpperCase())}
+                        className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 font-bold text-xs shrink-0 cursor-pointer"
+                      >
+                        {isAr ? 'تطبيق' : 'Apply'}
+                      </button>
+                    </div>
+                    {cartPricing.couponError && appliedCouponCode && (
+                      <p className="text-[11px] font-bold text-rose-500">{cartPricing.couponError}</p>
+                    )}
+                    {cartPricing.appliedCoupon && (
+                      <p className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        {isAr
+                          ? `تم تطبيق الكوبون ${cartPricing.appliedCoupon.code} — خصم ${formatCurrency(cartPricing.couponDiscount)}`
+                          : `Coupon ${cartPricing.appliedCoupon.code} applied — saved ${formatCurrency(cartPricing.couponDiscount)}`}
+                      </p>
+                    )}
+                  </div>
+
                   {/* Order Totals Summary */}
                   <div className="p-3.5 rounded-xl bg-slate-900 text-white flex items-center justify-between text-xs">
                     <div className="space-y-0.5">
                       <span className="text-slate-400 block">
                         {isAr ? `المجموع الفرعي: ${formatCurrency(subtotal)}` : `Subtotal: ${formatCurrency(subtotal)}`}
+                        {cartPricing.totalDiscount > 0
+                          ? (isAr ? ` (وفّرت ${formatCurrency(cartPricing.totalDiscount)})` : ` (Saved ${formatCurrency(cartPricing.totalDiscount)})`)
+                          : ''}
                         {deliveryMethod === 'delivery'
-                          ? (isAr ? ' • التوصيل: مجاني' : ' • Delivery: Free')
+                          ? (deliveryFee === 0
+                              ? (isAr ? ' • التوصيل: مجاني' : ' • Delivery: Free')
+                              : (isAr ? ` • التوصيل: ${formatCurrency(deliveryFee)}` : ` • Delivery: ${formatCurrency(deliveryFee)}`))
                           : ''}
                       </span>
                       <span className="text-[11px] text-amber-300 font-bold">

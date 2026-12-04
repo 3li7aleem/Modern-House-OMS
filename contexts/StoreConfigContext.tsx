@@ -1,8 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { StoreConfigData, StoreConfigDocument, StoreConfigRevision } from '../types';
-import { subscribeToCollection, StoreConfigService, AuditLogService } from '../src/firebaseService';
+import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle } from '../types';
+import {
+  subscribeToCollection,
+  StoreConfigService,
+  PromotionService,
+  CouponService,
+  BundleService,
+  AuditLogService
+} from '../src/firebaseService';
 
 const CACHE_KEY = 'mh_store_config_doc_v1';
+const PROMOS_CACHE_KEY = 'mh_store_promos_v1';
+const COUPONS_CACHE_KEY = 'mh_store_coupons_v1';
+const BUNDLES_CACHE_KEY = 'mh_store_bundles_v1';
 
 export const DEFAULT_STORE_CONFIG: StoreConfigData = {
   storeEnabled: true,
@@ -184,11 +194,24 @@ export interface StoreConfigContextType {
   isPreviewingDraft: boolean;
   isSaving: boolean;
   syncStatus: 'synced' | 'saving' | 'offline_cache';
+  promotions: Promotion[];
+  coupons: Coupon[];
+  bundles: ProductBundle[];
   saveDraft: (nextData: StoreConfigData, actorName: string, userId?: string) => Promise<void>;
   publishDraft: (actorName: string, note?: string, userId?: string) => Promise<void>;
   schedulePublish: (isoDateTime: string | null, actorName: string, userId?: string) => Promise<void>;
   discardDraft: (actorName: string, userId?: string) => Promise<void>;
   restoreRevision: (revisionId: string, actorName: string, userId?: string) => Promise<void>;
+  addPromotion: (promo: Omit<Promotion, 'id'>, actorName?: string) => Promise<void>;
+  updatePromotion: (id: string, partial: Partial<Promotion>, actorName?: string) => Promise<void>;
+  deletePromotion: (id: string, actorName?: string) => Promise<void>;
+  addCoupon: (coupon: Omit<Coupon, 'id'>, actorName?: string) => Promise<void>;
+  updateCoupon: (id: string, partial: Partial<Coupon>, actorName?: string) => Promise<void>;
+  deleteCoupon: (id: string, actorName?: string) => Promise<void>;
+  incrementCouponUsage: (id: string) => Promise<void>;
+  addBundle: (bundle: Omit<ProductBundle, 'id'>, actorName?: string) => Promise<void>;
+  updateBundle: (id: string, partial: Partial<ProductBundle>, actorName?: string) => Promise<void>;
+  deleteBundle: (id: string, actorName?: string) => Promise<void>;
 }
 
 const StoreConfigContext = createContext<StoreConfigContextType | undefined>(undefined);
@@ -203,6 +226,15 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   });
   const [isSaving, setIsSaving] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'offline_cache'>('synced');
+  const [promotions, setPromotions] = useState<Promotion[]>(() => {
+    try { const c = localStorage.getItem(PROMOS_CACHE_KEY); return c ? JSON.parse(c) : []; } catch { return []; }
+  });
+  const [coupons, setCoupons] = useState<Coupon[]>(() => {
+    try { const c = localStorage.getItem(COUPONS_CACHE_KEY); return c ? JSON.parse(c) : []; } catch { return []; }
+  });
+  const [bundles, setBundles] = useState<ProductBundle[]>(() => {
+    try { const c = localStorage.getItem(BUNDLES_CACHE_KEY); return c ? JSON.parse(c) : []; } catch { return []; }
+  });
 
   const isPreviewingDraft = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -213,11 +245,11 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, []);
 
-  // Subscribe to central store_config collection (Firestore on web, SQLite+Sync on desktop)
+  // Subscribe to central store_config, promotions, coupons, bundles (Firestore on web, SQLite+Sync on desktop)
   useEffect(() => {
-    let unsub: (() => void) | undefined;
+    const unsubs: Array<() => void> = [];
     try {
-      unsub = subscribeToCollection<StoreConfigDocument>('store_config', (docs) => {
+      unsubs.push(subscribeToCollection<StoreConfigDocument>('store_config', (docs) => {
         const main = docs.find(d => d.id === 'main') || docs[0];
         if (main) {
           const normalized = normalizeDoc(main);
@@ -225,11 +257,23 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
           setSyncStatus('synced');
           try { localStorage.setItem(CACHE_KEY, JSON.stringify(normalized)); } catch {}
         }
-      });
+      }));
+      unsubs.push(subscribeToCollection<Promotion>('promotions', (docs) => {
+        setPromotions(docs);
+        try { localStorage.setItem(PROMOS_CACHE_KEY, JSON.stringify(docs)); } catch {}
+      }));
+      unsubs.push(subscribeToCollection<Coupon>('coupons', (docs) => {
+        setCoupons(docs);
+        try { localStorage.setItem(COUPONS_CACHE_KEY, JSON.stringify(docs)); } catch {}
+      }));
+      unsubs.push(subscribeToCollection<ProductBundle>('bundles', (docs) => {
+        setBundles(docs);
+        try { localStorage.setItem(BUNDLES_CACHE_KEY, JSON.stringify(docs)); } catch {}
+      }));
     } catch {
       setSyncStatus('offline_cache');
     }
-    return () => { if (unsub) unsub(); };
+    return () => { unsubs.forEach(u => { try { u(); } catch {} }); };
   }, []);
 
   const persistDoc = useCallback(async (nextDoc: StoreConfigDocument, audit?: { userId: string; userName: string; action: string; summary: string }) => {
@@ -387,6 +431,150 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
     });
   }, [storeDoc, persistDoc]);
 
+  const recordAudit = useCallback(async (module: 'promotions' | 'coupons' | 'bundles', action: string, summary: string, actorName: string = 'Admin', entityId?: string) => {
+    try {
+      await AuditLogService.add({
+        timestamp: new Date().toISOString(),
+        userId: 'system_admin',
+        userName: actorName,
+        module,
+        action,
+        entityId,
+        summary,
+      });
+    } catch {}
+  }, []);
+
+  const addPromotion = useCallback(async (promo: Omit<Promotion, 'id'>, actorName: string = 'Admin') => {
+    const tempId = `promo_${Date.now()}`;
+    const localItem: Promotion = { id: tempId, ...promo, createdAt: new Date().toISOString() };
+    setPromotions(prev => {
+      const next = [localItem, ...prev];
+      try { localStorage.setItem(PROMOS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      const created = await PromotionService.add({ ...promo, createdAt: new Date().toISOString() });
+      await recordAudit('promotions', 'create', `إنشاء عرض ترويجي: ${promo.nameAr}`, actorName, created?.id || tempId);
+    } catch (err) {
+      console.warn('PromotionService.add fell back to local cache:', err);
+    }
+  }, [recordAudit]);
+
+  const updatePromotion = useCallback(async (id: string, partial: Partial<Promotion>, actorName: string = 'Admin') => {
+    setPromotions(prev => {
+      const next = prev.map(p => (p.id === id ? { ...p, ...partial, updatedAt: new Date().toISOString() } : p));
+      try { localStorage.setItem(PROMOS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await PromotionService.update(id, { ...partial, updatedAt: new Date().toISOString() });
+      await recordAudit('promotions', 'update', `تعديل عرض ترويجي (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const deletePromotion = useCallback(async (id: string, actorName: string = 'Admin') => {
+    setPromotions(prev => {
+      const next = prev.filter(p => p.id !== id);
+      try { localStorage.setItem(PROMOS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await PromotionService.delete(id);
+      await recordAudit('promotions', 'delete', `حذف عرض ترويجي (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const addCoupon = useCallback(async (coupon: Omit<Coupon, 'id'>, actorName: string = 'Admin') => {
+    const clean = { ...coupon, code: coupon.code.trim().toUpperCase(), usedCount: coupon.usedCount || 0 };
+    const tempId = `coupon_${Date.now()}`;
+    setCoupons(prev => {
+      const next = [{ id: tempId, ...clean, createdAt: new Date().toISOString() }, ...prev];
+      try { localStorage.setItem(COUPONS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      const created = await CouponService.add({ ...clean, createdAt: new Date().toISOString() });
+      await recordAudit('coupons', 'create', `إنشاء كوبون خصم: ${clean.code}`, actorName, created?.id || tempId);
+    } catch {}
+  }, [recordAudit]);
+
+  const updateCoupon = useCallback(async (id: string, partial: Partial<Coupon>, actorName: string = 'Admin') => {
+    const clean = partial.code ? { ...partial, code: partial.code.trim().toUpperCase() } : partial;
+    setCoupons(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, ...clean, updatedAt: new Date().toISOString() } : c));
+      try { localStorage.setItem(COUPONS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await CouponService.update(id, { ...clean, updatedAt: new Date().toISOString() });
+      await recordAudit('coupons', 'update', `تعديل كوبون خصم (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const deleteCoupon = useCallback(async (id: string, actorName: string = 'Admin') => {
+    setCoupons(prev => {
+      const next = prev.filter(c => c.id !== id);
+      try { localStorage.setItem(COUPONS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await CouponService.delete(id);
+      await recordAudit('coupons', 'delete', `حذف كوبون خصم (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const incrementCouponUsage = useCallback(async (id: string) => {
+    const target = coupons.find(c => c.id === id);
+    if (!target) return;
+    const nextUsed = (Number(target.usedCount) || 0) + 1;
+    setCoupons(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, usedCount: nextUsed } : c));
+      try { localStorage.setItem(COUPONS_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await CouponService.update(id, { usedCount: nextUsed });
+    } catch {}
+  }, [coupons]);
+
+  const addBundle = useCallback(async (bundle: Omit<ProductBundle, 'id'>, actorName: string = 'Admin') => {
+    const tempId = `bundle_${Date.now()}`;
+    setBundles(prev => {
+      const next = [{ id: tempId, ...bundle, createdAt: new Date().toISOString() }, ...prev];
+      try { localStorage.setItem(BUNDLES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      const created = await BundleService.add({ ...bundle, createdAt: new Date().toISOString() });
+      await recordAudit('bundles', 'create', `إنشاء باقة: ${bundle.nameAr}`, actorName, created?.id || tempId);
+    } catch {}
+  }, [recordAudit]);
+
+  const updateBundle = useCallback(async (id: string, partial: Partial<ProductBundle>, actorName: string = 'Admin') => {
+    setBundles(prev => {
+      const next = prev.map(b => (b.id === id ? { ...b, ...partial, updatedAt: new Date().toISOString() } : b));
+      try { localStorage.setItem(BUNDLES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await BundleService.update(id, { ...partial, updatedAt: new Date().toISOString() });
+      await recordAudit('bundles', 'update', `تعديل باقة (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
+  const deleteBundle = useCallback(async (id: string, actorName: string = 'Admin') => {
+    setBundles(prev => {
+      const next = prev.filter(b => b.id !== id);
+      try { localStorage.setItem(BUNDLES_CACHE_KEY, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    try {
+      await BundleService.delete(id);
+      await recordAudit('bundles', 'delete', `حذف باقة (${id})`, actorName, id);
+    } catch {}
+  }, [recordAudit]);
+
   const activeStoreConfig = isPreviewingDraft ? storeDoc.draft : storeDoc.published;
 
   return (
@@ -397,11 +585,24 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
         isPreviewingDraft,
         isSaving,
         syncStatus,
+        promotions,
+        coupons,
+        bundles,
         saveDraft,
         publishDraft,
         schedulePublish,
         discardDraft,
         restoreRevision,
+        addPromotion,
+        updatePromotion,
+        deletePromotion,
+        addCoupon,
+        updateCoupon,
+        deleteCoupon,
+        incrementCouponUsage,
+        addBundle,
+        updateBundle,
+        deleteBundle,
       }}
     >
       {children}
@@ -419,11 +620,24 @@ export const useStoreConfig = (): StoreConfigContextType => {
       isPreviewingDraft: false,
       isSaving: false,
       syncStatus: 'offline_cache',
+      promotions: [],
+      coupons: [],
+      bundles: [],
       saveDraft: async () => {},
       publishDraft: async () => {},
       schedulePublish: async () => {},
       discardDraft: async () => {},
       restoreRevision: async () => {},
+      addPromotion: async () => {},
+      updatePromotion: async () => {},
+      deletePromotion: async () => {},
+      addCoupon: async () => {},
+      updateCoupon: async () => {},
+      deleteCoupon: async () => {},
+      incrementCouponUsage: async () => {},
+      addBundle: async () => {},
+      updateBundle: async () => {},
+      deleteBundle: async () => {},
     };
   }
   return ctx;

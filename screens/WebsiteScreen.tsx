@@ -12,8 +12,9 @@ import { useTranslation } from "../contexts/LanguageContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { useSettings } from "../contexts/SettingsContext";
 import { useStoreConfig } from "../contexts/StoreConfigContext";
-import { Product, OrderItem } from "../types";
+import { Product, OrderItem, Promotion, ProductBundle } from "../types";
 import { isStorefrontSurface } from "../lib/surfaceMode";
+import { getProductPricing, evaluateBundle, isWithinSchedule } from "../lib/pricingEngine";
 import RequestCartModal from "../components/website/RequestCartModal";
 import LoginModal from "../components/auth/LoginModal";
 import ProductQuickViewModal from "../components/website/ProductQuickViewModal";
@@ -45,15 +46,17 @@ const ProductCard: React.FC<{
   product: Product;
   index: number;
   cartQty: number;
+  promotions: Promotion[];
   onAddToCart: (p: Product, qty?: number) => void;
   onUpdateCartQty: (productId: string, delta: number, maxStock: number) => void;
   onQuickView: (p: Product) => void;
-}> = ({ product, index, cartQty, onAddToCart, onUpdateCartQty, onQuickView }) => {
+}> = ({ product, index, cartQty, promotions, onAddToCart, onUpdateCartQty, onQuickView }) => {
   const { formatCurrency, language } = useTranslation();
   const isAr = language === 'ar';
   const stock = Number(product.stock) || 0;
   const isAvailable = stock > 0;
   const isLowStock = isAvailable && stock <= 3;
+  const pricing = useMemo(() => getProductPricing(product, promotions), [product, promotions]);
 
   return (
     <motion.div
@@ -88,6 +91,13 @@ const ProductCard: React.FC<{
           {product.category && (
             <span className="absolute top-5 right-5 rtl:right-auto rtl:left-5 bg-slate-950/80 backdrop-blur-md text-amber-300 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-500/30 shadow-md max-w-[65%] truncate">
               {product.category}
+            </span>
+          )}
+
+          {/* Discount Savings Pill */}
+          {pricing.savingsAmount > 0 && (
+            <span className="absolute top-5 left-5 rtl:left-auto rtl:right-5 bg-rose-600 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-md">
+              {isAr ? `خصم ${pricing.savingsPercent}%` : `-${pricing.savingsPercent}%`}
             </span>
           )}
 
@@ -129,9 +139,16 @@ const ProductCard: React.FC<{
           <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 mt-2">
             <div className="min-w-0">
               <span className="text-[10px] text-slate-400 block">{isAr ? 'السعر' : 'Price'}</span>
-              <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
-                {formatCurrency(product.salePrice)}
-              </span>
+              <div className="flex items-baseline gap-1.5 flex-wrap">
+                <span className="text-base sm:text-lg font-black text-amber-600 dark:text-amber-400">
+                  {formatCurrency(pricing.finalPrice)}
+                </span>
+                {pricing.savingsAmount > 0 && (
+                  <span className="text-[11px] font-bold text-slate-400 line-through">
+                    {formatCurrency(pricing.originalPrice)}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -196,7 +213,7 @@ const PAGE_SIZE = 24;
 const WebsiteScreen: React.FC = () => {
   const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
-  const { activeStoreConfig, isPreviewingDraft } = useStoreConfig();
+  const { activeStoreConfig, isPreviewingDraft, promotions, bundles } = useStoreConfig();
   const { language, changeLanguage, formatCurrency } = useTranslation();
   const { theme, toggleTheme } = useTheme();
   const isAr = language === 'ar';
@@ -299,6 +316,29 @@ const WebsiteScreen: React.FC = () => {
       return 0;
     });
   }, [activeProducts, selectedCategory, searchQuery, sortBy, onlyInStock]);
+
+  const activeHomeBundles = useMemo(() => {
+    return bundles
+      .filter(b => b.active && b.showOnHome && isWithinSchedule(b.startDate, b.endDate))
+      .map(b => ({ bundle: b, evalResult: evaluateBundle(b, products) }))
+      .filter(x => x.evalResult.availableStock > 0);
+  }, [bundles, products]);
+
+  const handleAddBundleToCart = (bundle: ProductBundle) => {
+    setCart(prev => {
+      const next = { ...prev };
+      for (const comp of bundle.items) {
+        const prod = products.find(p => p.id === comp.productId);
+        const maxStock = Math.max(1, Number(prod?.stock) || 1);
+        next[comp.productId] = Math.min(maxStock, (next[comp.productId] || 0) + comp.quantity);
+      }
+      return next;
+    });
+    setToastInfo({
+      message: isAr ? `تمت إضافة باقة "${bundle.nameAr}" إلى سلة التسوق` : `Added bundle "${bundle.nameEn}" to cart`,
+      key: Date.now()
+    });
+  };
 
   const visibleProducts = useMemo(() => filteredProducts.slice(0, visibleCount), [filteredProducts, visibleCount]);
   const remainingCount = Math.max(0, filteredProducts.length - visibleProducts.length);
@@ -610,6 +650,69 @@ const WebsiteScreen: React.FC = () => {
       </section>
 
       {/* ============================================================== */}
+      {/* 3B. ACTIVE HOME BUNDLES SECTION (ONLY WHEN BUNDLES EXIST)      */}
+      {/* ============================================================== */}
+      {activeHomeBundles.length > 0 && (
+        <section id="bundles" className="container mx-auto px-4 sm:px-6 pt-12">
+          <div className="mb-6">
+            <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+              {isAr ? 'باقات التوفير الحصرية' : 'Exclusive Value Bundles'}
+            </span>
+            <h2 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">
+              {isAr ? 'الباقات المميزة' : 'Featured Bundles'}
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {activeHomeBundles.map(({ bundle, evalResult }) => (
+              <div key={bundle.id} className="bg-white dark:bg-slate-900 border-2 border-amber-500/30 rounded-3xl p-5 shadow-sm hover:shadow-xl transition flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[10px] font-black">
+                      {isAr ? `وفّر ${evalResult.savingsPercent}%` : `Save ${evalResult.savingsPercent}%`}
+                    </span>
+                    <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                      {isAr ? `متوفر (${evalResult.availableStock})` : `In Stock (${evalResult.availableStock})`}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-black text-slate-900 dark:text-white">
+                    {isAr ? bundle.nameAr : bundle.nameEn}
+                  </h3>
+                  {bundle.descriptionAr && (
+                    <p className="text-xs text-slate-500">{isAr ? bundle.descriptionAr : (bundle.descriptionEn || bundle.descriptionAr)}</p>
+                  )}
+                  <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 pt-1">
+                    {bundle.items.map(it => {
+                      const prod = products.find(p => p.id === it.productId);
+                      return (
+                        <li key={it.productId} className="flex items-center gap-1.5">
+                          <Check className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span className="truncate">{it.quantity}× {prod?.name || it.productId}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-lg font-black text-amber-600 dark:text-amber-400">{formatCurrency(bundle.bundlePrice)}</span>
+                    <span className="text-xs text-slate-400 line-through ms-2">{formatCurrency(evalResult.originalPrice)}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleAddBundleToCart(bundle)}
+                    className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>{isAr ? 'أضف الباقة' : 'Add Bundle'}</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ============================================================== */}
       {/* 4. SHOWROOM PRODUCTS CATALOG SECTION                           */}
       {/* ============================================================== */}
       <main id="catalog" className="container mx-auto px-4 sm:px-6 py-12 sm:py-16">
@@ -750,6 +853,7 @@ const WebsiteScreen: React.FC = () => {
                   product={product}
                   index={idx}
                   cartQty={cart[product.id] || 0}
+                  promotions={promotions}
                   onAddToCart={handleAddToCart}
                   onUpdateCartQty={handleUpdateCartQty}
                   onQuickView={setQuickViewProduct}

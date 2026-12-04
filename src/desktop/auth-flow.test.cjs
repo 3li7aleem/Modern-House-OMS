@@ -166,8 +166,9 @@ test('logged-out website desktop button opens LoginModal and does not silently e
     '../contexts/LanguageContext': { useTranslation: () => ({ t: key => key, language: 'en' }) },
     '../contexts/ThemeContext': { useTheme: () => ({ theme: 'light' }) },
     '../contexts/SettingsContext': { useSettings: () => ({ settings: {} }) },
-    '../contexts/StoreConfigContext': { useStoreConfig: () => ({ isPreviewingDraft: false, activeStoreConfig: { storeEnabled: true, maintenanceMode: false, whatsapp: '97335965477', phone: '+973 35965477', addressAr: '', addressEn: '', hoursWeekdayAr: '', hoursWeekdayEn: '', hoursFridayAr: '', hoursFridayEn: '', seo: {}, design: {}, payment: {}, delivery: { zones: [] } } }) },
+    '../contexts/StoreConfigContext': { useStoreConfig: () => ({ isPreviewingDraft: false, promotions: [], coupons: [], bundles: [], activeStoreConfig: { storeEnabled: true, maintenanceMode: false, whatsapp: '97335965477', phone: '+973 35965477', addressAr: '', addressEn: '', hoursWeekdayAr: '', hoursWeekdayEn: '', hoursFridayAr: '', hoursFridayEn: '', seo: {}, design: {}, payment: {}, delivery: { zones: [] } } }) },
     '../lib/surfaceMode': { OMS_ORIGIN: 'https://app.modernhousebh.shop', isStorefrontSurface: () => false },
+    '../lib/pricingEngine': { getProductPricing: p => ({ originalPrice: p?.salePrice || 0, finalPrice: p?.salePrice || 0, savingsAmount: 0, savingsPercent: 0 }), evaluateBundle: () => ({ availableStock: 0, originalPrice: 0, savingsPercent: 0 }), isWithinSchedule: () => true },
     '../src/desktop/localService': { authService: { signInAnonymously: async () => { anonymousCalls++; } } }
   }, { window: { omsDesktop: {}, location: { pathname: '/' } } });
   const button = find(Website(), element => element.props?.['aria-label'] === 'Login / Dashboard');

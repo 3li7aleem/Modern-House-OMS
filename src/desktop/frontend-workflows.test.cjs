@@ -143,6 +143,8 @@ test('POS prints the persisted desktop order number after checkout', async () =>
   const { default: PosScreen } = load('screens/POSScreen.tsx', {
     react,
     '../contexts/AppContext': { useAppContext: () => ({ products: [product], customers: [], employees: [{ id: 'u1', name: 'Cashier' }], orders: [], currentUser: { id: 'u1' }, addOrder: async () => 'o1' }) },
+    '../contexts/StoreConfigContext': { useStoreConfig: () => ({ promotions: [], coupons: [], bundles: [], activeStoreConfig: { financial: {} }, incrementCouponUsage: async () => {} }) },
+    '../lib/pricingEngine': { evaluateCartPricing: () => ({ promoDiscount: 0, couponDiscount: 0, totalDiscount: 0, appliedCoupon: null, couponError: null }) },
     '../contexts/LanguageContext': { useTranslation: () => ({ language: 'en', t: value => value, formatCurrency: value => String(value) }) },
     '../components/pos/posAudio': { getPosSoundEnabled: () => false, playSuccessChime: () => {}, playErrorTone: () => {} }
   }, { omsDesktop: { call: async (...args) => { calls.push(args); return savedOrder; } } });
@@ -162,6 +164,8 @@ for (const failure of ['read error', 'missing record']) {
     const { default: PosScreen } = load('screens/POSScreen.tsx', {
       react,
       '../contexts/AppContext': { useAppContext: () => ({ products: [product], customers: [], employees: [{ id: 'u1', name: 'Cashier' }], orders: [], currentUser: { id: 'u1' }, addOrder: async () => 'o1' }) },
+      '../contexts/StoreConfigContext': { useStoreConfig: () => ({ promotions: [], coupons: [], bundles: [], activeStoreConfig: { financial: {} }, incrementCouponUsage: async () => {} }) },
+      '../lib/pricingEngine': { evaluateCartPricing: () => ({ promoDiscount: 0, couponDiscount: 0, totalDiscount: 0, appliedCoupon: null, couponError: null }) },
       '../contexts/LanguageContext': { useTranslation: () => ({ language: 'en', t: value => value, formatCurrency: value => String(value) }) },
       '../components/pos/posAudio': { getPosSoundEnabled: () => false, playSuccessChime: () => {}, playErrorTone: () => {} }
     }, {
