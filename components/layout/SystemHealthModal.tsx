@@ -29,17 +29,27 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
   const [cloudStatus, setCloudStatus] = useState<'checking' | 'connected' | 'offline'>('checking');
   const [localDbStatus, setLocalDbStatus] = useState<'connected' | 'error'>('connected');
   const [lastCheckTime, setLastCheckTime] = useState<string>('');
+  const [syncIssue, setSyncIssue] = useState('');
 
   const checkConnectivity = async () => {
     setChecking(true);
     setCloudStatus('checking');
+    setSyncIssue('');
     try {
       const win: any = typeof window !== 'undefined' ? window : {};
       if (win.omsDesktop && typeof win.omsDesktop.call === 'function') {
         const syncRes = await win.omsDesktop.call('syncNow').catch(() => null);
         if (syncRes && syncRes.ok) {
           setCloudStatus('connected');
+        } else {
+          setCloudStatus('offline');
+          if (syncRes?.reason === 'firestore-quota') {
+            setSyncIssue(isAr ? 'بلغ Firestore حد حصة الاستخدام. ستُعاد المحاولة تلقائيًا.' : 'Firestore quota reached. Sync will retry automatically.');
+          } else if (syncRes?.reason === 'firebase-sign-in') {
+            setSyncIssue(isAr ? 'المزامنة تحتاج تسجيل الدخول بحساب Firebase عبر البريد.' : 'Sync requires signing in with a Firebase email account.');
+          }
         }
+        return;
       }
       // Ping cloud version manifest (app subdomain primary with Vercel fallback)
       const res = await fetch('https://app.modernhousebh.shop/version.json', {
@@ -229,7 +239,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({ onClose })
           <div className="space-y-0.5">
             <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <Clock className="w-3.5 h-3.5" />
-              <span>{isAr ? 'آخر فحص:' : 'Last verified:'} {lastCheckTime || 'الآن'}</span>
+              <span>{syncIssue || `${isAr ? 'آخر فحص' : 'Last verified'} · ${lastCheckTime || (isAr ? 'الآن' : 'Now')}`}</span>
             </div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
               {isAr ? 'المطور:' : 'Developer:'}{' '}

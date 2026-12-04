@@ -212,10 +212,9 @@ if (locked) app.whenReady().then(async () => {
     setInterval(runFastOrdersSync, 10 * 1000);
     // Bring website orders into the incoming requests queue without adding them to the sales ledger.
     setInterval(runFastRequestsSync, 10 * 1000);
-    // Keep the existing 20-second stock refresh cadence.
-    setInterval(runFastStockSync, 20 * 1000);
-    // Full bidirectional sync for all 20 collections every 3 minutes
-    setInterval(runCloudSync, 3 * 60 * 1000);
+    // Stock refresh reads the entire product collection. Keep it slower than incoming request pulls.
+    setInterval(runFastStockSync, 3 * 60 * 1000);
+    setInterval(runCloudSync, 15 * 60 * 1000);
   }
   if (!smokeTest && typeof createTabletServer === 'function') {
     try {

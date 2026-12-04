@@ -969,13 +969,18 @@ async function syncMutationToFirestore({ method, collection, args = [], result, 
 }
 
 async function syncBidirectional(db, win, broadcastFn = null) {
-  if (syncInProgress || syncDisabled || Date.now() < quotaCooldownUntil || !firebaseConfig || !db || !db.db) {
+  if (Date.now() < quotaCooldownUntil) {
+    return { ok: false, skipped: true, reason: 'firestore-quota', retryAt: new Date(quotaCooldownUntil).toISOString(), changedCollections: [] };
+  }
+  if (!cloudSession) return { ok: false, skipped: true, reason: 'firebase-sign-in', changedCollections: [] };
+  if (syncInProgress || syncDisabled || !firebaseConfig || !db || !db.db) {
     return { skipped: true, changedCollections: [] };
   }
   syncInProgress = true;
   const changedCollections = [];
   try {
     for (const col of PULL_ORDER) {
+      if (Date.now() < quotaCooldownUntil) break;
       const changed = await syncCollectionBidirectional(col, db, { pushLocal: true, reconcileRemovals: true });
       if (changed) {
         changedCollections.push(col);
@@ -986,6 +991,9 @@ async function syncBidirectional(db, win, broadcastFn = null) {
     }
     if (changedCollections.length > 0 && typeof broadcastFn === 'function') {
       broadcastFn(changedCollections);
+    }
+    if (Date.now() < quotaCooldownUntil) {
+      return { ok: false, reason: 'firestore-quota', retryAt: new Date(quotaCooldownUntil).toISOString(), changedCollections };
     }
     return { ok: true, changedCollections };
   } catch (e) {
