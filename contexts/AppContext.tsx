@@ -250,6 +250,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [contracts, setContracts] = useState<KitchenContract[]>([]);
 
   const sessionGenerationRef = useRef(0);
+  const deferredWebSubscriptions = useRef(new Map<string, () => void>());
   const handleSessionRef = useRef<((firebaseUser: any) => Promise<void>) | null>(null);
 
   useEffect(() => {
@@ -257,31 +258,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const handleSession = async (firebaseUser: any) => {
         const currentGen = ++sessionGenerationRef.current;
+        deferredWebSubscriptions.current.forEach(unsubscribe => unsubscribe());
+        deferredWebSubscriptions.current.clear();
         const isDesktop = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
         const pinSessionUid = isDesktop ? null : localStorage.getItem('oms_pin_session_uid');
 
-        if (!firebaseUser && !pinSessionUid) {
+        if ((!firebaseUser || firebaseUser.isAnonymous) && !pinSessionUid) {
             setCurrentUser(null);
             setView('website');
             setIsLoading(false);
             unsubs.forEach(unsub => { if (unsub) unsub(); });
             unsubs = [];
-            if (isDesktop) {
-                setProducts([]);
-                setOrders([]);
-                setCustomers([]);
-                setExpenses([]);
-                setSuppliers([]);
-                setDrivers([]);
-                setDeliveries([]);
-                setUsers([]);
-                setPurchaseOrders([]);
-                setNotifications([]);
-                setRequests([]);
-                setRepairs([]);
-                setQuotations([]);
-                setContracts([]);
-            } else {
+            if (isDesktop) setProducts([]);
+            setOrders([]);
+            setCustomers([]);
+            setExpenses([]);
+            setSuppliers([]);
+            setDrivers([]);
+            setDeliveries([]);
+            setUsers([]);
+            setPurchaseOrders([]);
+            setNotifications([]);
+            setRequests([]);
+            setRepairs([]);
+            setQuotations([]);
+            setContracts([]);
+            if (!isDesktop) {
                 unsubs.push(subscribeToCollection<Product>('products', setProducts, 'createdAt'));
             }
             return;
@@ -302,15 +304,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             unsubs.push(subscribeToCollection<Product>('products', guarded(setProducts), 'createdAt'));
             unsubs.push(subscribeToCollection<Order>('orders', guarded(setOrders), 'date'));
             unsubs.push(subscribeToCollection<Customer>('customers', guarded(setCustomers), 'joinDate'));
-            unsubs.push(subscribeToCollection<Expense>('expenses', guarded(setExpenses), 'date'));
-            unsubs.push(subscribeToCollection<Supplier>('suppliers', guarded(setSuppliers)));
+            if (isDesktop) unsubs.push(subscribeToCollection<Expense>('expenses', guarded(setExpenses), 'date'));
+            if (isDesktop) unsubs.push(subscribeToCollection<Supplier>('suppliers', guarded(setSuppliers)));
             unsubs.push(subscribeToCollection<Driver>('drivers', guarded(setDrivers)));
             unsubs.push(subscribeToCollection<Delivery>('deliveries', guarded(setDeliveries)));
-            unsubs.push(subscribeToCollection<PurchaseOrder>('purchase_orders', guarded(setPurchaseOrders as any), 'date'));
-            unsubs.push(subscribeToCollection<Request>('requests', guarded(setRequests), 'date'));
+            if (isDesktop) unsubs.push(subscribeToCollection<PurchaseOrder>('purchase_orders', guarded(setPurchaseOrders as any), 'date'));
+            if (isDesktop) unsubs.push(subscribeToCollection<Request>('requests', guarded(setRequests), 'date'));
             unsubs.push(subscribeToCollection<RepairInvoice>('repairs', guarded(setRepairs), 'date'));
             unsubs.push(subscribeToCollection<Quotation>('quotations', guarded(setQuotations), 'date'));
-            unsubs.push(subscribeToCollection<KitchenContract>('contracts', guarded(setContracts), 'contractDate'));
+            if (isDesktop) unsubs.push(subscribeToCollection<KitchenContract>('contracts', guarded(setContracts), 'contractDate'));
             unsubs.push(subscribeToCollection<AppNotification>('notifications', guarded(setNotifications), 'date'));
             unsubs.push(subscribeToCollection<User>('users', guarded(setUsers)));
 
@@ -408,6 +410,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         unsubs.forEach(unsub => { if (unsub) unsub(); });
     };
   }, []);
+
+  useEffect(() => {
+    const subscriptions = deferredWebSubscriptions.current;
+    return () => {
+      subscriptions.forEach(unsubscribe => unsubscribe());
+      subscriptions.clear();
+    };
+  }, [currentUser?.id, view]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || (window as any).omsDesktop || !currentUser || view !== 'oms') return;
+    const subscriptions = deferredWebSubscriptions.current;
+    const generation = sessionGenerationRef.current;
+    const listen = <T,>(collection: string, screens: Screen[], apply: (rows: T[]) => void, orderBy?: string) => {
+      if (!screens.includes(activeScreen) || subscriptions.has(collection)) return;
+      subscriptions.set(collection, subscribeToCollection<T>(collection, rows => {
+        if (generation === sessionGenerationRef.current) apply(rows);
+      }, orderBy));
+    };
+
+    listen('expenses', ['finance', 'reports', 'settings'], setExpenses, 'date');
+    listen('suppliers', ['inventory', 'suppliers', 'purchaseOrders', 'settings'], setSuppliers);
+    listen('purchase_orders', ['purchaseOrders', 'reports', 'settings'], setPurchaseOrders, 'date');
+    listen('requests', ['requests', 'settings'], setRequests, 'date');
+    listen('contracts', ['customers', 'contracts', 'settings'], setContracts, 'contractDate');
+  }, [activeScreen, currentUser, view]);
 
   const recordAndShowWebLoginLog = async (
     entry: Omit<LoginLog, 'id' | 'date' | 'platform'> & { platform?: LoginLog['platform'] }

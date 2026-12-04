@@ -8,6 +8,7 @@ import {
   onSnapshot, 
   query, 
   orderBy, 
+  limit,
   getDoc,
   getDocs,
   getDocsFromServer,
@@ -104,12 +105,14 @@ const convertDoc = <T>(doc: any): T => {
 export const subscribeToCollection = <T,>(
   collectionName: string,
   setter: (data: T[]) => void,
-  orderField?: string
+  orderField?: string,
+  maxDocuments?: number
 ) => {
   let q = query(collection(db, collectionName));
   if (orderField) {
     q = query(q, orderBy(orderField, 'desc'));
   }
+  if (maxDocuments !== undefined) q = query(q, limit(maxDocuments));
 
   const unsubscribe = onSnapshot(q, (snapshot) => {
     const data = snapshot.docs.map(doc => convertDoc<T>(doc));

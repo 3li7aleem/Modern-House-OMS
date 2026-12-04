@@ -10,6 +10,7 @@ import {
   AuditLogService
 } from '../src/firebaseService';
 import { formatBahrainDateTime } from '../lib/utils';
+import { useAppContext } from './AppContext';
 
 const CACHE_KEY = 'mh_store_config_doc_v1';
 const PROMOS_CACHE_KEY = 'mh_store_promos_v1';
@@ -288,6 +289,7 @@ export interface StoreConfigContextType {
 const StoreConfigContext = createContext<StoreConfigContextType | undefined>(undefined);
 
 export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { activeScreen, currentUser, view } = useAppContext();
   const [storeDoc, setStoreDoc] = useState<StoreConfigDocument>(() => {
     try {
       const cached = localStorage.getItem(CACHE_KEY);
@@ -353,17 +355,21 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
           try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(docs)); } catch {}
         }
       }));
-      const isPublicStore = typeof window !== 'undefined' && (window.location.hostname === 'modernhousebh.shop' || window.location.hostname === 'www.modernhousebh.shop');
-      if (!isPublicStore) {
-        unsubs.push(subscribeToCollection<AuditLogEntry>('audit_logs', (docs) => {
-          setAuditLogs([...docs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || ''))).slice(0, 100));
-        }));
-      }
     } catch {
       setSyncStatus('offline_cache');
     }
     return () => { unsubs.forEach(u => { try { u(); } catch {} }); };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser || view !== 'oms' || activeScreen !== 'settings') {
+      setAuditLogs([]);
+      return;
+    }
+    return subscribeToCollection<AuditLogEntry>('audit_logs', docs => {
+      setAuditLogs([...docs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || ''))).slice(0, 100));
+    }, 'timestamp', 100);
+  }, [activeScreen, currentUser?.id, view]);
 
   const persistDoc = useCallback(async (nextDoc: StoreConfigDocument, audit?: { userId: string; userName: string; action: string; summary: string }) => {
     const previousDoc = storeDocRef.current;
