@@ -170,9 +170,17 @@ if (locked) app.whenReady().then(async () => {
   backups = createBackupManager({ directory: path.join(installation.dataDirectory, 'backups'), exportBackup: () => db.exportBackup(), onError: reportBackupError, intervalMs: smokeTest ? 200 : 15 * 60 * 1000 });
   backups.start();
   if (!smokeTest) {
-    const runCloudSync = () => syncBidirectional(db, win, cols => tabletServer && tabletServer.broadcastChange(cols)).catch(() => {});
-    setTimeout(runCloudSync, 3000);
-    setInterval(runCloudSync, 5 * 60 * 1000);
+    const broadcastSync = cols => tabletServer && tabletServer.broadcastChange(cols);
+    const runCloudSync = () => syncBidirectional(db, win, broadcastSync).catch(() => {});
+    const runFastOrdersAndStockSync = async () => {
+      await pullOrdersFromFirestore(db, win, broadcastSync).catch(() => {});
+      await syncProductsBidirectional(db, win, broadcastSync).catch(() => {});
+    };
+    setTimeout(runCloudSync, 2000);
+    // Fast 20-second sync for Orders (prevents duplicate ORD-XXXX) & Inventory Stock
+    setInterval(runFastOrdersAndStockSync, 20 * 1000);
+    // Full bidirectional sync for all 20 collections every 3 minutes
+    setInterval(runCloudSync, 3 * 60 * 1000);
   }
   if (!smokeTest && typeof createTabletServer === 'function') {
     try {
@@ -285,7 +293,7 @@ if (locked) app.whenReady().then(async () => {
             pullOrdersFromFirestore(db, win, broadcast).catch(() => {}),
             syncProductsBidirectional(db, win, broadcast).catch(() => {})
           ]),
-          new Promise(resolve => setTimeout(resolve, 1200))
+          new Promise(resolve => setTimeout(resolve, 4000))
         ]);
         const opts = id || {};
         const previousOrder = opts.id ? db.get('orders', opts.id) : null;

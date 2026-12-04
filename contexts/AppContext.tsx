@@ -1580,8 +1580,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       employeeId: 'online_store',
       status: 'Pending',
       storeStatus: 'New',
-      stockReserved: false,
-      stockDeducted: false,
+      stockReserved: true,
+      stockDeducted: true,
       invoiceLocked: false,
       source: 'Online Store',
     };
@@ -1589,6 +1589,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const created = await OrderService.add(orderDoc as any);
     if (!created?.id) {
       throw new Error('Failed to submit online store order');
+    }
+
+    // Deduct stock immediately in central Firestore so Storefront, Web OMS, and Desktop stay 100% synced
+    for (const it of payload.items) {
+      const prod = products.find(p => p.id === it.productId);
+      if (prod) {
+        const nextStock = Math.max(0, (Number(prod.stock) || 0) - (Number(it.quantity) || 1));
+        try {
+          await ProductService.update(prod.id, { stock: nextStock });
+          setProducts(prev => prev.map(p => (p.id === prod.id ? { ...p, stock: nextStock } : p)));
+        } catch (stockErr) {
+          console.warn('Storefront immediate stock deduction warning:', prod.id, stockErr);
+        }
+      }
     }
 
     setOrders(prev => prev.some(o => o.id === created.id) ? prev : [{ ...(orderDoc as Order), id: created.id }, ...prev]);
