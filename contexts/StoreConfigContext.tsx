@@ -366,6 +366,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, []);
 
   const persistDoc = useCallback(async (nextDoc: StoreConfigDocument, audit?: { userId: string; userName: string; action: string; summary: string }) => {
+    const previousDoc = storeDocRef.current;
     setIsSaving(true);
     setSyncStatus('saving');
     storeDocRef.current = nextDoc;
@@ -390,7 +391,11 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       }
     } catch (err) {
       console.warn('StoreConfig cloud save fell back to local cache:', err);
+      storeDocRef.current = previousDoc;
+      setStoreDoc(previousDoc);
+      try { localStorage.setItem(CACHE_KEY, JSON.stringify(previousDoc)); } catch {}
       setSyncStatus('offline_cache');
+      throw err;
     } finally {
       setIsSaving(false);
     }

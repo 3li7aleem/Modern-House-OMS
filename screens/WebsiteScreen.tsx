@@ -49,6 +49,9 @@ const isTestStoreProduct = (p: Product): boolean => {
   return sku === 'MH-984208' || /^(منتج اختبار|test product)/i.test(name);
 };
 
+const safeStoreColor = (value: string | undefined, fallback: string) =>
+  value && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim()) ? value.trim() : fallback;
+
 // Top-centered Toast component (wrapper centers cleanly without motion transform conflicts)
 const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, onClose }) => {
   useEffect(() => {
@@ -77,10 +80,11 @@ const ProductCard: React.FC<{
   index: number;
   cartQty: number;
   promotions: Promotion[];
+  cardStyle: 'luxury' | 'compact' | 'minimal';
   onAddToCart: (p: Product, qty?: number) => void;
   onUpdateCartQty: (productId: string, delta: number, maxStock: number) => void;
   onQuickView: (p: Product) => void;
-}> = ({ product, index, cartQty, promotions, onAddToCart, onUpdateCartQty, onQuickView }) => {
+}> = ({ product, index, cartQty, promotions, cardStyle, onAddToCart, onUpdateCartQty, onQuickView }) => {
   const { formatCurrency, language } = useTranslation();
   const isAr = language === 'ar';
   const localizedProductName = isAr
@@ -99,7 +103,13 @@ const ProductCard: React.FC<{
       transition={{ delay: Math.min(0.24, (index % 8) * 0.03), duration: 0.35 }}
       className="h-full"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl shadow-sm hover:shadow-xl hover:border-amber-500/40 transition-all duration-300 flex flex-col h-full group overflow-hidden">
+      <div className={`bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 transition-all duration-300 flex flex-col h-full group overflow-hidden ${
+        cardStyle === 'compact'
+          ? 'rounded-2xl shadow-sm hover:shadow-lg'
+          : cardStyle === 'minimal'
+            ? 'rounded-xl shadow-none hover:shadow-sm'
+            : 'rounded-3xl shadow-sm hover:shadow-xl'
+      }`}>
         {/* Image Container (clickable for quick view on both mobile & desktop) */}
         <div
           onClick={() => onQuickView(product)}
@@ -255,6 +265,15 @@ const WebsiteScreen: React.FC = () => {
   const isAr = language === 'ar';
   const storefrontMode = isStorefrontSurface();
   const whatsappNumber = (activeStoreConfig.whatsapp || '97335965477').replace(/[^\d]/g, '') || '97335965477';
+  const storeDesign = activeStoreConfig.design;
+  const primaryColor = safeStoreColor(storeDesign?.primaryColor, '#f59e0b');
+  const accentColor = safeStoreColor(storeDesign?.accentColor, '#0f172a');
+  const homeSections = storeDesign?.homeSections || [];
+  const homeSectionStyle = (id: string, fallbackOrder: number): React.CSSProperties => {
+    const section = homeSections.find(item => item.id === id);
+    return { order: section?.order ?? fallbackOrder, display: section?.enabled === false ? 'none' : undefined };
+  };
+  const activeBanners = (storeDesign?.banners || []).filter(banner => banner.enabled).sort((a, b) => a.order - b.order);
 
   // Keep hook indices 0..5 stable for desktop auth-flow tests
   const [cart, setCart] = useState<{ [productId: string]: number }>(() => {
@@ -367,6 +386,7 @@ const WebsiteScreen: React.FC = () => {
       .map(b => ({ bundle: b, evalResult: evaluateBundle(b, products) }))
       .filter(x => x.evalResult.availableStock > 0);
   }, [bundles, products]);
+  const featuredProducts = activeProducts.filter(product => product.storeBadges?.includes('featured')).slice(0, 8);
 
   const handleAddBundleToCart = (bundle: ProductBundle) => {
     setCart(prev => {
@@ -470,7 +490,31 @@ const WebsiteScreen: React.FC = () => {
   }
 
   return (
-    <div id="top" className="bg-slate-50 dark:bg-slate-950 min-h-screen font-sans selection:bg-amber-500 selection:text-slate-950 overflow-x-hidden relative" dir={isAr ? 'rtl' : 'ltr'}>
+    <div
+      id="top"
+      className="storefront-theme bg-slate-50 dark:bg-slate-950 min-h-screen font-sans selection:bg-amber-500 selection:text-slate-950 overflow-x-hidden relative"
+      dir={isAr ? 'rtl' : 'ltr'}
+      style={{ fontFamily: storeDesign?.fontFamily || 'Cairo', '--store-primary': primaryColor, '--store-accent': accentColor } as React.CSSProperties}
+    >
+      <style>{`
+        .storefront-theme .bg-amber-500 { background-color: var(--store-primary) !important; }
+        .storefront-theme .text-amber-300,
+        .storefront-theme .text-amber-400,
+        .storefront-theme .text-amber-500,
+        .storefront-theme .text-amber-600,
+        .storefront-theme .text-amber-700 { color: var(--store-primary) !important; }
+        .storefront-theme .border-amber-400,
+        .storefront-theme .border-amber-500 { border-color: var(--store-primary) !important; }
+        .storefront-theme .bg-amber-500\\/10 { background-color: color-mix(in srgb, var(--store-primary) 10%, transparent) !important; }
+        .storefront-theme .bg-amber-500\\/15 { background-color: color-mix(in srgb, var(--store-primary) 15%, transparent) !important; }
+        .storefront-theme .bg-amber-500\\/20 { background-color: color-mix(in srgb, var(--store-primary) 20%, transparent) !important; }
+        .storefront-theme .bg-amber-500\\/25 { background-color: color-mix(in srgb, var(--store-primary) 25%, transparent) !important; }
+        .storefront-theme .border-amber-500\\/20 { border-color: color-mix(in srgb, var(--store-primary) 20%, transparent) !important; }
+        .storefront-theme .border-amber-500\\/30 { border-color: color-mix(in srgb, var(--store-primary) 30%, transparent) !important; }
+        .storefront-theme .border-amber-500\\/40 { border-color: color-mix(in srgb, var(--store-primary) 40%, transparent) !important; }
+        .storefront-theme .border-amber-500\\/50 { border-color: color-mix(in srgb, var(--store-primary) 50%, transparent) !important; }
+        .storefront-theme .hover\\:bg-amber-400:hover { background-color: color-mix(in srgb, var(--store-primary) 88%, white) !important; }
+      `}</style>
       {isPreviewingDraft && (
         <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-black text-[11px] shadow-2xl border border-amber-300 whitespace-nowrap">
           {isAr ? 'وضع معاينة المسودة — التعديلات غير منشورة بعد للزوار' : 'Draft Preview Mode — Changes Not Yet Published'}
@@ -587,10 +631,12 @@ const WebsiteScreen: React.FC = () => {
         </div>
       </header>
 
+      <div className="flex flex-col">
+
       {/* ============================================================== */}
       {/* 2. LUXURY SHOWROOM HERO BANNER                                 */}
       {/* ============================================================== */}
-      <section className="relative pt-28 pb-16 sm:pt-36 sm:pb-24 overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 text-white">
+      <section id="hero" style={{ ...homeSectionStyle('hero', 1), background: `linear-gradient(to bottom, ${accentColor}, color-mix(in srgb, ${accentColor} 84%, black), ${accentColor})` }} className="relative pt-28 pb-16 sm:pt-36 sm:pb-24 overflow-hidden text-white">
         {/* Ambient Glows */}
         <div className="absolute top-0 right-1/4 w-96 h-96 bg-amber-500/12 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
@@ -601,14 +647,14 @@ const WebsiteScreen: React.FC = () => {
             {isAr ? (
               <>
                 {activeStoreConfig.design?.heroTitleAr || 'أرقى الأجهزة البلت إن المتطورة'}<br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
+                <span className="text-transparent bg-clip-text" style={{ backgroundImage: `linear-gradient(to right, ${primaryColor}, color-mix(in srgb, ${primaryColor} 70%, white), ${primaryColor})` }}>
                   {activeStoreConfig.design?.heroTitleHighlightAr || 'وتجهيزات المطابخ العصرية'}
                 </span>
               </>
             ) : (
               <>
                 {activeStoreConfig.design?.heroTitleEn || 'Premium Built-in Appliances &'}<br />
-                <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 via-amber-300 to-amber-500">
+                <span className="text-transparent bg-clip-text" style={{ backgroundImage: `linear-gradient(to right, ${primaryColor}, color-mix(in srgb, ${primaryColor} 70%, white), ${primaryColor})` }}>
                   {activeStoreConfig.design?.heroTitleHighlightEn || 'Modern Kitchen Equipment'}
                 </span>
               </>
@@ -646,10 +692,35 @@ const WebsiteScreen: React.FC = () => {
         </div>
       </section>
 
+      {activeBanners.length > 0 && (
+        <section id="promotions" style={homeSectionStyle('promotions', 3)} className="container mx-auto w-full px-4 sm:px-6 pt-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {activeBanners.map(banner => (
+              <a
+                key={banner.id}
+                href={banner.ctaLink || '#catalog'}
+                className="relative min-h-40 sm:min-h-52 rounded-3xl overflow-hidden bg-slate-900 text-white flex items-end p-5 sm:p-7"
+                style={banner.imageUrl ? { backgroundImage: `linear-gradient(90deg, ${accentColor}dd, ${accentColor}55), url("${banner.imageUrl.replace(/"/g, '')}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : { backgroundColor: accentColor }}
+              >
+                <div className="relative z-10 min-w-0">
+                  <h2 className="text-lg sm:text-2xl font-black break-words">{isAr ? (banner.titleAr || banner.titleEn) : (banner.titleEn || banner.titleAr)}</h2>
+                  {(isAr ? banner.subtitleAr || banner.subtitleEn : banner.subtitleEn || banner.subtitleAr) && (
+                    <p className="mt-1 text-sm text-white/85 break-words">{isAr ? banner.subtitleAr || banner.subtitleEn : banner.subtitleEn || banner.subtitleAr}</p>
+                  )}
+                  <span className="inline-flex mt-3 min-h-11 items-center rounded-xl px-4 py-2 font-bold text-sm text-slate-950" style={{ backgroundColor: primaryColor }}>
+                    {isAr ? banner.ctaTextAr || 'تسوق الآن' : banner.ctaTextEn || 'Shop Now'}
+                  </span>
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* ============================================================== */}
       {/* 3. SHOWROOM VALUE PILLARS (3 GUARANTEES)                       */}
       {/* ============================================================== */}
-      <section id="guarantees" className="py-6 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
+      <section id="guarantees" style={homeSectionStyle('guarantees', 2)} className="py-6 bg-white dark:bg-slate-900 border-y border-slate-200 dark:border-slate-800">
         <div className="container mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 text-center max-w-4xl mx-auto">
             
@@ -661,7 +732,7 @@ const WebsiteScreen: React.FC = () => {
                 {isAr ? 'ضمان رسمي معتمد' : 'Official Warranty'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'سنة ضمان على الأجهزة' : '1-year warranty on appliances'}
+                {isAr ? storeDesign?.warrantyTextAr || 'سنة ضمان على الأجهزة' : storeDesign?.warrantyTextEn || '1-year warranty on appliances'}
               </p>
             </div>
 
@@ -673,7 +744,7 @@ const WebsiteScreen: React.FC = () => {
                 {isAr ? 'توصيل مجاني' : 'Free Delivery'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'توصيل مجاني لجميع مناطق البحرين' : 'Free delivery across all of Bahrain'}
+                {isAr ? storeDesign?.deliveryTextAr || 'توصيل مجاني لجميع مناطق البحرين' : storeDesign?.deliveryTextEn || 'Free delivery across all of Bahrain'}
               </p>
             </div>
 
@@ -685,7 +756,7 @@ const WebsiteScreen: React.FC = () => {
                 {isAr ? 'دفع آمن ومرن' : 'Flexible Payment'}
               </h4>
               <p className="text-[11px] text-slate-500">
-                {isAr ? 'الدفع عند الاستلام أو عبر BenefitPay' : 'Cash on delivery or BenefitPay'}
+                {isAr ? storeDesign?.paymentTextAr || 'الدفع عند الاستلام أو عبر BenefitPay' : storeDesign?.paymentTextEn || 'Cash on delivery or BenefitPay'}
               </p>
             </div>
 
@@ -697,7 +768,7 @@ const WebsiteScreen: React.FC = () => {
       {/* 3B. ACTIVE HOME BUNDLES SECTION (ONLY WHEN BUNDLES EXIST)      */}
       {/* ============================================================== */}
       {activeHomeBundles.length > 0 && (
-        <section id="bundles" className="container mx-auto px-4 sm:px-6 pt-12">
+        <section id="bundles" style={homeSectionStyle('bundles', 4)} className="container mx-auto px-4 sm:px-6 pt-12">
           <div className="mb-6">
             <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
               {isAr ? 'باقات التوفير الحصرية' : 'Exclusive Value Bundles'}
@@ -756,10 +827,34 @@ const WebsiteScreen: React.FC = () => {
         </section>
       )}
 
+      {featuredProducts.length > 0 && (
+        <section id="featured" style={homeSectionStyle('featured', 5)} className="container mx-auto w-full px-4 sm:px-6 pt-12">
+          <div className="mb-6">
+            <span className="text-xs font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">{isAr ? 'اختياراتنا لكم' : 'Selected for You'}</span>
+            <h2 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1">{isAr ? 'منتجات مميزة' : 'Featured Products'}</h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+            {featuredProducts.map((product, idx) => (
+              <ProductCard
+                key={`featured-${product.id}`}
+                product={product}
+                index={idx}
+                cartQty={cart[product.id] || 0}
+                promotions={promotions}
+                cardStyle={storeDesign?.productCardStyle || 'luxury'}
+                onAddToCart={handleAddToCart}
+                onUpdateCartQty={handleUpdateCartQty}
+                onQuickView={setQuickViewProduct}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* ============================================================== */}
       {/* 4. SHOWROOM PRODUCTS CATALOG SECTION                           */}
       {/* ============================================================== */}
-      <main id="catalog" className="container mx-auto px-4 sm:px-6 py-12 sm:py-16">
+      <main id="catalog" style={homeSectionStyle('catalog', 6)} className="container mx-auto px-4 sm:px-6 py-12 sm:py-16">
         
         {/* Section Header + Search / Sort / Stock Filter */}
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-5 mb-8 pb-6 border-b border-slate-200 dark:border-slate-800">
@@ -912,6 +1007,7 @@ const WebsiteScreen: React.FC = () => {
                   index={idx}
                   cartQty={cart[product.id] || 0}
                   promotions={promotions}
+                  cardStyle={storeDesign?.productCardStyle || 'luxury'}
                   onAddToCart={handleAddToCart}
                   onUpdateCartQty={handleUpdateCartQty}
                   onQuickView={setQuickViewProduct}
@@ -939,19 +1035,20 @@ const WebsiteScreen: React.FC = () => {
           </>
         )}
       </main>
+      </div>
 
       {/* ============================================================== */}
       {/* 5. COMPACT SHOWROOM FOOTER & LOCATION INFO (CUSTOMER-ONLY)     */}
       {/* ============================================================== */}
-      <footer id="contact" className="bg-slate-950 text-white pt-8 sm:pt-9 pb-36 sm:pb-24 border-t border-slate-900">
+      <footer id="contact" style={{ backgroundColor: accentColor }} className="bg-slate-950 text-white pt-8 sm:pt-9 pb-36 sm:pb-24 border-t border-slate-900">
         <div className="container mx-auto px-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           
           <div className="md:col-span-5 space-y-2">
             <Logo className="h-8 w-auto justify-start" showText={true} textColorClass="text-white" />
             <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
-              {isAr 
-                ? 'مودرن هاوس للتجارة — أحدث أجهزة البلت إن وأحواض النانو وإكسسوارات المطابخ الفاخرة في مملكة البحرين.' 
-                : 'Modern House for Trading — Premium built-in appliances, nano sinks, and kitchen accessories in Bahrain.'}
+              {isAr
+                ? storeDesign?.footerAboutAr || 'مودرن هاوس للتجارة — أحدث أجهزة البلت إن وأحواض النانو وإكسسوارات المطابخ الفاخرة في مملكة البحرين.'
+                : storeDesign?.footerAboutEn || 'Modern House for Trading — Premium built-in appliances, nano sinks, and kitchen accessories in Bahrain.'}
             </p>
           </div>
 
@@ -1080,7 +1177,7 @@ const WebsiteScreen: React.FC = () => {
       >
         <span className="w-2 h-2 rounded-full bg-white animate-ping" />
         <MessageCircle className="w-4 h-4" />
-        <span>{isAr ? 'اسأل' : 'Ask'}</span>
+        <span>{isAr ? storeDesign?.floatingAskLabelAr || 'اسأل' : storeDesign?.floatingAskLabelEn || 'Ask'}</span>
       </a>
 
       {/* Floating Cart Pill with Subtotal */}

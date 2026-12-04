@@ -61,16 +61,24 @@ const StoreManagementPanel: React.FC = () => {
   };
 
   const handleSaveDraft = async () => {
-    await saveDraft(form, actorName, actorId);
-    setIsDirty(false);
-    showNotice('success', isAr ? 'تم حفظ المسودة بنجاح (لم تُنشر للزوار بعد).' : 'Draft saved successfully (not yet live).');
+    try {
+      await saveDraft(form, actorName, actorId);
+      setIsDirty(false);
+      showNotice('success', isAr ? 'تم حفظ المسودة بنجاح (لم تُنشر للزوار بعد).' : 'Draft saved successfully (not yet live).');
+    } catch {
+      showNotice('error', isAr ? 'تعذر حفظ المسودة على السحابة. تحقق من الاتصال ثم أعد المحاولة.' : 'Could not save the draft to the cloud. Check your connection and try again.');
+    }
   };
 
   const handlePublishNow = async () => {
-    await publishDraft(actorName, publishNote.trim() || undefined, actorId, form);
-    setPublishNote('');
-    setIsDirty(false);
-    showNotice('success', isAr ? 'تم نشر التعديلات على المتجر الإلكتروني مباشرة! 🚀' : 'Storefront changes published live! 🚀');
+    try {
+      await publishDraft(actorName, publishNote.trim() || undefined, actorId, form);
+      setPublishNote('');
+      setIsDirty(false);
+      showNotice('success', isAr ? 'تم نشر التعديلات على المتجر الإلكتروني مباشرة! 🚀' : 'Storefront changes published live! 🚀');
+    } catch {
+      showNotice('error', isAr ? 'لم يتم النشر. تعذر حفظ التغييرات على السحابة؛ تحقق من الاتصال ثم أعد المحاولة.' : 'Not published. The changes could not be saved to the cloud; check your connection and try again.');
+    }
   };
 
   const handleSchedule = async () => {
@@ -78,9 +86,13 @@ const StoreManagementPanel: React.FC = () => {
       showNotice('error', isAr ? 'يرجى تحديد تاريخ ووقت النشر أولاً.' : 'Please pick a publish date and time first.');
       return;
     }
-    await schedulePublish(bahrainDateTimeLocalToISO(scheduleInput), actorName, actorId, isDirty ? form : undefined);
-    setIsDirty(false);
-    showNotice('info', isAr ? 'تمت جدولة نشر التعديلات تلقائياً.' : 'Scheduled publish saved.');
+    try {
+      await schedulePublish(bahrainDateTimeLocalToISO(scheduleInput), actorName, actorId, isDirty ? form : undefined);
+      setIsDirty(false);
+      showNotice('info', isAr ? 'تمت جدولة نشر التعديلات تلقائياً.' : 'Scheduled publish saved.');
+    } catch {
+      showNotice('error', isAr ? 'تعذر حفظ جدولة النشر على السحابة.' : 'Could not save the scheduled publish to the cloud.');
+    }
   };
 
   const handleCancelSchedule = async () => {
