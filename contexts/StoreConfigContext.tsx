@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle, StorePage } from '../types';
+import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle, StorePage, AuditLogEntry } from '../types';
 import {
   subscribeToCollection,
   StoreConfigService,
@@ -263,6 +263,7 @@ export interface StoreConfigContextType {
   coupons: Coupon[];
   bundles: ProductBundle[];
   storePages: StorePage[];
+  auditLogs: AuditLogEntry[];
   saveDraft: (nextData: StoreConfigData, actorName: string, userId?: string) => Promise<void>;
   publishDraft: (actorName: string, note?: string, userId?: string) => Promise<void>;
   schedulePublish: (isoDateTime: string | null, actorName: string, userId?: string) => Promise<void>;
@@ -307,6 +308,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [storePages, setStorePages] = useState<StorePage[]>(() => {
     try { const c = localStorage.getItem(PAGES_CACHE_KEY); const parsed = c ? JSON.parse(c) : null; return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_STORE_PAGES; } catch { return DEFAULT_STORE_PAGES; }
   });
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const isPreviewingDraft = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -347,6 +349,9 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
           setStorePages(docs);
           try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(docs)); } catch {}
         }
+      }));
+      unsubs.push(subscribeToCollection<AuditLogEntry>('audit_logs', (docs) => {
+        setAuditLogs([...docs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || ''))).slice(0, 100));
       }));
     } catch {
       setSyncStatus('offline_cache');
@@ -706,6 +711,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
         coupons,
         bundles,
         storePages,
+        auditLogs,
         saveDraft,
         publishDraft,
         schedulePublish,
@@ -745,6 +751,7 @@ export const useStoreConfig = (): StoreConfigContextType => {
       coupons: [],
       bundles: [],
       storePages: DEFAULT_STORE_PAGES,
+      auditLogs: [],
       saveDraft: async () => {},
       publishDraft: async () => {},
       schedulePublish: async () => {},

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Store, Globe, Truck, CreditCard, History, Eye, Save, Rocket, RotateCcw,
   Monitor, Smartphone, Clock, CheckCircle2, AlertTriangle, Plus, Trash2,
-  ExternalLink, ShieldAlert, CalendarClock, Sparkles, RefreshCw, Tag, Ticket, Layers, Palette, Package, FileText
+  ExternalLink, ShieldAlert, CalendarClock, Sparkles, RefreshCw, Tag, Ticket, Layers, Palette, Package, FileText, BarChart3, ShoppingBag, ShieldCheck
 } from 'lucide-react';
 import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { useAppContext } from '../../contexts/AppContext';
@@ -11,8 +11,9 @@ import { StoreConfigData, StoreDeliveryZone } from '../../types';
 import { STOREFRONT_ORIGIN } from '../../lib/surfaceMode';
 import StorePromotionsBundlesTab from './StorePromotionsBundlesTab';
 import StoreDesignProductsPagesTab from './StoreDesignProductsPagesTab';
+import StoreOrdersReportsGovernanceTab from './StoreOrdersReportsGovernanceTab';
 
-type StoreSubTab = 'general' | 'design' | 'products' | 'promotions' | 'coupons' | 'bundles' | 'payment_delivery' | 'pages' | 'publish_history';
+type StoreSubTab = 'dashboard' | 'general' | 'design' | 'products' | 'promotions' | 'coupons' | 'bundles' | 'orders' | 'payment_delivery' | 'pages' | 'governance' | 'publish_history';
 
 const StoreManagementPanel: React.FC = () => {
   const {
@@ -29,7 +30,7 @@ const StoreManagementPanel: React.FC = () => {
   const { language } = useTranslation();
   const isAr = language === 'ar';
 
-  const [subTab, setSubTab] = useState<StoreSubTab>('general');
+  const [subTab, setSubTab] = useState<StoreSubTab>('dashboard');
   const [form, setForm] = useState<StoreConfigData>(storeDoc.draft);
   const [isDirty, setIsDirty] = useState(false);
   const [publishNote, setPublishNote] = useState('');
@@ -260,14 +261,17 @@ const StoreManagementPanel: React.FC = () => {
         {/* Sub-Navigation Pills */}
         <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
           {[
+            { id: 'dashboard' as StoreSubTab, labelAr: 'لوحة المتجر والتقارير', labelEn: 'Dashboard', icon: BarChart3 },
             { id: 'general' as StoreSubTab, labelAr: 'الإعدادات العامة وSEO', labelEn: 'General & SEO', icon: Globe },
-            { id: 'design' as StoreSubTab, labelAr: 'التصميم والمظهر', labelEn: 'Design & Theme', icon: Palette },
-            { id: 'products' as StoreSubTab, labelAr: 'المنتجات والتصنيفات', labelEn: 'Products', icon: Package },
-            { id: 'promotions' as StoreSubTab, labelAr: 'العروض الترويجية', labelEn: 'Promotions', icon: Tag },
+            { id: 'design' as StoreSubTab, labelAr: 'التصميم والمظهر', labelEn: 'Design', icon: Palette },
+            { id: 'products' as StoreSubTab, labelAr: 'المنتجات', labelEn: 'Products', icon: Package },
+            { id: 'promotions' as StoreSubTab, labelAr: 'العروض', labelEn: 'Promotions', icon: Tag },
             { id: 'coupons' as StoreSubTab, labelAr: 'الكوبونات', labelEn: 'Coupons', icon: Ticket },
             { id: 'bundles' as StoreSubTab, labelAr: 'الباقات', labelEn: 'Bundles', icon: Layers },
+            { id: 'orders' as StoreSubTab, labelAr: 'طلبات المتجر', labelEn: 'Store Orders', icon: ShoppingBag },
             { id: 'payment_delivery' as StoreSubTab, labelAr: 'الدفع والتوصيل', labelEn: 'Payment & Delivery', icon: Truck },
-            { id: 'pages' as StoreSubTab, labelAr: 'صفحات المحتوى', labelEn: 'CMS Pages', icon: FileText },
+            { id: 'pages' as StoreSubTab, labelAr: 'الصفحات', labelEn: 'CMS Pages', icon: FileText },
+            { id: 'governance' as StoreSubTab, labelAr: 'الرقابة والصلاحيات والسجل', labelEn: 'Governance & Audit', icon: ShieldCheck },
             { id: 'publish_history' as StoreSubTab, labelAr: 'المعاينة والنشر', labelEn: 'Preview & Publish', icon: History },
           ].map(tab => {
             const Icon = tab.icon;
@@ -300,6 +304,10 @@ const StoreManagementPanel: React.FC = () => {
           </a>
         </div>
       </div>
+
+      {(subTab === 'dashboard' || subTab === 'orders' || subTab === 'governance') && (
+        <StoreOrdersReportsGovernanceTab mode={subTab} form={form} onUpdateForm={updateField} actorName={actorName} />
+      )}
 
       {/* ============================================================== */}
       {/* SUB-TAB 1: GENERAL SETTINGS & SEO                              */}
