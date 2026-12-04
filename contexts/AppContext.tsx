@@ -447,6 +447,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setNotifications(prev => [...prev]);
   };
 
+  useEffect(() => {
+    const bridge = typeof window !== 'undefined' && (window as any).omsDesktop;
+    if (!bridge?.setCloudSession) return;
+    let revision = 0;
+    const unsubscribe = authService.onIdTokenChanged(async user => {
+      const current = ++revision;
+      try {
+        const token = user && !user.isAnonymous ? await user.getIdToken() : null;
+        if (current === revision) await bridge.setCloudSession(token);
+      } catch {
+        if (current === revision) void bridge.setCloudSession(null).catch(() => {});
+      }
+    });
+    return () => {
+      revision++;
+      unsubscribe();
+      void bridge.setCloudSession(null).catch(() => {});
+    };
+  }, []);
+
   const login = async (email: string, password: string) => {
     setIsLoading(true);
     const isDesktopEnv = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);

@@ -17,6 +17,8 @@ function evaluate(relative, dependencies, globals = {}) {
   const sandbox = { exports, module: { exports }, console: { error: () => {}, log: () => {} }, ...globals };
   sandbox.require = id => {
     if (Object.hasOwn(dependencies, id)) return dependencies[id];
+    if (id === '../lib/utils') return require('../../lib/utils.ts');
+    if (id === '../src/firebaseService' && relative === 'screens/WebsiteScreen.tsx') return { StoreVisitorService: {} };
     if (id === 'lucide-react') return new Proxy({}, { get: (_target, name) => String(name) });
     if (id.startsWith('../components/')) return { __esModule: true, default: id, StorageImage: 'StorageImage' };
     throw new Error(`Unexpected import ${id}`);

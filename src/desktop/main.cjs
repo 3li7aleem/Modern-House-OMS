@@ -16,7 +16,9 @@ const {
   pushRecordToFirestore,
   syncMutationToFirestore,
   markLocalDeleted,
-  setCloudSyncDisabled
+  setCloudSyncDisabled,
+  setCloudSession,
+  deleteRecordFromFirestore
 } = require('./cloudSync.cjs');
 const { recordLoginLog } = require('./loginLogger.cjs');
 let createTabletServer = null;
@@ -313,6 +315,11 @@ if (locked) app.whenReady().then(async () => {
     autoUpdater.quitAndInstall();
     return { ok: true };
   });
+  ipcMain.handle('oms:cloud-session', (event, token) => {
+    trusted(event);
+    if (token !== null && (typeof token !== 'string' || token.length > 16384)) throw new Error('Invalid cloud session');
+    setCloudSession(token);
+  });
   ipcMain.handle('oms:call', async (event, method, args) => {
     trusted(event);
     if (!Array.isArray(args)) throw new Error('Invalid arguments');
@@ -334,6 +341,13 @@ if (locked) app.whenReady().then(async () => {
         syncMutationToFirestore({ method: 'update', collection, args: [collection, id, payload], result, db }).catch(() => {});
         break;
       case 'delete':
+        if (collection === 'requests') {
+          if (!await deleteRecordFromFirestore(collection, id, db)) {
+            throw new Error('Cloud request deletion requires a connected Firebase administrator session.');
+          }
+          result = db.delete(collection, id);
+          break;
+        }
         markLocalDeleted(db, collection, id);
         result = db.delete(collection, id);
         syncMutationToFirestore({ method: 'delete', collection, args: [collection, id], result, db }).catch(() => {});

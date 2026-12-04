@@ -10,6 +10,7 @@ const rootPkg = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
     return {
+      root: path.resolve(__dirname).replace(/\\/g, '/'),
       server: {
         port: 3000,
         host: '0.0.0.0',

@@ -55,7 +55,17 @@ const INTEGER_FIELDS = new Set([
   'points'
 ]);
 
-const SKIP_REQUEST_PUSH_WHEN_UNAUTH = new Set();
+let cloudSession = null;
+
+function setCloudSession(token) {
+  cloudSession = token;
+}
+
+function firestoreFetch(url, options = {}) {
+  const headers = { ...options.headers };
+  if (cloudSession) headers.Authorization = `Bearer ${cloudSession}`;
+  return fetch(url, { ...options, headers });
+}
 
 function loadFirebaseConfig() {
   const candidates = [
@@ -94,7 +104,7 @@ async function getStoreVisitorStats() {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled) throw new Error('Store visitor stats are unavailable while cloud sync is disabled.');
   const readCounter = async id => {
-    const response = await fetch(`${base}/documents/store_visitor_stats/${encodeURIComponent(id)}?key=${firebaseConfig.apiKey}`, {
+    const response = await firestoreFetch(`${base}/documents/store_visitor_stats/${encodeURIComponent(id)}?key=${firebaseConfig.apiKey}`, {
       signal: AbortSignal.timeout(12000)
     });
     if (response.status === 404) return 0;
@@ -375,7 +385,7 @@ async function queryFirestoreCollection(collection, limit = 2000) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
-  const res = await fetch(url, {
+  const res = await firestoreFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId: collection }], limit } })
@@ -402,7 +412,7 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
   try {
-    const res = await fetch(url, {
+    const res = await firestoreFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(15000),
@@ -440,14 +450,14 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
 async function pushRecordToFirestore(collection, record, db = null) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !record || !record.id) return { ok: false, skipped: true };
-  if (SKIP_REQUEST_PUSH_WHEN_UNAUTH.has(collection)) return { ok: false, skipped: true };
+
 
   try {
     const docId = String(record.id);
     const normalized = normalizeForFirestore(collection, record, db);
     if (collection === 'orders' || collection === 'requests') normalized.syncUpdatedAt = new Date().toISOString();
     const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
-    const res = await fetch(url, {
+    const res = await firestoreFetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ fields: toFirestoreFields(normalized) })
@@ -474,7 +484,7 @@ async function pushRecordToFirestore(collection, record, db = null) {
       return { ok: false, status: 429 };
     }
     if (res.status === 403 && (collection === 'contracts' || collection === 'requests')) {
-      SKIP_REQUEST_PUSH_WHEN_UNAUTH.add(collection);
+
       console.warn(`[CloudSync] Firestore rules require authentication for ${collection} writes (${res.status}); skipping unauthenticated pushes for this session.`);
       return { ok: false, status: res.status, permissionDenied: true };
     }
@@ -491,13 +501,12 @@ async function deleteRecordFromFirestore(collection, docId, db = null) {
   if (!base || syncDisabled || !collection || !docId) return false;
   try {
     const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
-    const res = await fetch(url, { method: 'DELETE' });
+    const res = await firestoreFetch(url, { method: 'DELETE' });
     if (res.ok || res.status === 404) {
       if (db && db.db) deleteSyncMeta(db, collection, docId);
       return true;
     }
     if (res.status === 403 && (collection === 'contracts' || collection === 'requests')) {
-      if (db && db.db) deleteSyncMeta(db, collection, docId);
       return false;
     }
     console.warn(`[CloudSync] Delete failed ${collection}/${docId} (${res.status})`);
@@ -519,7 +528,7 @@ async function syncProductStockToFirestore(productId, newStock, db = null) {
   try {
     const patchUrl = `${base}/documents/products/${encodeURIComponent(productId)}?updateMask.fieldPaths=stock&key=${firebaseConfig.apiKey}`;
     const safeStock = Math.max(0, Math.round(Number(newStock || 0)));
-    const res = await fetch(patchUrl, {
+    const res = await firestoreFetch(patchUrl, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -598,8 +607,11 @@ async function syncCollectionBidirectional(collection, db, { pushLocal = true, r
 
     // If locally deleted tombstone exists, propagate deletion to Cloud
     if (!localDoc && meta && meta.tombstone === 1) {
-      await deleteRecordFromFirestore(collection, id, db);
-      continue;
+      if (collection !== "requests") {
+        await deleteRecordFromFirestore(collection, id, db);
+        continue;
+      }
+      deleteSyncMeta(db, collection, id);
     }
 
     const cloudHash = computeContentHash(cleanCloud, collection, db);
@@ -940,6 +952,7 @@ async function syncBidirectional(db, win, broadcastFn = null) {
 }
 
 module.exports = {
+  setCloudSession,
   SYNCED_COLLECTIONS,
   syncOrderToFirestore,
   syncProductStockToFirestore,

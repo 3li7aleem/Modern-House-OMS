@@ -11,6 +11,10 @@ function loadArabicHelpers() {
   const filename = path.join(root, 'lib/arabicHelpers.ts');
   const code = transformSync(fs.readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' }).code;
   const sandbox = {
+    require: id => {
+      if (id === "./utils") return require("../../lib/utils.ts");
+      throw new Error(`Unexpected import ${id}`);
+    },
     exports: {},
     module: { exports: {} },
   };

@@ -23,6 +23,7 @@ import {
   createUserWithEmailAndPassword, 
   signOut, 
   onAuthStateChanged,
+  onIdTokenChanged,
   sendPasswordResetEmail as firebaseSendPasswordResetEmail,
   User as FirebaseUser,
   getAuth,
@@ -542,6 +543,7 @@ export const authService = {
   logout: () => signOut(auth),
   signInAnonymously: () => signInAnonymously(auth),
   sendPasswordResetEmail: (email: string) => firebaseSendPasswordResetEmail(auth, email),
+  onIdTokenChanged: (callback: (user: FirebaseUser | null) => void) => onIdTokenChanged(auth, callback),
   onAuthStateChanged: (callback: (user: FirebaseUser | null) => void) => onAuthStateChanged(auth, callback),
   ensureAuth: async () => {
     if (auth.currentUser) return auth.currentUser;

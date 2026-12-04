@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('omsDesktop', {
+  setCloudSession: token => ipcRenderer.invoke('oms:cloud-session', token),
   call: (method, ...args) => ipcRenderer.invoke('oms:call', method, args),
   preferences: () => ipcRenderer.sendSync('oms:preferences'),
   setPreference: (key, value) => {

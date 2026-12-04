@@ -194,7 +194,15 @@ const RequestsScreen: React.FC = () => {
 
     const handleDeleteRequest = async (request: Request) => {
         if (confirm(t('requests.delete_confirmation') || 'Are you sure you want to delete this customer request?')) {
-            await deleteRequest(request.id);
+            try {
+                await deleteRequest(request.id);
+            } catch (error) {
+                const code = (error as { code?: string } | null)?.code;
+                const denied = code === 'permission-denied' || code === 'firestore/permission-denied';
+                alert(denied
+                    ? (isAr ? 'يتطلب حذف الطلب تسجيل الدخول بحساب مدير موثّق.' : 'Sign in with a verified administrator account to delete this request.')
+                    : (isAr ? 'تعذّر حذف الطلب. حاول مرة أخرى.' : 'Could not delete the request. Try again.'));
+            }
         }
     };
 

@@ -18,6 +18,37 @@ async function withDatabase(run) {
   }
 }
 
+test('Firebase session authenticates incoming request pulls and cloud deletion', async t => {
+  await withDatabase(async db => {
+    const date = new Date().toISOString();
+    const request = { id: 'web-request-fixture', date, syncUpdatedAt: date, status: 'Pending', source: 'website' };
+    const credential = 'fixture-session';
+    let allowDelete = false;
+    const fetchMock = t.mock.method(global, 'fetch', async (url, options) => {
+      assert.equal(options.headers.Authorization, 'Bearer ' + credential);
+      if (options.method === 'DELETE') return new Response(null, { status: allowDelete ? 200 : 403 });
+      assert.match(String(url), /:runQuery/);
+      return Response.json([{ document: {
+        name: 'projects/p/databases/d/documents/requests/' + request.id,
+        fields: cloudSync.toFirestoreFields(request),
+        updateTime: date,
+      } }]);
+    });
+    cloudSync.setCloudSession(credential);
+    try {
+      assert.equal(await cloudSync.pullRecentRequestsFromFirestore(db, null), true);
+      assert.equal(db.get('requests', request.id).status, 'Pending');
+      assert.equal(await cloudSync.deleteRecordFromFirestore('requests', request.id, db), false);
+      assert.ok(db.get('requests', request.id));
+      allowDelete = true;
+      assert.equal(await cloudSync.deleteRecordFromFirestore('requests', request.id, db), true);
+    } finally {
+      cloudSync.setCloudSession(null);
+      fetchMock.mock.restore();
+    }
+  });
+});
+
 test('normalizeForFirestore enforces integer stock and required product/order fields without stripping optional properties', () => {
   const prod = cloudSync.normalizeForFirestore('products', {
     id: 'p1',

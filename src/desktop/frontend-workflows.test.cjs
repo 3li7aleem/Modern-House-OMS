@@ -39,6 +39,7 @@ function load(relative, dependencies, browser = {}) {
     exports, module: { exports },
     require: id => {
       if (Object.hasOwn(dependencies, id)) return dependencies[id];
+      if (id === '../lib/utils') return require('../../lib/utils.ts');
       if (id === 'lucide-react') return new Proxy({}, { get: (_target, name) => String(name) });
       if (id === 'motion/react') return { motion: new Proxy({}, { get: (_target, name) => String(name) }), AnimatePresence: 'AnimatePresence' };
       if (id.includes('aiService')) return new Proxy({}, { get: (_target, name) => () => [] });

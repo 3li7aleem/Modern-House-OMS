@@ -10,20 +10,19 @@ service cloud.firestore {
     }
     
     function isStaff() {
-      return (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)))
-        || request.auth == null;
+      return (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)));
     }
 
     function getRole() {
-      return isSignedIn() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : 'Admin';
+      return isSignedIn() ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role : null;
     }
     
     function isAdmin() {
-      return isStaff() && (request.auth == null || getRole() == 'Admin');
+      return isStaff() && getRole() == 'Admin';
     }
 
     function isOwner(userId) {
-      return request.auth == null || (isSignedIn() && request.auth.uid == userId);
+      return isSignedIn() && request.auth.uid == userId;
     }
     
     function incoming() {
@@ -177,8 +176,8 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if isStaff();
-      allow create: if (request.auth == null || (isSignedIn() && (request.auth.uid == userId || isAdmin()))) && isValidUserProfile(incoming());
-      allow update: if (request.auth == null || (isSignedIn() && (request.auth.uid == userId || isAdmin()))) && isValidUserProfile(incoming());
+      allow create: if isAdmin() && isValidUserProfile(incoming());
+      allow update: if isValidUserProfile(incoming()) && (isAdmin() || (isStaff() && isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['imageUrl'])));
       allow delete: if isAdmin();
     }
 
@@ -197,11 +196,11 @@ service cloud.firestore {
     }
 
     match /requests/{requestId} {
-      allow read: if true; // Public read for requests to allow status checks? 
+      allow read: if isStaff();
       // Supabase had public read for products, let's keep requests private except for create
       allow create: if true; // Anyone can create a request from website
-      allow update: if isSignedIn(); // Staff can update status
-      allow delete: if isSignedIn();
+      allow update: if isStaff();
+      allow delete: if isAdmin();
     }
 
     match /store_visitors/{visitId} {

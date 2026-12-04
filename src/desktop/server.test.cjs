@@ -18,8 +18,10 @@ test('tablet server serves index.html with bridge script and handles API calls',
     const resHtml = await fetch('http://127.0.0.1:3999/');
     assert.equal(resHtml.status, 200);
     const html = await resHtml.text();
-    assert.ok(html.includes('window.omsDesktop = {'));
-    assert.ok(html.includes("connect-src 'self'"));
+    assert.ok(html.includes('<script src="/client-bridge.js"></script>'));
+    const bridge = await fetch('http://127.0.0.1:3999/client-bridge.js');
+    assert.equal(bridge.status, 200);
+    assert.ok((await bridge.text()).includes('window.omsDesktop = {'));
 
     // 2. Test preferences API
     const resPref = await fetch('http://127.0.0.1:3999/api/preferences');

@@ -12,6 +12,10 @@ function loadAiServiceModule() {
   const code = transformSync(fs.readFileSync(filename, 'utf8'), { loader: 'ts', format: 'cjs' }).code;
   const storage = new Map();
   const sandbox = {
+    require: id => {
+      if (id === "./utils") return require("../../lib/utils.ts");
+      throw new Error(`Unexpected import ${id}`);
+    },
     exports: {},
     module: { exports: {} },
     localStorage: {
