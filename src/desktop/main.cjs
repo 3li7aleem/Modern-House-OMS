@@ -197,7 +197,8 @@ if (locked) app.whenReady().then(async () => {
   backups.start();
   if (!smokeTest) {
     const broadcastSync = cols => tabletServer && tabletServer.broadcastChange(cols);
-    const runCloudSync = () => syncBidirectional(db, win, broadcastSync).catch(() => {});
+    const runCloudSync = (reconcileProducts = false) =>
+      syncBidirectional(db, win, broadcastSync, { reconcileProducts }).catch(() => {});
     const runFastOrdersSync = async () => {
       await pullRecentOrdersFromFirestore(db, win, broadcastSync).catch(error => console.warn('[CloudSync] Fast order sync failed:', error.message));
     };
@@ -212,9 +213,10 @@ if (locked) app.whenReady().then(async () => {
     setInterval(runFastOrdersSync, 10 * 1000);
     // Bring website orders into the incoming requests queue without adding them to the sales ledger.
     setInterval(runFastRequestsSync, 10 * 1000);
-    // Stock refresh reads the entire product collection. Keep it slower than incoming request pulls.
     setInterval(runFastStockSync, 3 * 60 * 1000);
     setInterval(runCloudSync, 15 * 60 * 1000);
+    // Hard deletes have no timestamped document left to pull.
+    setInterval(() => runCloudSync(true), 6 * 60 * 60 * 1000 + 30000);
   }
   if (!smokeTest && typeof createTabletServer === 'function') {
     try {
@@ -288,7 +290,8 @@ if (locked) app.whenReady().then(async () => {
   });
   win.webContents.on('will-navigate', (event, url) => { if (url.split('#')[0] !== entryURL) { event.preventDefault(); external(url); } });
   win.on('focus', () => {
-    syncBidirectional(db, win, cols => tabletServer && tabletServer.broadcastChange(cols)).catch(() => {});
+    const broadcast = cols => tabletServer && tabletServer.broadcastChange(cols);
+    void pullRecentRequestsFromFirestore(db, win, broadcast).catch(() => {});
   });
   ipcMain.on('oms:preferences', event => {
     try { trusted(event); event.returnValue = db.preferences(); } catch { event.returnValue = {}; }

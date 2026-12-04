@@ -40,14 +40,32 @@ async function check() {
     assert.equal((await actualFetch(requestUrl)).status, 403);
     assert.equal((await actualFetch(`${base}/customers`)).status, 403);
 
-    global.fetch = (input, options) => {
+    global.fetch = async (input, options) => {
       const url = new URL(input);
       assert.equal(url.hostname, 'firestore.googleapis.com');
       const suffix = url.pathname.match(/\/documents.*$/)?.[0];
       assert.ok(suffix);
-      return actualFetch(base.replace(/\/documents$/, '') + suffix, options);
+      const query = options?.body && suffix.endsWith(':runQuery') ? JSON.parse(options.body) : null;
+      for (const value of query?.structuredQuery?.startAt?.values || []) {
+        if (value.referenceValue) {
+          value.referenceValue = value.referenceValue.replace(/^projects\/[^/]+\/databases\/[^/]+/, `projects/${project}/databases/(default)`);
+        }
+      }
+      const response = await actualFetch(base.replace(/\/documents$/, '') + suffix, query ? {
+        ...options, body: JSON.stringify(query)
+      } : options);
+      if (query) assert.equal(response.status, 200);
+      return response;
     };
     sync.setCloudSession(token('seller'));
+    assert.equal((await write(`${base}/products/changed-product`, { name: 'Product fixture', stock: 3 }, 'owner')).status, 200);
+    assert.equal((await actualFetch(`${base}/products/changed-product?updateMask.fieldPaths=updatedAt`, {
+      method: 'PATCH', headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { updatedAt: { timestampValue: date } } }),
+    })).status, 200);
+    assert.equal(await sync.syncProductsBidirectional(db, null), true);
+    assert.equal(db.get('products', 'changed-product').stock, 3);
+    assert.equal(await sync.syncProductsBidirectional(db, null), false);
     assert.equal(await sync.pullRecentRequestsFromFirestore(db, null), true);
     assert.equal(db.get('requests', id).orderNumber, 'WEB-EMULATOR');
     assert.equal(await sync.deleteRecordFromFirestore('requests', id, db), false);

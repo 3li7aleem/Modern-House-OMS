@@ -18,6 +18,40 @@ async function withDatabase(run) {
   }
 }
 
+test('product sync resumes after the last timestamp and ID without deleting other products', async t => {
+  await withDatabase(async db => {
+    const updatedAt = '2026-12-05T02:04:00.000000001Z';
+    const untouched = db.create('products', { name: 'Local product', sku: 'LOCAL', stock: 4 }, 'local-product');
+    const queries = [];
+    const fetchMock = t.mock.method(global, 'fetch', async (url, options) => {
+      assert.match(String(url), /:runQuery/);
+      const query = JSON.parse(options.body).structuredQuery;
+      queries.push(query);
+      assert.deepEqual(query.from, [{ collectionId: 'products' }]);
+      assert.deepEqual(query.orderBy.map(order => order.field.fieldPath), ['updatedAt', '__name__']);
+      return Response.json(queries.length === 1 ? [{ document: {
+        name: 'projects/p/databases/d/documents/products/changed-product',
+        fields: {
+          ...cloudSync.toFirestoreFields({ name: 'Changed product', sku: 'CHANGED', stock: 7 }),
+          updatedAt: { timestampValue: updatedAt }
+        },
+        updateTime: updatedAt
+      } }] : []);
+    });
+    try {
+      assert.equal(await cloudSync.syncProductsBidirectional(db, null), true);
+      assert.equal(db.get('products', 'changed-product').stock, 7);
+      assert.equal(db.get('products', untouched.id).stock, 4);
+      assert.equal(await cloudSync.syncProductsBidirectional(db, null), false);
+      assert.equal(queries[1].startAt.before, false);
+      assert.equal(queries[1].startAt.values[0].timestampValue, updatedAt);
+      assert.match(queries[1].startAt.values[1].referenceValue, /\/products\/changed-product$/);
+    } finally {
+      fetchMock.mock.restore();
+    }
+  });
+});
+
 test('Firebase session authenticates incoming request pulls and cloud deletion', async t => {
   await withDatabase(async db => {
     const date = new Date().toISOString();

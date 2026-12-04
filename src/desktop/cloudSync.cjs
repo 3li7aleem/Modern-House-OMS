@@ -452,11 +452,27 @@ async function queryFirestoreCollection(collection, limit = 2000) {
     }));
 }
 
-async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000, fieldPath = 'syncUpdatedAt') {
+async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000, fieldPath = 'syncUpdatedAt', timestampCursor = null) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
   try {
+    const timestampQuery = timestampCursor ? {
+      orderBy: [
+        { field: { fieldPath }, direction: 'ASCENDING' },
+        { field: { fieldPath: '__name__' }, direction: 'ASCENDING' }
+      ],
+      startAt: {
+        before: false,
+        values: [
+          { timestampValue: dateAfter },
+          ...(timestampCursor.id ? [{ referenceValue: `${base.split('/v1/')[1]}/documents/${collection}/${timestampCursor.id}` }] : [])
+        ]
+      }
+    } : {
+      where: { fieldFilter: { field: { fieldPath }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
+      orderBy: [{ field: { fieldPath }, direction: 'ASCENDING' }]
+    };
     const res = await firestoreFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -464,8 +480,7 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
       body: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: collection }],
-          where: { fieldFilter: { field: { fieldPath }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
-          orderBy: [{ field: { fieldPath }, direction: 'ASCENDING' }],
+          ...timestampQuery,
           limit
         }
       })
@@ -501,11 +516,13 @@ async function pushRecordToFirestore(collection, record, db = null) {
     const docId = String(record.id);
     const normalized = normalizeForFirestore(collection, record, db);
     if (collection === 'orders' || collection === 'requests') normalized.syncUpdatedAt = new Date().toISOString();
+    const fields = toFirestoreFields(normalized);
+    if (collection === 'products') fields.updatedAt = { timestampValue: new Date().toISOString() };
     const url = `${base}/documents/${encodeURIComponent(collection)}/${encodeURIComponent(docId)}?key=${firebaseConfig.apiKey}`;
     const res = await firestoreFetch(url, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: toFirestoreFields(normalized) })
+      body: JSON.stringify({ fields })
     });
 
     if (res.ok) {
@@ -571,14 +588,15 @@ async function syncProductStockToFirestore(productId, newStock, db = null) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !productId) return false;
   try {
-    const patchUrl = `${base}/documents/products/${encodeURIComponent(productId)}?updateMask.fieldPaths=stock&key=${firebaseConfig.apiKey}`;
+    const patchUrl = `${base}/documents/products/${encodeURIComponent(productId)}?updateMask.fieldPaths=stock&updateMask.fieldPaths=updatedAt&key=${firebaseConfig.apiKey}`;
     const safeStock = Math.max(0, Math.round(Number(newStock || 0)));
     const res = await firestoreFetch(patchUrl, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         fields: {
-          stock: { integerValue: String(safeStock) }
+          stock: { integerValue: String(safeStock) },
+          updatedAt: { timestampValue: new Date().toISOString() }
         }
       })
     });
@@ -742,7 +760,7 @@ async function syncCollectionBidirectional(collection, db, { pushLocal = true, r
       continue;
     }
 
-    if (meta && meta.tombstone === 1) {
+    if (meta && meta.tombstone === 1 && reconcileRemovals) {
       deleteSyncMeta(db, collection, id);
       continue;
     }
@@ -861,8 +879,30 @@ async function pullRecentRequestsFromFirestore(db, win, broadcastFn = null) {
   return changed;
 }
 
-async function syncProductsBidirectional(db, win, broadcastFn = null) {
-  const changed = await syncCollectionBidirectional('products', db, { pushLocal: true, reconcileRemovals: true });
+let productPullInFlight = null;
+
+function syncProductsBidirectional(db, win, broadcastFn = null) {
+  if (productPullInFlight) return productPullInFlight;
+  productPullInFlight = pullChangedProducts(db, win, broadcastFn).finally(() => { productPullInFlight = null; });
+  return productPullInFlight;
+}
+
+async function pullChangedProducts(db, win, broadcastFn) {
+  if (!db?.db) return false;
+  const key = 'settings:products_sync_cursor';
+  let cursor = { updatedAt: '1970-01-01T00:00:00Z', id: null };
+  try {
+    const saved = JSON.parse(db.preferences()[key] || 'null');
+    if (saved?.id && Number.isFinite(Date.parse(saved.updatedAt))) cursor = saved;
+  } catch { /* Start from the first timestamped product if the saved cursor is invalid. */ }
+  const products = await queryFirestoreCollectionSince('products', cursor.updatedAt, 500, 'updatedAt', cursor);
+  if (!products?.length) return false;
+  // A delta page cannot establish that other products were deleted.
+  const changed = await syncCollectionBidirectional('products', db, {
+    pushLocal: false, reconcileRemovals: false, cloudDocs: products
+  });
+  const last = products.at(-1);
+  db.setPreference(key, JSON.stringify({ updatedAt: last.updatedAt, id: last.id }));
   if (changed) {
     if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'products');
     if (typeof broadcastFn === 'function') broadcastFn(['products']);
@@ -968,7 +1008,7 @@ async function syncMutationToFirestore({ method, collection, args = [], result, 
   }
 }
 
-async function syncBidirectional(db, win, broadcastFn = null) {
+async function syncBidirectional(db, win, broadcastFn = null, { reconcileProducts = true } = {}) {
   if (Date.now() < quotaCooldownUntil) {
     return { ok: false, skipped: true, reason: 'firestore-quota', retryAt: new Date(quotaCooldownUntil).toISOString(), changedCollections: [] };
   }
@@ -981,6 +1021,7 @@ async function syncBidirectional(db, win, broadcastFn = null) {
   try {
     for (const col of PULL_ORDER) {
       if (Date.now() < quotaCooldownUntil) break;
+      if (col === 'products' && !reconcileProducts) continue;
       const changed = await syncCollectionBidirectional(col, db, { pushLocal: true, reconcileRemovals: true });
       if (changed) {
         changedCollections.push(col);
