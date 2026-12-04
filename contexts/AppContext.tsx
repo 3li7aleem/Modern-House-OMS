@@ -112,7 +112,7 @@ interface AppContextType {
   receivePurchaseOrder: (orderId: string) => Promise<void>;
   addNotification: (messageKey: string, screen: Screen, messageParams?: { [key: string]: string | number }, relatedId?: string) => Promise<void>;
   markNotificationAsRead: (notificationId: string) => Promise<void>;
-  addRequest: (requestData: Omit<Request, 'id' | 'date' | 'status'>) => Promise<void>;
+  addRequest: (requestData: Omit<Request, 'id' | 'date' | 'status'>) => Promise<string | void>;
   submitStorefrontOrder: (payload: {
     items: OrderItem[];
     customerName: string;
@@ -724,7 +724,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                     orderId: data.id,
                     status: 'Pending',
                     customerId: newOrderData.customerId,
-                    address: customer?.address || 'Unknown Address',
+                    address: customer?.address || (sanitizedOrderData as any).customerAddress || 'Unknown Address',
                     recipientPhone: customer?.phone || (sanitizedOrderData as any).customerPhone || '',
                     deliveryFee: deliveryOption === 'charge' ? ((newOrderData as any).deliveryFee ?? 2) : 0
                 } as any);
@@ -1189,6 +1189,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               { customerName: requestData.customerName },
               newRequest?.id || ''
           );
+      return newRequest?.id;
       } catch (e) { 
           console.error("Failed to add request", e); 
           throw e;
@@ -1542,89 +1543,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const subtotal = payload.items.reduce((sum, it) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
     const deliveryFee = Math.max(0, Number(payload.deliveryFee) || 0);
     const total = Math.round((subtotal + deliveryFee) * 1000) / 1000;
-    const costOfGoodsSold = Math.round(
-      payload.items.reduce((sum, it) => {
-        const prod = products.find(p => p.id === it.productId);
-        return sum + (Number(prod?.purchasePrice) || 0) * (Number(it.quantity) || 1);
-      }, 0) * 1000
-    ) / 1000;
-
-    // Auto-match existing customer by normalized phone (no duplicates) or create new customer
+    // Match an existing customer without creating a permanent customer record before staff approve the order.
     const cleanPhone = payload.customerPhone.replace(/[^\d]/g, '');
     let resolvedCustomerId = 'online_customer';
-    try {
-      const existingCustomer = customers.find(c => {
-        const cDigits = String(c.phone || '').replace(/[^\d]/g, '');
-        return cDigits && cleanPhone && (cDigits === cleanPhone || cDigits.endsWith(cleanPhone) || cleanPhone.endsWith(cDigits));
-      });
-      if (existingCustomer) {
-        resolvedCustomerId = existingCustomer.id;
-      } else if (payload.customerName.trim() && payload.customerPhone.trim()) {
-        const newCust = await CustomerService.add({
-          name: payload.customerName.trim(),
-          phone: payload.customerPhone.trim(),
-          address: payload.customerAddress.trim(),
-          joinDate: new Date().toISOString(),
-          category: 'Individual',
-          notes: 'مسجل تلقائياً من المتجر الإلكتروني',
-        } as any);
-        if (newCust?.id) {
-          resolvedCustomerId = newCust.id;
-        }
-      }
-    } catch {
-      // Fallback safely to 'online_customer' if unauthenticated customer write is restricted
-    }
+    const existingCustomer = customers.find(c => {
+      const cDigits = String(c.phone || '').replace(/[^\d]/g, '');
+      return cDigits && cleanPhone && (cDigits === cleanPhone || cDigits.endsWith(cleanPhone) || cleanPhone.endsWith(cDigits));
+    });
+    if (existingCustomer) resolvedCustomerId = existingCustomer.id;
 
     const storefrontSequence = globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() || Date.now().toString(36).toUpperCase();
     const cleanOrderNumber = `WEB-${getBahrainDateString().replace(/-/g, '')}-${storefrontSequence}`;
-
-    const orderDoc: Record<string, any> = {
-      userId: 'online_store',
+    const requestId = await addRequest({
+      source: 'website',
+      requestType: 'store_order',
       orderNumber: cleanOrderNumber,
-      date: new Date().toISOString(),
       customerId: resolvedCustomerId,
       customerName: payload.customerName.trim(),
       customerPhone: payload.customerPhone.trim(),
       customerAddress: payload.customerAddress.trim(),
-      items: payload.items,
+      items: payload.items.map(item => {
+        const product = products.find(p => p.id === item.productId);
+        return {
+          productId: item.productId,
+          quantity: item.quantity,
+          name: item.name || product?.name,
+          sku: product?.sku,
+          estimatedPrice: item.price,
+        };
+      }),
       subtotal,
-      discount: 0,
       deliveryFee,
       total,
-      costOfGoodsSold,
       paymentMethod: payload.paymentMethod,
-      employeeId: 'online_store',
-      status: 'Pending',
-      storeStatus: 'New',
-      stockReserved: false,
-      stockDeducted: false,
-      invoiceLocked: false,
-      source: 'Online Store',
-    };
-
-    const created = await OrderService.add(orderDoc as any);
-    if (!created?.id) {
-      throw new Error('Failed to submit online store order');
-    }
-
-    setOrders(prev => prev.some(o => o.id === created.id) ? prev : [{ ...(orderDoc as Order), id: created.id }, ...prev]);
-
-    try {
-      await NotificationService.add({
-        userId: 'online_store',
-        messageKey: 'header.notifications.new_order',
-        messageParams: { orderNumber: cleanOrderNumber, customerName: payload.customerName.trim() },
-        read: false,
-        date: new Date().toISOString(),
-        screen: 'orders',
-        relatedId: created.id,
-      } as any);
-    } catch (e) {
-      console.warn('Storefront order notification skipped:', e);
-    }
-
-    return { orderId: created.id, orderNumber: cleanOrderNumber };
+      deliveryMethod: /^(استلام من المعرض|Showroom Pickup)/i.test(payload.customerAddress.trim()) ? 'pickup' : 'delivery',
+      notes: `طلب متجر إلكتروني — ${payload.paymentMethod}`,
+    } as any);
+    if (!requestId) throw new Error('Failed to submit online store order');
+    return { orderId: requestId, orderNumber: cleanOrderNumber };
   };
 
   const value = useMemo(() => ({

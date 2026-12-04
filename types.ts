@@ -133,6 +133,8 @@ export interface Product {
   imageUrl?: string;
   galleryImages?: string[];
   description?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
   specs?: Record<string, string>;
   showInStore?: boolean;
   storeBadges?: ('featured' | 'new' | 'bestseller')[];
@@ -170,6 +172,7 @@ export interface Order {
   benefitPayRef?: string;
   employeeId: string;
   deliveryFee?: number;
+  sourceRequestId?: string;
   status: 'Completed' | 'Pending' | 'Shipped' | 'Cancelled';
   pointsEarned?: number;
   pointsRedeemed?: number;
@@ -348,6 +351,15 @@ export interface Request {
     status: 'Pending' | 'Processing' | 'Completed' | 'Cancelled';
     notes?: string;
     source?: 'website' | 'showroom';
+  requestType?: 'special_item' | 'store_order';
+  orderNumber?: string;
+  customerId?: string;
+  paymentMethod?: 'Cash' | 'BenefitPay';
+  subtotal?: number;
+  deliveryFee?: number;
+  total?: number;
+  deliveryMethod?: 'delivery' | 'pickup';
+  approvedOrderId?: string;
     isOutOfStockRequest?: boolean;
 }
 

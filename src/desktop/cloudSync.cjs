@@ -377,7 +377,7 @@ async function queryFirestoreCollection(collection, limit = 2000) {
     }));
 }
 
-async function queryFirestoreOrdersSince(dateAfter, limit = 2000) {
+async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
@@ -388,7 +388,7 @@ async function queryFirestoreOrdersSince(dateAfter, limit = 2000) {
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
         structuredQuery: {
-          from: [{ collectionId: 'orders' }],
+          from: [{ collectionId: collection }],
           where: { fieldFilter: { field: { fieldPath: 'date' }, op: 'GREATER_THAN', value: { stringValue: dateAfter } } },
           orderBy: [{ field: { fieldPath: 'date' }, direction: 'ASCENDING' }],
           limit
@@ -401,7 +401,7 @@ async function queryFirestoreOrdersSince(dateAfter, limit = 2000) {
       return null;
     }
     if (!res.ok) {
-      console.warn(`[CloudSync] Incremental order query failed (${res.status}).`);
+      console.warn(`[CloudSync] Incremental ${collection} query failed (${res.status}).`);
       return null;
     }
     const data = await res.json().catch(() => null);
@@ -412,7 +412,7 @@ async function queryFirestoreOrdersSince(dateAfter, limit = 2000) {
       _cloudUpdateTime: item.document.updateTime || item.document.createTime || null
     }));
   } catch (err) {
-    console.warn('[CloudSync] Incremental order query error:', err.message);
+    console.warn(`[CloudSync] Incremental ${collection} query error:`, err.message);
     return null;
   }
 }
@@ -709,7 +709,9 @@ async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
   if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
   const cursorKey = 'settings:orders_sync_cursor';
   const cursor = db.preferences?.()[cursorKey] || '1970-01-01T00:00:00.000Z';
-  const recentOrders = await queryFirestoreOrdersSince(cursor, 2000);
+  const cursorMs = Date.parse(cursor) || 0;
+  const overlappingCursor = new Date(Math.max(0, cursorMs - 5000)).toISOString();
+  const recentOrders = await queryFirestoreCollectionSince('orders', overlappingCursor, 2000);
   if (!recentOrders) return false;
 
   const changed = await syncCollectionBidirectional('orders', db, {
@@ -728,6 +730,32 @@ async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
   if (changed) {
     if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'orders');
     if (typeof broadcastFn === 'function') broadcastFn(['orders']);
+  }
+  return changed;
+}
+
+async function pullRecentRequestsFromFirestore(db, win, broadcastFn = null) {
+  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  const cursorKey = 'settings:requests_sync_cursor';
+  const cursor = db.preferences?.()[cursorKey] || '1970-01-01T00:00:00.000Z';
+  const cursorMs = Date.parse(cursor) || 0;
+  const overlappingCursor = new Date(Math.max(0, cursorMs - 5000)).toISOString();
+  const recentRequests = await queryFirestoreCollectionSince('requests', overlappingCursor, 2000);
+  if (!recentRequests) return false;
+
+  const changed = await syncCollectionBidirectional('requests', db, {
+    pushLocal: false,
+    reconcileRemovals: false,
+    cloudDocs: recentRequests
+  });
+  const latestRequestDate = recentRequests.reduce((latest, request) => {
+    const requestDate = Date.parse(request.date || '');
+    return Number.isFinite(requestDate) ? Math.max(latest, requestDate) : latest;
+  }, 0);
+  if (latestRequestDate) db.setPreference(cursorKey, new Date(latestRequestDate).toISOString());
+  if (changed) {
+    if (win && !win.isDestroyed()) win.webContents.send('oms:changed', 'requests');
+    if (typeof broadcastFn === 'function') broadcastFn(['requests']);
   }
   return changed;
 }
@@ -874,6 +902,7 @@ module.exports = {
   syncAllLocalOrders,
   pullOrdersFromFirestore,
   pullRecentOrdersFromFirestore,
+  pullRecentRequestsFromFirestore,
   syncProductsBidirectional,
   syncCollectionBidirectional,
   pushRecordToFirestore,

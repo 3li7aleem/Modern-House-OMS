@@ -10,6 +10,7 @@ const {
   syncBidirectional,
   syncProductsBidirectional,
   pullRecentOrdersFromFirestore,
+  pullRecentRequestsFromFirestore,
   pushRecordToFirestore,
   syncMutationToFirestore,
   markLocalDeleted,
@@ -175,12 +176,17 @@ if (locked) app.whenReady().then(async () => {
     const runFastOrdersSync = async () => {
       await pullRecentOrdersFromFirestore(db, win, broadcastSync).catch(error => console.warn('[CloudSync] Fast order sync failed:', error.message));
     };
+    const runFastRequestsSync = async () => {
+      await pullRecentRequestsFromFirestore(db, win, broadcastSync).catch(error => console.warn('[CloudSync] Fast incoming request sync failed:', error.message));
+    };
     const runFastStockSync = async () => {
       await syncProductsBidirectional(db, win, broadcastSync).catch(() => {});
     };
     setTimeout(runCloudSync, 2000);
     // Incremental 10-second pull for new online orders; a full reconciliation handles edits and removals.
     setInterval(runFastOrdersSync, 10 * 1000);
+    // Bring website orders into the incoming requests queue without adding them to the sales ledger.
+    setInterval(runFastRequestsSync, 10 * 1000);
     // Keep the existing 20-second stock refresh cadence.
     setInterval(runFastStockSync, 20 * 1000);
     // Full bidirectional sync for all 20 collections every 3 minutes

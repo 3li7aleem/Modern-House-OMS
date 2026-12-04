@@ -5,6 +5,7 @@ import { StorageImage } from '../StorageImage';
 import ProductQrCode from './ProductQrCode';
 import ProductQrModal from './ProductQrModal';
 import { QrCode } from 'lucide-react';
+import { getProductDescription } from '../../src/utils/productDescriptions';
 
 interface ProductDetailModalProps {
   product: Product;
@@ -120,7 +121,7 @@ const ProductDetailModal: React.FC<ProductDetailModalProps> = ({ product, suppli
               <DetailRow label={t('inventory.modal.current_stock')} value={product.stock} />
               <DetailRow label={t('inventory.modal.low_stock_threshold')} value={product.lowStockThreshold} />
               <DetailRow label={t('inventory.modal.warranty')} value={product.warrantyMonths ? `${product.warrantyMonths} ${t('inventory.modal.months')}` : t('general.not_applicable')} />
-              <DetailRow label={t('inventory.modal.description')} value={product.description || t('general.not_applicable')} />
+              <DetailRow label={t('inventory.modal.description')} value={getProductDescription(product, language === 'ar' ? 'ar' : 'en')} />
             </dl>
           </div>
 

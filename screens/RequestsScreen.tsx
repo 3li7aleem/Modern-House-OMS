@@ -8,11 +8,11 @@ import EditRequestModal from '../components/requests/EditRequestModal';
 import PrintRequestModal from '../components/requests/PrintRequestModal';
 import { Edit, Trash2, Printer, Eye, MessageSquare, Plus, Search, PackageX } from 'lucide-react';
 
-type RequestFilter = 'all' | 'out_of_stock' | 'Pending' | 'Processing' | 'Completed';
+type RequestFilter = 'all' | 'store_orders' | 'out_of_stock' | 'Pending' | 'Processing' | 'Completed';
 
 const RequestsScreen: React.FC = () => {
-    const { requests, products, updateRequestStatus, addOrder, selectedItemId, setSelectedItemId, deleteRequest, updateRequest, addRequest, currentUser } = useAppContext();
-    const { t, formatDate, formatNumber, language } = useTranslation();
+    const { requests, orders, products, updateRequestStatus, addOrder, selectedItemId, setSelectedItemId, deleteRequest, updateRequest, addRequest, currentUser } = useAppContext();
+    const { t, formatDate, formatNumber, formatCurrency, language } = useTranslation();
     const isAr = language === 'ar';
 
     const [requestToView, setRequestToView] = useState<Request | null>(null);
@@ -22,6 +22,7 @@ const RequestsScreen: React.FC = () => {
     const [requestToPrint, setRequestToPrint] = useState<Request | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState<RequestFilter>('all');
+    const [approvingRequestId, setApprovingRequestId] = useState<string | null>(null);
 
     const requestStatuses: Request['status'][] = ['Pending', 'Processing', 'Completed', 'Cancelled'];
 
@@ -42,6 +43,8 @@ const RequestsScreen: React.FC = () => {
     const filteredRequests = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
         return requests.filter((req: Request) => {
+            if (activeFilter === 'store_orders' && req.requestType !== 'store_order') return false;
+            if (activeFilter !== 'store_orders' && req.requestType === 'store_order' && activeFilter === 'out_of_stock') return false;
             if (activeFilter === 'out_of_stock' && !isUnavailableRequest(req)) return false;
             if (['Pending', 'Processing', 'Completed'].includes(activeFilter) && req.status !== activeFilter) return false;
             if (!q) return true;
@@ -116,7 +119,64 @@ const RequestsScreen: React.FC = () => {
         }
     };
 
-    const handleApproveRequest = (request: Request) => {
+    const handleApproveRequest = async (request: Request) => {
+        if (request.requestType === 'store_order') {
+            if (approvingRequestId) return;
+            setApprovingRequestId(request.id);
+            try {
+                const alreadyCreated = orders.find(order => order.sourceRequestId === request.id);
+                let orderId = alreadyCreated?.id;
+                if (!alreadyCreated) {
+                    const orderItems = (request.items || []).map(item => {
+                        const product = products.find(p => p.id === item.productId || p.sku === item.sku);
+                        return {
+                            productId: item.productId,
+                            name: item.name || product?.name || (isAr ? 'صنف من المتجر' : 'Store item'),
+                            quantity: item.quantity,
+                            price: Number(item.estimatedPrice ?? product?.salePrice ?? 0),
+                        };
+                    });
+                    const orderData = {
+                        orderNumber: request.orderNumber,
+                        date: request.date,
+                        customerId: request.customerId || 'online_customer',
+                        customerName: request.customerName,
+                        customerPhone: request.customerPhone,
+                        customerAddress: request.customerAddress || '',
+                        items: orderItems,
+                        subtotal: Number(request.subtotal ?? orderItems.reduce((sum, item) => sum + item.price * item.quantity, 0)),
+                        costOfGoodsSold: orderItems.reduce((sum, item) => {
+                            const product = products.find(p => p.id === item.productId);
+                            return sum + (Number(product?.purchasePrice) || 0) * item.quantity;
+                        }, 0),
+                        discount: 0,
+                        deliveryFee: Number(request.deliveryFee || 0),
+                        total: Number(request.total ?? (Number(request.subtotal ?? 0) + Number(request.deliveryFee || 0))),
+                        paymentMethod: request.paymentMethod || 'Cash',
+                        employeeId: 'online_store',
+                        source: 'Online Store' as const,
+                        sourceRequestId: request.id,
+                        storeStatus: 'Completed' as const,
+                        stockReserved: false,
+                        stockDeducted: true,
+                        invoiceLocked: false,
+                    };
+                    const deliveryOption = request.deliveryMethod === 'delivery'
+                        ? (Number(request.deliveryFee || 0) > 0 ? 'charge' : 'free')
+                        : 'none';
+                    orderId = await addOrder(orderData as any, deliveryOption, request.id) || undefined;
+                    if (!orderId) throw new Error(isAr ? 'تعذر إنشاء الطلب في سجل الطلبات.' : 'Could not create the order record.');
+                }
+                if (alreadyCreated) await updateRequest(request.id, { status: 'Completed' });
+                setRequestToView(null);
+            } catch (error: any) {
+                console.error('Failed to approve online store order:', error);
+                alert(error?.message || (isAr ? 'تعذر اعتماد طلب المتجر.' : 'Could not approve the store order.'));
+            } finally {
+                setApprovingRequestId(null);
+            }
+            return;
+        }
         setRequestToConvert(request);
         setRequestToView(null);
     };
@@ -176,6 +236,7 @@ const RequestsScreen: React.FC = () => {
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
                     {[
                         { id: 'all', label: t('requests.filter_all') || (isAr ? 'الكل' : 'All'), count: requests.length },
+                        { id: 'store_orders', label: isAr ? 'طلبات المتجر' : 'Store Orders', count: requests.filter(r => r.requestType === 'store_order').length },
                         { id: 'out_of_stock', label: t('requests.filter_out_of_stock') || (isAr ? 'غير متوفر بالمخزون' : 'Out of Stock'), count: outOfStockCount },
                         { id: 'Pending', label: t('requests.status_labels.Pending'), count: pendingCount },
                         { id: 'Processing', label: t('requests.status_labels.Processing') },
@@ -231,6 +292,11 @@ const RequestsScreen: React.FC = () => {
                                     <tr key={request.id} className="bg-card dark:bg-dark-card hover:bg-gray-50/80 dark:hover:bg-gray-800/40 transition-colors">
                                         <td className="px-6 py-4 font-semibold text-text-primary whitespace-nowrap dark:text-white">
                                             <div>{request.customerName}</div>
+                                            {request.requestType === 'store_order' && (
+                                                <span className="inline-flex mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/20">
+                                                    {isAr ? 'طلب شراء من المتجر' : 'Online store order'}
+                                                </span>
+                                            )}
                                             {unavailable && (
                                                 <span className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                                                     <PackageX className="w-3 h-3" />
@@ -252,6 +318,11 @@ const RequestsScreen: React.FC = () => {
                                                         <span className="text-[11px] text-slate-400">
                                                             +{formatNumber(extraCount)} {isAr ? 'أصناف أخرى' : 'more items'}
                                                         </span>
+                                                    )}
+                                                    {request.requestType === 'store_order' && (
+                                                        <div className="text-xs font-bold text-emerald-700 dark:text-emerald-300 mt-1">
+                                                            {request.orderNumber} · {formatCurrency(Number(request.total || 0))}
+                                                        </div>
                                                     )}
                                                 </div>
                                             ) : '-'}
@@ -314,7 +385,17 @@ const RequestsScreen: React.FC = () => {
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>
                                                 )}
-                                                {request.status === 'Pending' && (
+                                                {request.status === 'Pending' && request.requestType === 'store_order' && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={approvingRequestId === request.id}
+                                                        onClick={() => void handleApproveRequest(request)}
+                                                        className="min-h-11 px-3 py-2 bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60 rounded-lg text-xs font-bold transition"
+                                                    >
+                                                        {approvingRequestId === request.id ? (isAr ? 'جارٍ الاعتماد…' : 'Approving…') : (isAr ? 'اعتماد وإدراج' : 'Approve & Add')}
+                                                    </button>
+                                                )}
+                                                {request.status === 'Pending' && request.requestType !== 'store_order' && (
                                                     <button
                                                         onClick={() => handleApproveRequest(request)}
                                                         className="px-2.5 py-1 bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-900/60 rounded-lg text-xs font-semibold transition"

@@ -3,6 +3,7 @@ import { X, ShoppingBag, MessageCircle, ShieldCheck, Truck, CreditCard, Plus, Mi
 import { Product } from '../../types';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { StorageImage } from '../StorageImage';
+import { getProductDescription } from '../../src/utils/productDescriptions';
 
 interface ProductQuickViewModalProps {
   product: Product;
@@ -16,6 +17,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
     ? ((product as any).nameAr || product.name)
     : product.name;
   const isAr = language === 'ar';
+  const localizedDescription = getProductDescription(product, isAr ? 'ar' : 'en');
   const maxStock = Math.max(0, Number(product.stock) || 0);
   const isAvailable = maxStock > 0;
   const [quantity, setQuantity] = useState(1);
@@ -157,6 +159,10 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
                   </>
                 )}
               </div>
+
+              <p className="text-sm leading-7 text-slate-600 dark:text-slate-300 whitespace-pre-line">
+                {localizedDescription}
+              </p>
 
               {/* Trust Highlights */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3">

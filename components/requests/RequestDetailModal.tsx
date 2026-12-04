@@ -63,6 +63,14 @@ const RequestDetailModal: React.FC<RequestDetailModalProps> = ({ request, onClos
           <dl className="bg-slate-50 dark:bg-slate-800/30 rounded-xl p-4 border border-slate-200/70 dark:border-slate-700/60">
             <DetailRow label={t('requests.detail_modal.customer_name')} value={request.customerName} />
             <DetailRow label={t('requests.detail_modal.customer_phone')} value={<span className="font-mono">{request.customerPhone}</span>} />
+            {request.requestType === 'store_order' && (
+              <>
+                <DetailRow label={isAr ? 'رقم طلب المتجر' : 'Store order number'} value={<span className="font-mono">{request.orderNumber}</span>} />
+                <DetailRow label={isAr ? 'طريقة الدفع' : 'Payment method'} value={request.paymentMethod === 'BenefitPay' ? 'BenefitPay' : (isAr ? 'نقداً' : 'Cash')} />
+                <DetailRow label={isAr ? 'رسوم التوصيل' : 'Delivery fee'} value={formatCurrency(Number(request.deliveryFee || 0))} />
+                <DetailRow label={isAr ? 'إجمالي الطلب' : 'Order total'} value={formatCurrency(Number(request.total || 0))} />
+              </>
+            )}
             {request.customerAddress && (
               <DetailRow label={t('requests.detail_modal.customer_address')} value={request.customerAddress} />
             )}
@@ -145,7 +153,9 @@ const RequestDetailModal: React.FC<RequestDetailModalProps> = ({ request, onClos
                 type="button"
                 className="text-white bg-emerald-600 hover:bg-emerald-700 focus:ring-4 focus:outline-none focus:ring-emerald-300 font-medium rounded-xl text-sm px-5 py-2.5 text-center"
               >
-                {t('requests.table.create_order')}
+                {request.requestType === 'store_order'
+                  ? (isAr ? 'اعتماد وإدراج في الطلبات' : 'Approve & Add to Orders')
+                  : t('requests.table.create_order')}
               </button>
             </>
           )}

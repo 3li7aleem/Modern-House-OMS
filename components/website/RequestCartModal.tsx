@@ -175,8 +175,8 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
   const whatsappConfirmHref = confirmedOrder
     ? `https://wa.me/97335965477?text=${encodeURIComponent(
         isAr
-          ? `السلام عليكم مودرن هاوس، قمت بتأكيد طلب جديد من المتجر الإلكتروني برقم ${confirmedOrder.orderNumber} باسم ${customerName} (${customerPhone}) بقيمة ${formatCurrency(confirmedOrder.total)}.`
-          : `Hello Modern House, I just placed Online Store order ${confirmedOrder.orderNumber} (${customerName}, ${customerPhone}) totaling ${formatCurrency(confirmedOrder.total)}.`
+          ? `السلام عليكم مودرن هاوس، أرسلت طلبًا من المتجر الإلكتروني برقم ${confirmedOrder.orderNumber} باسم ${customerName} (${customerPhone}) بقيمة ${formatCurrency(confirmedOrder.total)}، وبانتظار المراجعة والتأكيد.`
+          : `Hello Modern House, I submitted Online Store request ${confirmedOrder.orderNumber} (${customerName}, ${customerPhone}) totaling ${formatCurrency(confirmedOrder.total)}. It is awaiting review and confirmation.`
       )}`
     : '';
 
