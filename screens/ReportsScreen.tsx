@@ -731,10 +731,10 @@ const ReportsScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Navigation Tabs Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-2 bg-slate-100/80 dark:bg-slate-800/80 rounded-2xl border border-slate-200/70 dark:border-slate-700/70">
-        {/* Domain Tabs */}
-        <div className="flex items-center gap-1 overflow-x-auto p-1 scrollbar-none">
+      {/* Navigation Tabs & Timeframe Bar (Clean 2-Row Layout — Zero Overflow or Clipping) */}
+      <div className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-3 sm:p-4 shadow-xs space-y-3">
+        {/* Row 1: 5 Domain Tabs */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
           {[
             { id: 'sales', label: isRtl ? 'المبيعات والإيرادات' : 'Sales & Revenue', icon: ShoppingBag },
             { id: 'inventory', label: isRtl ? 'تقييم المخزون' : 'Inventory Valuation', icon: Package },
@@ -746,45 +746,53 @@ const ReportsScreen: React.FC = () => {
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveTab(tab.id as ReportTab)}
-                className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
                   isActive
-                    ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 border-slate-900 dark:border-amber-400 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-900/60 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700/70 hover:bg-slate-100 dark:hover:bg-slate-700/70 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <tab.icon className="w-4 h-4" />
-                <span>{tab.label}</span>
+                <tab.icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-amber-400 dark:text-slate-950' : 'text-slate-400'}`} />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Timeframe Presets */}
-        <div className="flex items-center gap-1 px-1 overflow-x-auto scrollbar-none">
-          {[
-            { id: 'today', label: isRtl ? 'اليوم' : 'Today' },
-            { id: 'week', label: isRtl ? `${formatNumber(7)} أيام` : '7 Days' },
-            { id: 'month', label: isRtl ? 'هذا الشهر' : 'This Month' },
-            { id: 'last_month', label: isRtl ? 'الشهر الماضي' : 'Last Month' },
-            { id: 'year', label: isRtl ? 'هذا العام' : 'Year' },
-            { id: 'all', label: isRtl ? 'الكل' : 'All' },
-          ].map(tf => {
-            const isTfActive = timeframe === tf.id;
-            return (
-              <button
-                key={tf.id}
-                onClick={() => setTimeframe(tf.id as TimeframeFilter)}
-                className={`px-2.5 py-1 text-xs font-medium rounded-lg whitespace-nowrap transition-all ${
-                  isTfActive
-                    ? 'bg-primary text-white shadow-xs font-semibold'
-                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                {tf.label}
-              </button>
-            );
-          })}
+        {/* Row 2: Timeframe Presets */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-700/70">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <Calendar className="w-3.5 h-3.5 text-amber-500" />
+            <span>{isRtl ? 'الفترة الزمنية:' : 'Timeframe:'}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: 'today', label: isRtl ? 'اليوم' : 'Today' },
+              { id: 'week', label: isRtl ? `${formatNumber(7)} أيام` : '7 Days' },
+              { id: 'month', label: isRtl ? 'هذا الشهر' : 'This Month' },
+              { id: 'last_month', label: isRtl ? 'الشهر الماضي' : 'Last Month' },
+              { id: 'year', label: isRtl ? 'هذا العام' : 'Year' },
+              { id: 'all', label: isRtl ? 'الكل' : 'All' },
+            ].map(tf => {
+              const isTfActive = timeframe === tf.id;
+              return (
+                <button
+                  key={tf.id}
+                  type="button"
+                  onClick={() => setTimeframe(tf.id as TimeframeFilter)}
+                  className={`px-3 py-1.5 text-xs rounded-xl whitespace-nowrap transition-all cursor-pointer ${
+                    isTfActive
+                      ? 'bg-primary text-white shadow-xs font-bold'
+                      : 'bg-slate-100 dark:bg-slate-900/70 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 font-medium'
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
