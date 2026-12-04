@@ -36,6 +36,7 @@ if (smokeTest && !process.env.OMS_TEST_DATA_DIR) {
 // Stable location for both installed and portable editions, outside application files.
 app.setPath('userData', process.env.OMS_TEST_DATA_DIR && process.argv.includes('--smoke-test')
   ? process.env.OMS_TEST_DATA_DIR : path.join(app.getPath('appData'), 'ModernHouseOMS'));
+app.setAppUserModelId('bh.modernhouse.oms.desktop');
 const locked = app.requestSingleInstanceLock();
 if (!locked) app.quit();
 let win, db, backups, installation;
@@ -241,7 +242,7 @@ if (locked) app.whenReady().then(async () => {
       console.error('Tablet server init failed:', err);
     }
   }
-  win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 600, title: 'Modern House OMS — محلي', show: !process.argv.includes('--smoke-test'),
+  win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 600, title: 'Modern House OMS — محلي', icon: path.join(__dirname, 'build', 'icon.ico'), show: !process.argv.includes('--smoke-test'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
   win.webContents.session.setPermissionCheckHandler((_wc, permission) => permission === 'media');
