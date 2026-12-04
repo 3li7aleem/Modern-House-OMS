@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { StoreConfigData, StoreConfigDocument, StoreConfigRevision, Promotion, Coupon, ProductBundle, StorePage, AuditLogEntry } from '../types';
 import {
   subscribeToCollection,
@@ -265,8 +265,8 @@ export interface StoreConfigContextType {
   storePages: StorePage[];
   auditLogs: AuditLogEntry[];
   saveDraft: (nextData: StoreConfigData, actorName: string, userId?: string) => Promise<void>;
-  publishDraft: (actorName: string, note?: string, userId?: string) => Promise<void>;
-  schedulePublish: (isoDateTime: string | null, actorName: string, userId?: string) => Promise<void>;
+  publishDraft: (actorName: string, note?: string, userId?: string, overrideDraft?: StoreConfigData) => Promise<void>;
+  schedulePublish: (isoDateTime: string | null, actorName: string, userId?: string, overrideDraft?: StoreConfigData) => Promise<void>;
   discardDraft: (actorName: string, userId?: string) => Promise<void>;
   restoreRevision: (revisionId: string, actorName: string, userId?: string) => Promise<void>;
   addPromotion: (promo: Omit<Promotion, 'id'>, actorName?: string) => Promise<void>;
@@ -294,6 +294,8 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
     } catch {}
     return createDefaultDoc();
   });
+  const storeDocRef = useRef<StoreConfigDocument>(storeDoc);
+  useEffect(() => { storeDocRef.current = storeDoc; }, [storeDoc]);
   const [isSaving, setIsSaving] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'offline_cache'>('synced');
   const [promotions, setPromotions] = useState<Promotion[]>(() => {
@@ -365,6 +367,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const persistDoc = useCallback(async (nextDoc: StoreConfigDocument, audit?: { userId: string; userName: string; action: string; summary: string }) => {
     setIsSaving(true);
     setSyncStatus('saving');
+    storeDocRef.current = nextDoc;
     setStoreDoc(nextDoc);
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(nextDoc)); } catch {}
 
@@ -420,9 +423,10 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [storeDoc, persistDoc]);
 
   const saveDraft = useCallback(async (nextData: StoreConfigData, actorName: string, userId: string = 'system_admin') => {
+    const current = storeDocRef.current;
     const now = new Date().toISOString();
     const nextDoc: StoreConfigDocument = {
-      ...storeDoc,
+      ...current,
       draft: deepMergeConfig(nextData),
       hasUnpublishedChanges: true,
       lastUpdatedAt: now,
@@ -434,27 +438,30 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       action: 'save_draft',
       summary: 'حفظ مسودة إعدادات المتجر الإلكتروني',
     });
-  }, [storeDoc, persistDoc]);
+  }, [persistDoc]);
 
-  const publishDraft = useCallback(async (actorName: string, note?: string, userId: string = 'system_admin') => {
+  const publishDraft = useCallback(async (actorName: string, note?: string, userId: string = 'system_admin', overrideDraft?: StoreConfigData) => {
+    const current = storeDocRef.current;
     const now = new Date().toISOString();
+    const finalData = deepMergeConfig(overrideDraft || current.draft);
     const revision: StoreConfigRevision = {
       id: `rev_${Date.now()}`,
-      savedAt: storeDoc.lastPublishedAt || now,
-      savedBy: storeDoc.lastPublishedBy || actorName || 'Admin',
+      savedAt: current.lastPublishedAt || now,
+      savedBy: current.lastPublishedBy || actorName || 'Admin',
       note: note || 'إصدار سابق قبل النشر',
-      data: storeDoc.published,
+      data: current.published,
     };
     const nextDoc: StoreConfigDocument = {
-      ...storeDoc,
-      published: storeDoc.draft,
+      ...current,
+      draft: finalData,
+      published: finalData,
       hasUnpublishedChanges: false,
       scheduledPublishAt: null,
       lastUpdatedAt: now,
       lastUpdatedBy: actorName || 'Admin',
       lastPublishedAt: now,
       lastPublishedBy: actorName || 'Admin',
-      revisions: [revision, ...storeDoc.revisions].slice(0, 15),
+      revisions: [revision, ...current.revisions].slice(0, 15),
     };
     await persistDoc(nextDoc, {
       userId,
@@ -462,12 +469,15 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       action: 'publish',
       summary: note ? `نشر تحديثات المتجر: ${note}` : 'نشر تحديثات المتجر الإلكتروني مباشرة',
     });
-  }, [storeDoc, persistDoc]);
+  }, [persistDoc]);
 
-  const schedulePublish = useCallback(async (isoDateTime: string | null, actorName: string, userId: string = 'system_admin') => {
+  const schedulePublish = useCallback(async (isoDateTime: string | null, actorName: string, userId: string = 'system_admin', overrideDraft?: StoreConfigData) => {
+    const current = storeDocRef.current;
     const now = new Date().toISOString();
     const nextDoc: StoreConfigDocument = {
-      ...storeDoc,
+      ...current,
+      draft: overrideDraft ? deepMergeConfig(overrideDraft) : current.draft,
+      hasUnpublishedChanges: overrideDraft ? true : current.hasUnpublishedChanges,
       scheduledPublishAt: isoDateTime,
       lastUpdatedAt: now,
       lastUpdatedBy: actorName || 'Admin',
@@ -478,7 +488,7 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
       action: isoDateTime ? 'schedule_publish' : 'cancel_schedule',
       summary: isoDateTime ? `جدولة نشر المتجر في ${isoDateTime}` : 'إلغاء جدولة نشر المتجر',
     });
-  }, [storeDoc, persistDoc]);
+  }, [persistDoc]);
 
   const discardDraft = useCallback(async (actorName: string, userId: string = 'system_admin') => {
     const now = new Date().toISOString();

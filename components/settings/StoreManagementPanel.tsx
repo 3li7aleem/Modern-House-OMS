@@ -66,10 +66,7 @@ const StoreManagementPanel: React.FC = () => {
   };
 
   const handlePublishNow = async () => {
-    if (isDirty) {
-      await saveDraft(form, actorName, actorId);
-    }
-    await publishDraft(actorName, publishNote.trim() || undefined, actorId);
+    await publishDraft(actorName, publishNote.trim() || undefined, actorId, form);
     setPublishNote('');
     setIsDirty(false);
     showNotice('success', isAr ? 'تم نشر التعديلات على المتجر الإلكتروني مباشرة! 🚀' : 'Storefront changes published live! 🚀');
@@ -80,11 +77,8 @@ const StoreManagementPanel: React.FC = () => {
       showNotice('error', isAr ? 'يرجى تحديد تاريخ ووقت النشر أولاً.' : 'Please pick a publish date and time first.');
       return;
     }
-    if (isDirty) {
-      await saveDraft(form, actorName, actorId);
-      setIsDirty(false);
-    }
-    await schedulePublish(new Date(scheduleInput).toISOString(), actorName, actorId);
+    await schedulePublish(new Date(scheduleInput).toISOString(), actorName, actorId, isDirty ? form : undefined);
+    setIsDirty(false);
     showNotice('info', isAr ? 'تمت جدولة نشر التعديلات تلقائياً.' : 'Scheduled publish saved.');
   };
 
