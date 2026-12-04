@@ -74,9 +74,9 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     path
   };
 
-  // If offline or temporarily unavailable, log a warning rather than crashing if in list/subscription
-  if (errorCode === 'unavailable' || errMessage.includes('offline') || errMessage.includes('Could not reach Cloud Firestore')) {
-    console.warn('Firestore is temporarily operating in offline mode:', JSON.stringify(errInfo));
+  // If offline or permission-denied on optional live snapshot listener, warn gracefully instead of crashing
+  if (errorCode === 'unavailable' || errorCode === 'permission-denied' || errMessage.includes('offline') || errMessage.includes('Could not reach Cloud Firestore')) {
+    console.warn('Firestore listener notice:', errorCode || errMessage, path);
     if (operationType === OperationType.LIST) {
       return; // Do not throw to avoid unhandled rejection in live snapshot listener
     }

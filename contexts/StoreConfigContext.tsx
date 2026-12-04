@@ -350,9 +350,12 @@ export const StoreConfigProvider: React.FC<{ children: React.ReactNode }> = ({ c
           try { localStorage.setItem(PAGES_CACHE_KEY, JSON.stringify(docs)); } catch {}
         }
       }));
-      unsubs.push(subscribeToCollection<AuditLogEntry>('audit_logs', (docs) => {
-        setAuditLogs([...docs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || ''))).slice(0, 100));
-      }));
+      const isPublicStore = typeof window !== 'undefined' && (window.location.hostname === 'modernhousebh.shop' || window.location.hostname === 'www.modernhousebh.shop');
+      if (!isPublicStore) {
+        unsubs.push(subscribeToCollection<AuditLogEntry>('audit_logs', (docs) => {
+          setAuditLogs([...docs].sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || ''))).slice(0, 100));
+        }));
+      }
     } catch {
       setSyncStatus('offline_cache');
     }
