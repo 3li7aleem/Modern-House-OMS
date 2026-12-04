@@ -27,7 +27,8 @@ import {
   signInAnonymously
 } from 'firebase/auth';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { db, auth, firebaseConfig } from './firebase';
+import { getDownloadURL, getStorage, ref as storageRef, uploadBytes } from 'firebase/storage';
+import app, { db, auth, firebaseConfig } from './firebase';
 import { compressAndResizeImage } from './utils/imageUtils';
 import { buildOrderVerificationToken } from '../lib/invoiceCrypto';
 import { 
@@ -256,6 +257,26 @@ export const deleteItem = async (collectionName: string, id: string) => {
 export const uploadFile = async (file: File, featureName: string, itemId: string) => {
   // Skipping Firebase Storage for now as it's not provisioned by default
   return URL.createObjectURL(file);
+};
+
+export const uploadStoreBannerImage = async (file: File, bannerId: string): Promise<string> => {
+  if (!file.type.startsWith('image/')) throw new Error('Please select an image file.');
+  if (!firebaseConfig.storageBucket) throw new Error('Firebase Storage is not configured.');
+
+  const compressedDataUrl = await compressAndResizeImage(file, {
+    maxWidth: 1800,
+    maxHeight: 1000,
+    quality: 0.82,
+    maxBytes: 350 * 1024,
+  });
+  const imageBlob = await fetch(compressedDataUrl).then(response => response.blob());
+  const safeBannerId = bannerId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const imageRef = storageRef(getStorage(app), `store-banners/${safeBannerId}/${Date.now()}.jpg`);
+  await uploadBytes(imageRef, imageBlob, {
+    contentType: 'image/jpeg',
+    cacheControl: 'public,max-age=31536000',
+  });
+  return getDownloadURL(imageRef);
 };
 
 export const deleteFile = async (path: string) => {

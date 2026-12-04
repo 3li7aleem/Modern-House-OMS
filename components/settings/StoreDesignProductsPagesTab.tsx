@@ -1,13 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import {
   Palette, Package, FileText, ArrowUp, ArrowDown, Plus, Trash2,
-  Eye, EyeOff, Star, Sparkles, Flame, Search, CheckCircle2, Image as ImageIcon
+  Eye, EyeOff, Star, Sparkles, Flame, Search, CheckCircle2, Image as ImageIcon, Upload
 } from 'lucide-react';
 import { useAppContext } from '../../contexts/AppContext';
 import { useStoreConfig } from '../../contexts/StoreConfigContext';
 import { useTranslation } from '../../contexts/LanguageContext';
 import { StoreConfigData, Product, StorePage, StoreBanner } from '../../types';
 import { StorageImage } from '../StorageImage';
+import { uploadStoreBannerImage } from '../../src/firebaseService';
 
 interface Props {
   mode: 'design' | 'products' | 'pages';
@@ -26,6 +27,8 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
   const [prodSearch, setProdSearch] = useState('');
   const [prodCat, setProdCat] = useState('all');
   const [savingProdId, setSavingProdId] = useState<string | null>(null);
+  const [uploadingBannerId, setUploadingBannerId] = useState<string | null>(null);
+  const [bannerUploadError, setBannerUploadError] = useState<string | null>(null);
 
   // CMS Pages sub-tab state
   const [selectedPageId, setSelectedPageId] = useState<string>(storePages[0]?.id || '');
@@ -87,6 +90,21 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
       order: form.design.banners.length + 1,
     };
     updateDesign({ banners: [...form.design.banners, next] });
+  };
+
+  const handleBannerImageUpload = async (banner: StoreBanner, file?: File) => {
+    if (!file) return;
+    setUploadingBannerId(banner.id);
+    setBannerUploadError(null);
+    try {
+      const imageUrl = await uploadStoreBannerImage(file, banner.id);
+      updateDesign({ banners: form.design.banners.map(item => item.id === banner.id ? { ...item, imageUrl } : item) });
+    } catch (error) {
+      console.error('Store banner upload failed:', error);
+      setBannerUploadError(banner.id);
+    } finally {
+      setUploadingBannerId(null);
+    }
   };
 
   const toggleProductField = async (product: Product, partial: Partial<Product>) => {
@@ -233,7 +251,7 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
                   <ImageIcon className="w-4 h-4 text-amber-500" />
                   <span>{isAr ? `بنرات الصفحة الرئيسية (${form.design.banners.length})` : `Home Banners (${form.design.banners.length})`}</span>
                 </h5>
-                <button type="button" onClick={addBanner} className="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-black text-[11px] flex items-center gap-1">
+                <button type="button" onClick={addBanner} className="min-h-11 px-3 rounded-xl bg-amber-500 text-slate-950 font-black text-[11px] flex items-center gap-1">
                   <Plus className="w-3.5 h-3.5" />
                   <span>{isAr ? 'إضافة بنر' : 'Add Banner'}</span>
                 </button>
@@ -252,14 +270,45 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                  <input
-                    type="url"
-                    dir="ltr"
-                    value={banner.imageUrl || ''}
-                    onChange={e => updateDesign({ banners: form.design.banners.map(b => b.id === banner.id ? { ...b, imageUrl: e.target.value } : b) })}
-                    placeholder="رابط صورة البنر (https://...)"
-                    className={inputCls}
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-2 items-center">
+                    {banner.imageUrl && (
+                      <StorageImage src={banner.imageUrl} alt={banner.titleAr || 'Store banner'} className="w-full sm:w-28 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700" />
+                    )}
+                    <div className="min-w-0 space-y-2">
+                      <label
+                        htmlFor={`store-banner-image-${banner.id}`}
+                        className={`min-h-11 w-full sm:w-fit px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer ${uploadingBannerId === banner.id ? 'opacity-60 pointer-events-none' : 'hover:border-amber-500'}`}
+                      >
+                        <Upload className="w-4 h-4" />
+                        <span>{uploadingBannerId === banner.id ? (isAr ? 'جارٍ رفع الصورة...' : 'Uploading image...') : (isAr ? 'رفع صورة من الجهاز' : 'Upload image')}</span>
+                      </label>
+                      <input
+                        id={`store-banner-image-${banner.id}`}
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        disabled={uploadingBannerId === banner.id}
+                        onChange={event => {
+                          const file = event.currentTarget.files?.[0];
+                          event.currentTarget.value = '';
+                          void handleBannerImageUpload(banner, file);
+                        }}
+                      />
+                      <input
+                        type="url"
+                        dir="ltr"
+                        value={banner.imageUrl || ''}
+                        onChange={e => updateDesign({ banners: form.design.banners.map(b => b.id === banner.id ? { ...b, imageUrl: e.target.value } : b) })}
+                        placeholder={isAr ? 'أو الصق رابط الصورة (اختياري)' : 'Or paste an image URL (optional)'}
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  {bannerUploadError === banner.id && (
+                    <p role="alert" className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      {isAr ? 'تعذر رفع الصورة. تحقق من الاتصال وصلاحية التخزين ثم أعد المحاولة.' : 'Image upload failed. Check the connection and storage permissions, then try again.'}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>
