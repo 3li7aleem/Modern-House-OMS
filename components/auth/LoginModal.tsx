@@ -70,7 +70,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                         </h3>
                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                             {authMode === 'pin' 
-                                ? (language === 'ar' ? 'أدخل الرمز المكوّن من 4 أرقام' : 'Fast terminal access via 4-digit code')
+                                ? (language === 'ar' ? 'أدخل الرمز المكوّن من 6 أرقام' : 'Fast terminal access via 6-digit code')
                                 : (language === 'ar' ? 'مرحباً بعودتك! يرجى تسجيل الدخول' : 'Welcome back! Please enter your details')}
                         </p>
                     </div>

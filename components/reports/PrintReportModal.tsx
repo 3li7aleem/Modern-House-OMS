@@ -4,7 +4,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import { FileText } from 'lucide-react';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
 
-export type ReportType = 'sales' | 'inventory' | 'finance' | 'staff';
+export type ReportType = 'sales' | 'inventory' | 'stock_movement' | 'finance' | 'staff';
 
 interface PrintReportModalProps {
   isOpen: boolean;

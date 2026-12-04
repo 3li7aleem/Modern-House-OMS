@@ -12,17 +12,17 @@ import {
   Download, Users, Package, TrendingUp, Calendar, 
   ArrowUpRight, ArrowDownRight, Award, DollarSign, Printer,
   Layers, ShoppingBag, Wallet, FileText, CheckCircle2, 
-  AlertCircle, ChevronRight, X, Percent, BarChart3
+  AlertCircle, ChevronRight, X, Percent, BarChart3, ArrowLeftRight, Search
 } from 'lucide-react';
 import PrintReportModal from '../components/reports/PrintReportModal';
 
 const PALETTE = ['#4f46e5', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899'];
 
-type ReportTab = 'sales' | 'inventory' | 'finance' | 'staff';
+type ReportTab = 'sales' | 'inventory' | 'stock_movement' | 'finance' | 'staff';
 type TimeframeFilter = 'today' | 'week' | 'month' | 'last_month' | 'year' | 'all';
 
 const ReportsScreen: React.FC = () => {
-  const { orders, products, employees, expenses, customers } = useAppContext();
+  const { orders, products, employees, expenses, customers, purchaseOrders } = useAppContext();
   const { t, formatCurrency, formatNumber, formatDate, language } = useTranslation();
   const { logoUrl, footerText } = useSettings();
   const { theme } = useTheme();
@@ -34,6 +34,8 @@ const ReportsScreen: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<ReportTab>('sales');
   const [timeframe, setTimeframe] = useState<TimeframeFilter>('all');
+  const [movementDirectionFilter, setMovementDirectionFilter] = useState<'all' | 'in' | 'out'>('all');
+  const [movementSearch, setMovementSearch] = useState('');
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const printIframeRef = useRef<HTMLIFrameElement>(null);
 
@@ -82,6 +84,106 @@ const ReportsScreen: React.FC = () => {
   const filteredExpenses = useMemo(() => {
     return expenses.filter(e => isDateWithinTimeframe(e.date));
   }, [expenses, timeframe]);
+
+  // --- Stock Movement Ledger (Sales Out, Purchase Orders In, Cancelled Returns In) ---
+  const stockMovements = useMemo(() => {
+    type MovementRow = {
+      id: string;
+      date: string;
+      reference: string;
+      productId: string;
+      productName: string;
+      sku: string;
+      category: string;
+      direction: 'in' | 'out';
+      typeLabelAr: string;
+      typeLabelEn: string;
+      quantity: number;
+      unitValue: number;
+      currentStock: number;
+      source: string;
+    };
+    const rows: MovementRow[] = [];
+
+    // 1. Purchase Orders Received / Partial -> Stock IN (+)
+    (purchaseOrders || []).forEach(po => {
+      if (po.status !== 'Received' && po.status !== 'Partial') return;
+      if (!isDateWithinTimeframe(po.date)) return;
+      (po.items || []).forEach((it, idx) => {
+        const prod = products.find(p => p.id === it.productId || (it.productId && p.sku === it.productId));
+        rows.push({
+          id: `po_${po.id}_${idx}`,
+          date: po.date || '',
+          reference: po.poNumber || po.id,
+          productId: it.productId,
+          productName: prod?.name || (isRtl ? 'صنف' : 'Item'),
+          sku: prod?.sku || '',
+          category: prod?.category || '',
+          direction: 'in',
+          typeLabelAr: 'وارد أمر شراء',
+          typeLabelEn: 'Purchase Receipt',
+          quantity: Math.abs(Number(it.quantity) || 0),
+          unitValue: Number(it.purchasePrice) || prod?.purchasePrice || 0,
+          currentStock: Number(prod?.stock) || 0,
+          source: isRtl ? 'مشتريات' : 'Purchase Order',
+        });
+      });
+    });
+
+    // 2. Orders -> Stock OUT (-) or Cancelled Return (+)
+    filteredOrders.forEach(o => {
+      const isOnline = o.source === 'Online Store' || o.employeeId === 'online_store';
+      // Skip unapproved online store orders where stock has not been deducted yet
+      if (isOnline && o.status === 'Pending' && !o.stockDeducted) return;
+      const isCancelled = o.status === 'Cancelled';
+      const channelLabel = isOnline
+        ? (isRtl ? 'المتجر الإلكتروني' : 'Online Store')
+        : o.source === 'POS'
+          ? (isRtl ? 'نقطة البيع POS' : 'POS')
+          : (isRtl ? 'المبيعات / المعرض' : 'Showroom');
+
+      (o.items || []).forEach((it, idx) => {
+        const prod = products.find(p => p.id === it.productId || (it.productId && p.sku === it.productId));
+        rows.push({
+          id: `ord_${o.id}_${idx}`,
+          date: o.date || '',
+          reference: o.orderNumber || o.id,
+          productId: it.productId,
+          productName: it.name || prod?.name || (isRtl ? 'صنف' : 'Item'),
+          sku: prod?.sku || '',
+          category: prod?.category || '',
+          direction: isCancelled ? 'in' : 'out',
+          typeLabelAr: isCancelled ? 'مرتجع إلغاء فاتورة' : 'صرف مبيعات',
+          typeLabelEn: isCancelled ? 'Void/Cancel Return' : 'Sales Out',
+          quantity: Math.abs(Number(it.quantity) || 0),
+          unitValue: Number(it.price) || prod?.salePrice || 0,
+          currentStock: Number(prod?.stock) || 0,
+          source: channelLabel,
+        });
+      });
+    });
+
+    const q = movementSearch.trim().toLowerCase();
+    return rows
+      .filter(r => {
+        if (movementDirectionFilter !== 'all' && r.direction !== movementDirectionFilter) return false;
+        if (!q) return true;
+        return (
+          r.productName.toLowerCase().includes(q) ||
+          r.sku.toLowerCase().includes(q) ||
+          r.reference.toLowerCase().includes(q) ||
+          r.category.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }, [purchaseOrders, filteredOrders, products, timeframe, movementDirectionFilter, movementSearch, isRtl]);
+
+  const movementSummary = useMemo(() => {
+    const totalIn = stockMovements.filter(m => m.direction === 'in').reduce((s, m) => s + m.quantity, 0);
+    const totalOut = stockMovements.filter(m => m.direction === 'out').reduce((s, m) => s + m.quantity, 0);
+    const currentTotalStock = products.reduce((s, p) => s + (Number(p.stock) || 0), 0);
+    return { totalIn, totalOut, netChange: totalIn - totalOut, currentTotalStock, count: stockMovements.length };
+  }, [stockMovements, products]);
 
   // --- Sales Metrics Calculation ---
   const salesMetrics = useMemo(() => {
@@ -351,6 +453,19 @@ const ReportsScreen: React.FC = () => {
         (p.stock || 0) * (p.purchasePrice || 0),
         (p.stock || 0) * (p.salePrice || 0)
       ]);
+    } else if (activeTab === 'stock_movement') {
+      filename = `stock_movement_${timeframe}_${todayStr}.csv`;
+      headers = ['Date', 'Reference', 'Product', 'SKU', 'Type', 'Quantity', 'Current Stock', 'Channel'];
+      rows = stockMovements.map(m => [
+        m.date || '-',
+        m.reference,
+        m.productName,
+        m.sku || '-',
+        isRtl ? m.typeLabelAr : m.typeLabelEn,
+        `${m.direction === 'in' ? '+' : '-'}${m.quantity}`,
+        m.currentStock,
+        m.source
+      ]);
     } else if (activeTab === 'finance') {
       filename = `pl_statement_${timeframe}_${todayStr}.csv`;
       headers = ['Category / Item', 'Amount (BHD)', 'Percentage'];
@@ -474,6 +589,35 @@ const ReportsScreen: React.FC = () => {
           formatCurrency(totalCost)
         ]
       };
+    } else if (activeTab === 'stock_movement') {
+      return {
+        title: isRtl ? 'تقرير حركة المخزون (وارد / صادر)' : 'Stock Movement Report (In / Out)',
+        periodLabel,
+        summaryCards: [
+          { label: isRtl ? 'إجمالي الوارد (+)' : 'Total Stock In (+)', value: `+${formatNumber(movementSummary.totalIn)}` },
+          { label: isRtl ? 'إجمالي الصادر (-)' : 'Total Stock Out (-)', value: `-${formatNumber(movementSummary.totalOut)}` },
+          { label: isRtl ? 'صافي الحركة' : 'Net Movement', value: `${movementSummary.netChange >= 0 ? '+' : ''}${formatNumber(movementSummary.netChange)}` },
+          { label: isRtl ? 'إجمالي الرصيد الحالي' : 'Current Stock Balance', value: formatNumber(movementSummary.currentTotalStock) }
+        ],
+        tableHeaders: [
+          isRtl ? 'التاريخ' : 'Date',
+          isRtl ? 'المرجع' : 'Reference',
+          isRtl ? 'المنتج' : 'Product',
+          isRtl ? 'نوع الحركة' : 'Movement Type',
+          isRtl ? 'الكمية' : 'Qty',
+          isRtl ? 'الرصيد الحالي' : 'Current Stock',
+          isRtl ? 'القناة' : 'Channel'
+        ],
+        tableRows: stockMovements.map(m => [
+          m.date ? formatDate(m.date) : '-',
+          m.reference,
+          `${m.productName}${m.sku ? ` (${m.sku})` : ''}`,
+          isRtl ? m.typeLabelAr : m.typeLabelEn,
+          `${m.direction === 'in' ? '+' : '-'}${m.quantity}`,
+          m.currentStock,
+          m.source
+        ])
+      };
     } else if (activeTab === 'finance') {
       return {
         title: isRtl ? 'تقرير قائمة الدخل والأرباح (P&L)' : 'Profit & Loss Statement (P&L)',
@@ -528,7 +672,7 @@ const ReportsScreen: React.FC = () => {
         ])
       };
     }
-  }, [activeTab, timeframe, filteredOrders, products, financeMetrics, staffMetrics, salesMetrics, customers, formatCurrency, formatNumber, formatPercent, formatDate, isRtl]);
+  }, [activeTab, timeframe, filteredOrders, products, financeMetrics, staffMetrics, salesMetrics, customers, stockMovements, movementSummary, formatCurrency, formatNumber, formatPercent, formatDate, isRtl]);
 
   // Safe In-Page Print Trigger -> Opens Report Print Preview Modal
   const handlePrint = () => {
@@ -594,6 +738,7 @@ const ReportsScreen: React.FC = () => {
           {[
             { id: 'sales', label: isRtl ? 'المبيعات والإيرادات' : 'Sales & Revenue', icon: ShoppingBag },
             { id: 'inventory', label: isRtl ? 'تقييم المخزون' : 'Inventory Valuation', icon: Package },
+            { id: 'stock_movement', label: isRtl ? 'حركة المخزون' : 'Stock Movement', icon: ArrowLeftRight },
             { id: 'finance', label: isRtl ? 'قائمة الدخل والأرباح' : 'Profit & Loss (P&L)', icon: Wallet },
             { id: 'staff', label: isRtl ? 'أداء فريق المبيعات' : 'Staff Performance', icon: Users },
           ].map(tab => {
@@ -1101,6 +1246,127 @@ const ReportsScreen: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* STOCK MOVEMENT REPORT TAB */}
+      {activeTab === 'stock_movement' && (
+        <div className="space-y-6">
+          {/* KPI Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-slate-800/80 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'إجمالي الوارد (+)' : 'Total Stock In (+)'}</p>
+              <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1 tabular-nums">+{formatNumber(movementSummary.totalIn)}</p>
+              <p className="text-[11px] text-slate-400 mt-1">{isRtl ? 'مشتريات ومرتجعات' : 'Purchases & Returns'}</p>
+            </div>
+            <div className="bg-white dark:bg-slate-800/80 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'إجمالي الصادر (-)' : 'Total Stock Out (-)'}</p>
+              <p className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1 tabular-nums">-{formatNumber(movementSummary.totalOut)}</p>
+              <p className="text-[11px] text-slate-400 mt-1">{isRtl ? 'فواتير المبيعات والمتجر' : 'Sales & Storefront Orders'}</p>
+            </div>
+            <div className="bg-white dark:bg-slate-800/80 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'صافي الحركة' : 'Net Movement'}</p>
+              <p className={`text-2xl font-black mt-1 tabular-nums ${movementSummary.netChange >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                {movementSummary.netChange >= 0 ? '+' : ''}{formatNumber(movementSummary.netChange)}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">{isRtl ? `${formatNumber(movementSummary.count)} عملية حركة` : `${formatNumber(movementSummary.count)} movements`}</p>
+            </div>
+            <div className="bg-white dark:bg-slate-800/80 rounded-2xl p-5 border border-slate-200/80 dark:border-slate-700/80 shadow-xs">
+              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">{isRtl ? 'الرصيد الإجمالي الحالي' : 'Current Total Stock'}</p>
+              <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">{formatNumber(movementSummary.currentTotalStock)}</p>
+              <p className="text-[11px] text-slate-400 mt-1">{isRtl ? `${formatNumber(products.length)} صنف مسجّل` : `${formatNumber(products.length)} products`}</p>
+            </div>
+          </div>
+
+          {/* Search & Direction Filter */}
+          <div className="bg-white dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 shadow-xs overflow-hidden">
+            <div className="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-700/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  {isRtl ? 'سجل حركات المخزون التفصيلي' : 'Detailed Stock Movement Ledger'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {isRtl ? 'يعرض جميع حركات الصرف من المبيعات والمتجر الإلكتروني والوارد من أوامر الشراء والمرتجعات' : 'Tracks all sales deductions, storefront orders, purchase receipts, and cancelled returns'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-slate-400" />
+                  <input
+                    type="text"
+                    value={movementSearch}
+                    onChange={e => setMovementSearch(e.target.value)}
+                    placeholder={isRtl ? 'بحث بالمنتج أو SKU أو رقم الفاتورة...' : 'Search product, SKU, ref...'}
+                    className="pl-8 pr-3 rtl:pl-3 rtl:pr-8 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs outline-none focus:ring-2 focus:ring-primary/40 sm:w-56"
+                  />
+                </div>
+                <div className="flex bg-slate-100 dark:bg-slate-900 p-1 rounded-xl text-xs font-bold">
+                  {([
+                    { id: 'all', label: isRtl ? 'الكل' : 'All' },
+                    { id: 'in', label: isRtl ? 'وارد (+)' : 'In (+)' },
+                    { id: 'out', label: isRtl ? 'صادر (-)' : 'Out (-)' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setMovementDirectionFilter(opt.id)}
+                      className={`px-3 py-1 rounded-lg transition ${movementDirectionFilter === opt.id ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {stockMovements.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-500">
+                {isRtl ? 'لا توجد حركات مخزون في هذه الفترة.' : 'No stock movements in this timeframe.'}
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs sm:text-sm">
+                  <thead className="bg-slate-50 dark:bg-slate-900/60 text-slate-500 dark:text-slate-400 font-bold text-xs">
+                    <tr>
+                      <th className="px-4 py-3 text-start">{isRtl ? 'التاريخ' : 'Date'}</th>
+                      <th className="px-4 py-3 text-start">{isRtl ? 'المرجع' : 'Ref'}</th>
+                      <th className="px-4 py-3 text-start">{isRtl ? 'المنتج' : 'Product'}</th>
+                      <th className="px-4 py-3 text-center">{isRtl ? 'نوع الحركة' : 'Type'}</th>
+                      <th className="px-4 py-3 text-center">{isRtl ? 'الكمية' : 'Qty'}</th>
+                      <th className="px-4 py-3 text-center">{isRtl ? 'الرصيد الحالي' : 'Current Stock'}</th>
+                      <th className="px-4 py-3 text-start">{isRtl ? 'القناة' : 'Channel'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {stockMovements.slice(0, 150).map(m => (
+                      <tr key={m.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-700/40 transition">
+                        <td className="px-4 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400 text-xs">{m.date ? formatDate(m.date) : '-'}</td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono font-bold text-xs text-primary">{m.reference}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900 dark:text-white">{m.productName}</div>
+                          {m.sku && <div className="text-[11px] font-mono text-slate-400">{m.sku}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            m.direction === 'in'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                          }`}>
+                            {isRtl ? m.typeLabelAr : m.typeLabelEn}
+                          </span>
+                        </td>
+                        <td className={`px-4 py-3 text-center font-black tabular-nums ${m.direction === 'in' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                          {m.direction === 'in' ? '+' : '-'}{formatNumber(m.quantity)}
+                        </td>
+                        <td className="px-4 py-3 text-center font-bold tabular-nums text-slate-700 dark:text-slate-200">{formatNumber(m.currentStock)}</td>
+                        <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{m.source}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}

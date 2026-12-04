@@ -107,8 +107,14 @@ const Header: React.FC = () => {
     });
     
     orders.forEach(o => {
-      if (o.id.toLowerCase().includes(query) || (o.orderNumber && o.orderNumber.toLowerCase().includes(query))) {
-        results.push({ type: 'order', id: o.id, label: `Order #${o.orderNumber || o.id.substring(0, 8)}`, sublabel: `Total: ${o.totalAmount} BHD` });
+      if (o.id.toLowerCase().includes(query) || (o.orderNumber && o.orderNumber.toLowerCase().includes(query)) || (o.customerName && o.customerName.toLowerCase().includes(query))) {
+        const orderTotal = Number(o.total ?? (o as any).totalAmount ?? 0);
+        results.push({
+          type: 'order',
+          id: o.id,
+          label: `${language === 'ar' ? 'طلب' : 'Order'} #${o.orderNumber || o.id.substring(0, 8)}`,
+          sublabel: `${language === 'ar' ? 'الإجمالي' : 'Total'}: ${orderTotal.toFixed(2)} ${language === 'ar' ? 'د.ب' : 'BHD'}`
+        });
       }
     });
     
