@@ -53,19 +53,22 @@ const MobileSidebar: React.FC<MobileSidebarProps> = ({ isMobileMenuOpen, toggleM
     <>
       {/* Backdrop */}
       <div 
-        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] md:hidden transition-opacity duration-300 ${
-          isMobileMenuOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        className={`fixed inset-0 bg-black/60 backdrop-blur-sm z-[90] md:hidden transition-opacity duration-300 ${
+          isMobileMenuOpen ? 'opacity-100 visible pointer-events-auto' : 'opacity-0 invisible pointer-events-none'
         }`}
         onClick={toggleMobileMenu}
-        aria-hidden="true"
+        aria-hidden={!isMobileMenuOpen}
       />
 
       {/* Drawer Panel */}
       <div 
-        className={`fixed inset-y-0 ${isRtl ? 'right-0' : 'left-0'} flex flex-col w-[85%] max-w-sm h-full bg-white dark:bg-slate-900 shadow-2xl z-[70] transition-transform duration-300 ease-in-out md:hidden ${
+        role="dialog"
+        aria-modal="true"
+        aria-label={isRtl ? 'القائمة الجانبية' : 'Navigation Menu'}
+        className={`fixed inset-y-0 ${isRtl ? 'right-0' : 'left-0'} flex flex-col w-[85%] max-w-sm h-[100dvh] bg-white dark:bg-slate-900 shadow-2xl z-[95] transition-transform duration-300 ease-in-out md:hidden ${
           isMobileMenuOpen 
-            ? 'translate-x-0' 
-            : (isRtl ? 'translate-x-full' : '-translate-x-full')
+            ? 'translate-x-0 visible pointer-events-auto'
+            : (isRtl ? 'translate-x-full invisible pointer-events-none' : '-translate-x-full invisible pointer-events-none')
         }`}
         style={{
           paddingTop: 'env(safe-area-inset-top, 0px)',
@@ -101,27 +104,30 @@ const MobileSidebar: React.FC<MobileSidebarProps> = ({ isMobileMenuOpen, toggleM
           </div>
 
           <button 
+            type="button"
             onClick={toggleMobileMenu}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex-shrink-0"
             aria-label="Close menu"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Quick Toolbar (Theme, Lang, Website) */}
-        <div className="grid grid-cols-3 gap-2 p-3 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
+        {/* Quick Toolbar (Theme, Lang) */}
+        <div className="grid grid-cols-2 gap-2 p-3 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800">
           <button
+            type="button"
             onClick={changeLanguage}
-            className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs border border-slate-200/50 dark:border-slate-700 hover:bg-slate-50 transition"
+            className="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs border border-slate-200/50 dark:border-slate-700 hover:bg-slate-50 transition"
           >
             <Languages className="w-4 h-4 text-primary" />
             <span>{language === 'ar' ? 'English' : 'عربي'}</span>
           </button>
 
           <button
+            type="button"
             onClick={toggleTheme}
-            className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs border border-slate-200/50 dark:border-slate-700 hover:bg-slate-50 transition"
+            className="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-xs border border-slate-200/50 dark:border-slate-700 hover:bg-slate-50 transition"
           >
             {theme === 'light' ? (
               <>
@@ -155,12 +161,13 @@ const MobileSidebar: React.FC<MobileSidebarProps> = ({ isMobileMenuOpen, toggleM
                     const isActive = activeScreen === item.screen;
                     return (
                       <button
+                        type="button"
                         key={item.screen}
                         onClick={() => {
                           setActiveScreen(item.screen);
                           toggleMobileMenu();
                         }}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 text-start transition-all duration-150 rounded-xl group ${
+                        className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 text-start transition-all duration-150 rounded-xl group ${
                           isActive 
                             ? 'bg-primary text-white dark:bg-amber-500 dark:text-slate-950 shadow-xs font-extrabold' 
                             : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/80 font-bold'
@@ -188,21 +195,23 @@ const MobileSidebar: React.FC<MobileSidebarProps> = ({ isMobileMenuOpen, toggleM
         <div className="p-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2 bg-slate-50/50 dark:bg-slate-900/50 flex-shrink-0">
           <div className="grid grid-cols-2 gap-2">
             <button
+              type="button"
               onClick={() => {
                 localStorage.removeItem('oms_pin_session_uid');
                 window.location.reload();
               }}
-              className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-bold transition"
+              className="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-bold transition"
             >
               <Lock className="w-3.5 h-3.5" />
               <span>{language === 'ar' ? 'قفل PIN' : 'Lock PIN'}</span>
             </button>
             <button
+              type="button"
               onClick={() => {
                 toggleMobileMenu();
                 logout();
               }}
-              className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition"
+              className="min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>{t('auth.logout') || 'Logout'}</span>
@@ -221,7 +230,7 @@ const MobileSidebar: React.FC<MobileSidebarProps> = ({ isMobileMenuOpen, toggleM
                 target="_blank"
                 rel="noopener noreferrer"
                 dir="ltr"
-                className="font-mono hover:text-primary dark:hover:text-amber-400 underline-offset-2 hover:underline"
+            className="inline-flex min-h-[44px] items-center justify-center px-2 text-sm font-mono hover:text-primary dark:hover:text-amber-400 underline-offset-2 hover:underline"
               >
                 {DEVELOPER_INFO.phone}
               </a>

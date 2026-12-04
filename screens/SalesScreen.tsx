@@ -29,6 +29,8 @@ import {
   ArrowUpDown,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  MoreVertical,
   RotateCcw,
   Plus,
 } from 'lucide-react';
@@ -73,6 +75,7 @@ const OrdersScreen: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [whatsAppToast, setWhatsAppToast] = useState<string>('');
   const [readyPromptOrder, setReadyPromptOrder] = useState<Order | null>(null);
+  const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
 
   React.useEffect(() => {
     if (navigationFilter?.screen === 'orders' && navigationFilter.filter) {
@@ -513,7 +516,7 @@ const OrdersScreen: React.FC = () => {
   }, [filteredOrders, statusFilter, dateFilter, paymentFilter, searchQuery, customers, formatCurrency, formatNumber, formatDate, isAr]);
 
   return (
-    <div className="space-y-6 pb-8">
+    <div className="mobile-tap-targets space-y-6 pb-8">
       {/* Page Header & Actions */}
       <div className="flex flex-col gap-4 lg:flex-row lg:justify-between lg:items-center">
         <div>
@@ -535,7 +538,65 @@ const OrdersScreen: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Mobile Compact Actions Row: keeps KPI stats visible above the fold */}
+        <div className="flex sm:hidden items-center gap-2 relative">
+          <button
+            type="button"
+            onClick={handleOpenNewOrderModal}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-primary text-white rounded-xl hover:bg-primary-hover active:scale-95 transition text-xs font-bold shadow-md shadow-primary/20 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('orders.new_order_button')}</span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMobileActionsOpen(prev => !prev)}
+              aria-expanded={isMobileActionsOpen}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-sm text-xs"
+            >
+              <MoreVertical className="w-4 h-4" />
+              <span>{isAr ? 'إجراءات' : 'Actions'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isMobileActionsOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isMobileActionsOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setIsMobileActionsOpen(false)} />
+                <div className="absolute end-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-40 p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); setIsSalesReportOpen(true); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 rounded-xl text-start"
+                  >
+                    <FileText className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'تقرير المبيعات (PDF)' : 'Sales Report (PDF)'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); setIsSalesReportOpen(true); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-start"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'طباعة التقرير' : 'Print Report'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); exportToExcel(); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl text-start"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{t('orders.export_button') || 'Export Orders'}</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop & Tablet Inline Actions */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setIsSalesReportOpen(true)}

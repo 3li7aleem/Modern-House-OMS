@@ -280,7 +280,7 @@ const DashboardScreen: React.FC = () => {
   }, [isAr]);
 
   return (
-    <div className="space-y-6 md:space-y-8 animate-fade-in" dir={isAr ? 'rtl' : 'ltr'}>
+    <div className="mobile-tap-targets space-y-6 md:space-y-8 animate-fade-in" dir={isAr ? 'rtl' : 'ltr'}>
       
       {/* ============================================================== */}
       {/* 1. OPERATIONAL HEADER & FAST ACTIONS                           */}
@@ -544,7 +544,7 @@ const DashboardScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveScreen('orders')}
-              className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
+              className="min-h-[44px] px-2 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
             >
               <span>{isAr ? 'عرض الكل' : 'View All'}</span>
               <ChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />
@@ -556,7 +556,89 @@ const DashboardScreen: React.FC = () => {
               {isAr ? 'لا توجد عمليات مسجلة حتى الآن.' : 'No recent operations recorded.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Mobile Card View (< md): Full visibility of Amount ("المبلغ") & all fields with zero horizontal clipping */}
+              <div className="md:hidden space-y-2.5">
+                {recentOperations.map((op) => (
+                  <div
+                    key={`m-${op.type}-${op.id}`}
+                    className="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/30 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-xs font-black text-slate-900 dark:text-white truncate">
+                          {op.orderNumber}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                          op.type === 'order'
+                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                            : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                        }`}>
+                          {op.type === 'order' ? (isAr ? 'فاتورة' : 'Order') : (isAr ? 'عرض سعر' : 'Quote')}
+                        </span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                        op.status === 'Delivered' || op.status === 'Completed' || op.status === 'Accepted'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : op.status === 'Pending' || op.status === 'Sent' || op.status === 'Draft'
+                          ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                      }`}>
+                        {translateStatusLabel(op.status, isAr)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{op.customerName}</div>
+                        <div className="text-[11px] text-slate-400">{formatDate(op.date)}</div>
+                      </div>
+                      <div className="text-end shrink-0">
+                        <div className="text-[10px] font-bold text-slate-400">{isAr ? 'المبلغ' : 'Amount'}</div>
+                        <div className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                          {formatCurrency(op.amount)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end gap-1 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/60">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (op.type === 'order') setOrderToPrint(op.raw as Order);
+                          else setQuotationToPrint(op.raw as Quotation);
+                        }}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition"
+                        aria-label={isAr ? 'طباعة / PDF' : 'Print / PDF'}
+                      >
+                        <Printer className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleQuickWhatsApp(op)}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition"
+                        aria-label={isAr ? 'إرسال عبر واتساب' : 'Send via WhatsApp'}
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedItemId(op.id);
+                          setActiveScreen(op.type === 'order' ? 'orders' : 'quotations');
+                        }}
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:text-amber-600 hover:bg-slate-200/70 dark:hover:bg-slate-700 transition"
+                        aria-label={isAr ? 'فتح التفاصيل' : 'Open details'}
+                      >
+                        <ArrowUpRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop & Tablet Table View */}
+              <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-start text-xs">
                 <thead>
                   <tr className="text-slate-400 border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -648,6 +730,7 @@ const DashboardScreen: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
 

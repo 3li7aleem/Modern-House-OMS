@@ -33,7 +33,7 @@ const ALL_CANDIDATES: NavActionCandidate[] = [
 ];
 
 const BottomNav: React.FC = () => {
-  const { activeScreen, setActiveScreen, toggleMobileMenu, currentUser } = useAppContext();
+  const { activeScreen, setActiveScreen, isMobileMenuOpen, toggleMobileMenu, currentUser } = useAppContext();
   const { t, language } = useTranslation();
 
   const userPermissions = currentUser?.permissions || [];
@@ -48,16 +48,17 @@ const BottomNav: React.FC = () => {
         paddingBottom: 'env(safe-area-inset-bottom, 0px)'
       }}
     >
-      <div className="flex items-center justify-around h-16 px-1">
+      <div className="flex items-center justify-around min-h-[60px] px-1">
         {permittedActions.map((item) => {
           const isActive = activeScreen === item.id;
           const Icon = item.icon;
           
           return (
             <button
+              type="button"
               key={item.id}
               onClick={() => setActiveScreen(item.id)}
-              className="flex flex-col items-center justify-center flex-1 py-1 transition-all group relative active:scale-95 touch-manipulation"
+              className="min-h-[48px] min-w-[44px] flex flex-col items-center justify-center flex-1 py-1 transition-all group relative active:scale-95 touch-manipulation"
             >
               <div className={`p-1.5 rounded-xl transition-all duration-300 ${
                 isActive 
@@ -67,7 +68,7 @@ const BottomNav: React.FC = () => {
                 <Icon className={`w-5 h-5 ${isActive ? 'stroke-[2.5px]' : 'stroke-[2px]'}`} />
               </div>
               <span className={`text-[10px] mt-0.5 font-bold transition-all duration-300 truncate max-w-[64px] ${
-                isActive ? 'text-primary opacity-100 font-extrabold' : 'text-slate-400 opacity-70'
+                isActive ? 'text-primary opacity-100 font-extrabold' : 'text-slate-500 dark:text-slate-400'
               }`}>
                 {t(item.labelKey)}
               </span>
@@ -85,14 +86,20 @@ const BottomNav: React.FC = () => {
         
         {/* Menu / More button to trigger the mobile sidebar drawer */}
         <button
+          type="button"
           onClick={toggleMobileMenu}
-          className="flex flex-col items-center justify-center flex-1 py-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 active:scale-95 transition touch-manipulation"
-          aria-label="Open Full Navigation Menu"
+          aria-expanded={isMobileMenuOpen}
+          className={`min-h-[48px] min-w-[44px] flex flex-col items-center justify-center flex-1 py-1 active:scale-95 transition touch-manipulation ${
+            isMobileMenuOpen
+              ? 'text-primary font-extrabold'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+          }`}
+          aria-label={language === 'ar' ? 'فتح القائمة الجانبية' : 'Open Full Navigation Menu'}
         >
-          <div className="p-1.5 rounded-xl">
+          <div className={`p-1.5 rounded-xl ${isMobileMenuOpen ? 'bg-primary/10 text-primary' : ''}`}>
             <Menu className="w-5 h-5 stroke-[2px]" />
           </div>
-          <span className="text-[10px] mt-0.5 font-bold opacity-70">
+          <span className="text-[10px] mt-0.5 font-bold">
             {language === 'ar' ? 'القائمة' : 'Menu'}
           </span>
         </button>

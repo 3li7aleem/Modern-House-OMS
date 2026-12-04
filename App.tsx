@@ -1,31 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { Analytics } from '@vercel/analytics/react';
 import Sidebar from './components/layout/Sidebar';
 import Header from './components/layout/Header';
 import MobileSidebar from './components/layout/MobileSidebar';
 import BottomNav from './components/layout/BottomNav';
-import DashboardScreen from './screens/DashboardScreen';
-import PosScreen from './screens/PosScreen';
-import OrdersScreen from './screens/SalesScreen';
-import InventoryScreen from './screens/InventoryScreen';
-import FinanceScreen from './screens/FinanceScreen';
-import CustomersScreen from './screens/CustomersScreen';
-import SuppliersScreen from './screens/SuppliersScreen';
-import DeliveryScreen from './screens/DeliveriesScreen';
-import UsersScreen from './screens/UsersScreen';
-import PurchaseOrdersScreen from './screens/PurchaseOrdersScreen';
-import MaintenanceScreen from './screens/MaintenanceScreen';
-import AuthScreen from './screens/AuthScreen';
-import WebsiteScreen from './screens/WebsiteScreen';
-import { PublicInvoiceScreen } from './components/public/PublicInvoiceScreen';
-import { PublicTrackingScreen } from './components/public/PublicTrackingScreen';
 import { isStorefrontSurface, OMS_ORIGIN, VERCEL_FALLBACK_ORIGIN } from './lib/surfaceMode';
-import RequestsScreen from './screens/RequestsScreen';
-import SettingsScreen from './screens/SettingsScreen';
-import ReportsScreen from './screens/ReportsScreen';
-import MarketingScreen from './screens/MarketingScreen';
-import { QuotationsScreen } from './screens/QuotationsScreen';
-import SetupWizardModal from './components/setup/SetupWizardModal';
 import { APP_VERSION, isNewerVersion } from './lib/appVersion';
 import { useAppContext } from './contexts/AppContext';
 import { useTranslation } from './contexts/LanguageContext';
@@ -34,10 +13,70 @@ import { Bell, X, Download } from 'lucide-react';
 import { motion } from 'motion/react';
 import { DEFAULT_VOICE_CONFIG, loadVoiceConfig, playLogoutSound, playVoiceSound } from './lib/voiceGreeting';
 
-const LoadingSpinner: React.FC = () => (
-  <div className="flex flex-col items-center justify-center h-screen bg-background dark:bg-dark-background">
-    <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-    <p className="mt-4 text-text-primary dark:text-dark-text-primary">Loading Data...</p>
+// Lazy-loaded screens so the initial bundle stays small and fast on mobile 4G
+const DashboardScreen = lazy(() => import('./screens/DashboardScreen'));
+const PosScreen = lazy(() => import('./screens/PosScreen'));
+const OrdersScreen = lazy(() => import('./screens/SalesScreen'));
+const InventoryScreen = lazy(() => import('./screens/InventoryScreen'));
+const FinanceScreen = lazy(() => import('./screens/FinanceScreen'));
+const CustomersScreen = lazy(() => import('./screens/CustomersScreen'));
+const SuppliersScreen = lazy(() => import('./screens/SuppliersScreen'));
+const DeliveryScreen = lazy(() => import('./screens/DeliveriesScreen'));
+const UsersScreen = lazy(() => import('./screens/UsersScreen'));
+const PurchaseOrdersScreen = lazy(() => import('./screens/PurchaseOrdersScreen'));
+const MaintenanceScreen = lazy(() => import('./screens/MaintenanceScreen'));
+const AuthScreen = lazy(() => import('./screens/AuthScreen'));
+const WebsiteScreen = lazy(() => import('./screens/WebsiteScreen'));
+const PublicInvoiceScreen = lazy(() => import('./components/public/PublicInvoiceScreen').then(m => ({ default: m.PublicInvoiceScreen })));
+const PublicTrackingScreen = lazy(() => import('./components/public/PublicTrackingScreen').then(m => ({ default: m.PublicTrackingScreen })));
+const RequestsScreen = lazy(() => import('./screens/RequestsScreen'));
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen'));
+const ReportsScreen = lazy(() => import('./screens/ReportsScreen'));
+const MarketingScreen = lazy(() => import('./screens/MarketingScreen'));
+const QuotationsScreen = lazy(() => import('./screens/QuotationsScreen').then(m => ({ default: m.QuotationsScreen })));
+const SetupWizardModal = lazy(() => import('./components/setup/SetupWizardModal'));
+
+const ScreenSkeleton: React.FC = () => (
+  <div className="space-y-4 animate-pulse p-1" aria-busy="true">
+    <div className="h-9 w-48 rounded-xl bg-slate-200 dark:bg-slate-800" />
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="h-24 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80" />
+      ))}
+    </div>
+    <div className="h-64 rounded-2xl bg-slate-200/70 dark:bg-slate-800/70" />
+  </div>
+);
+
+const AppShellSkeleton: React.FC = () => (
+  <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950 flex flex-col">
+    <div className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-4 flex items-center justify-between">
+      <div className="h-6 w-36 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+      <div className="flex items-center gap-2">
+        <div className="h-9 w-9 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+        <div className="h-9 w-9 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+      </div>
+    </div>
+    <div className="flex-1 p-4 max-w-6xl w-full mx-auto">
+      <ScreenSkeleton />
+    </div>
+  </div>
+);
+
+const StorefrontSkeleton: React.FC = () => (
+  <div className="min-h-[100dvh] bg-slate-50 dark:bg-slate-950">
+    <div className="h-16 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-4 flex items-center justify-between">
+      <div className="h-7 w-40 rounded-lg bg-slate-200 dark:bg-slate-800 animate-pulse" />
+      <div className="h-9 w-20 rounded-xl bg-slate-200 dark:bg-slate-800 animate-pulse" />
+    </div>
+    <div className="max-w-7xl mx-auto p-4 space-y-6 animate-pulse">
+      <div className="h-44 sm:h-64 rounded-3xl bg-slate-200 dark:bg-slate-800" />
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="h-64 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80" />
+        ))}
+      </div>
+    </div>
   </div>
 );
 
@@ -220,11 +259,27 @@ const App: React.FC = () => {
   }, [currentUser, activeScreen, setActiveScreen]);
 
   if (setupRequired) {
-    return <SetupWizardModal onComplete={() => setSetupRequired(false)} />;
+    return (
+      <Suspense fallback={<AppShellSkeleton />}>
+        <SetupWizardModal onComplete={() => setSetupRequired(false)} />
+      </Suspense>
+    );
+  }
+
+  // Public Storefront renders immediately with skeletons while products load (no blocking spinner)
+  if (isStorefrontSurface()) {
+    return (
+      <>
+        <Suspense fallback={<StorefrontSkeleton />}>
+          <WebsiteScreen />
+        </Suspense>
+        {!window.omsDesktop && <Analytics />}
+      </>
+    );
   }
 
   if (isLoading || !hasCheckedSession) {
-    return <LoadingSpinner />;
+    return <AppShellSkeleton />;
   }
 
   // Public Invoice View on Vercel without requiring authentication
@@ -238,7 +293,11 @@ const App: React.FC = () => {
     window.location.hash.includes('verify')
   );
   if (isInvoiceRoute) {
-    return <PublicInvoiceScreen />;
+    return (
+      <Suspense fallback={<AppShellSkeleton />}>
+        <PublicInvoiceScreen />
+      </Suspense>
+    );
   }
 
   // Public Order Tracking View on Vercel
@@ -248,23 +307,20 @@ const App: React.FC = () => {
     window.location.hash.includes('track')
   );
   if (isTrackingRoute) {
-    return <PublicTrackingScreen />;
-  }
-
-  // Public Storefront on primary domain (www.modernhousebh.shop / modernhousebh.shop / ?surface=store)
-  // Desktop app (window.omsDesktop), app.modernhousebh.shop, and vercel.app always enter OMS directly.
-  if (isStorefrontSurface()) {
     return (
-      <>
-        <WebsiteScreen />
-        {!window.omsDesktop && <Analytics />}
-      </>
+      <Suspense fallback={<AppShellSkeleton />}>
+        <PublicTrackingScreen />
+      </Suspense>
     );
   }
 
   // --- Require Login to Access OMS ---
   if (!currentUser) {
-    return <AuthScreen />;
+    return (
+      <Suspense fallback={<AppShellSkeleton />}>
+        <AuthScreen />
+      </Suspense>
+    );
   }
 
   const userPermissions = currentUser.permissions || [];
@@ -284,35 +340,37 @@ const App: React.FC = () => {
         transition={{ duration: 0.2, ease: 'easeOut' }}
         className="w-full min-w-0 h-full"
       >
-        {(() => {
-          switch (screenToRender) {
-            case 'dashboard': return <DashboardScreen />;
-            case 'pos': return <PosScreen />;
-            case 'orders': return <OrdersScreen />;
-            case 'quotations': return <QuotationsScreen />;
-            case 'inventory': return <InventoryScreen />;
-            case 'finance': return <FinanceScreen />;
-            case 'customers': return <CustomersScreen />;
-            case 'suppliers': return <SuppliersScreen />;
-            case 'delivery': return <DeliveryScreen />;
-            case 'requests': return <RequestsScreen />;
-            case 'users': return <UsersScreen />;
-            case 'purchaseOrders': return <PurchaseOrdersScreen />;
-            case 'maintenance': return <MaintenanceScreen />;
-            case 'settings': return <SettingsScreen />;
-            case 'reports': return <ReportsScreen />;
-            case 'marketing': return <MarketingScreen />;
-            default: return <DashboardScreen />;
-          }
-        })()}
+        <Suspense fallback={<ScreenSkeleton />}>
+          {(() => {
+            switch (screenToRender) {
+              case 'dashboard': return <DashboardScreen />;
+              case 'pos': return <PosScreen />;
+              case 'orders': return <OrdersScreen />;
+              case 'quotations': return <QuotationsScreen />;
+              case 'inventory': return <InventoryScreen />;
+              case 'finance': return <FinanceScreen />;
+              case 'customers': return <CustomersScreen />;
+              case 'suppliers': return <SuppliersScreen />;
+              case 'delivery': return <DeliveryScreen />;
+              case 'requests': return <RequestsScreen />;
+              case 'users': return <UsersScreen />;
+              case 'purchaseOrders': return <PurchaseOrdersScreen />;
+              case 'maintenance': return <MaintenanceScreen />;
+              case 'settings': return <SettingsScreen />;
+              case 'reports': return <ReportsScreen />;
+              case 'marketing': return <MarketingScreen />;
+              default: return <DashboardScreen />;
+            }
+          })()}
+        </Suspense>
       </motion.div>
     );
   };
 
   return (
     <>
+      <MobileSidebar isMobileMenuOpen={isMobileMenuOpen} toggleMobileMenu={toggleMobileMenu} />
       <div className="flex h-[100dvh] min-h-[100dvh] text-foreground font-sans relative overflow-hidden">
-        <MobileSidebar isMobileMenuOpen={isMobileMenuOpen} toggleMobileMenu={toggleMobileMenu} />
         <Sidebar />
         <div className="flex-1 flex flex-col overflow-hidden relative min-w-0">
           <Header />

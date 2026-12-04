@@ -212,7 +212,8 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label={isAr ? 'إغلاق السلة' : 'Close cart'}
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -286,21 +287,24 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                       <div className="flex items-center gap-3 min-w-0">
                         <StorageImage
                           src={product.imageUrl || ''}
-                          alt={product.name}
+                          alt={isAr ? ((product as any).nameAr || product.name) : product.name}
                           className="w-12 h-12 rounded-xl object-cover shrink-0 border border-slate-200 dark:border-slate-700"
                         />
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">{product.name}</p>
-                          <p className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
+                        <div className="min-w-0 flex-1">
+                          <p dir="auto" className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-2 break-words leading-snug text-start">
+                            {isAr ? ((product as any).nameAr || product.name) : product.name}
+                          </p>
+                          <p className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">
                             {formatCurrency(product.salePrice)}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleQuantityChange(product.id, quantity - 1)}
-                          className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm cursor-pointer"
+                          aria-label={isAr ? 'إنقاص الكمية' : 'Decrease quantity'}
+                          className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm flex items-center justify-center cursor-pointer"
                         >
                           −
                         </button>
@@ -308,7 +312,8 @@ const RequestCartModal: React.FC<RequestCartModalProps> = ({ cart, onClose, onSu
                         <button
                           type="button"
                           onClick={() => handleQuantityChange(product.id, quantity + 1)}
-                          className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm cursor-pointer"
+                          aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
+                          className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-black text-sm flex items-center justify-center cursor-pointer"
                         >
                           +
                         </button>

@@ -1,5 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useAppContext } from '../contexts/AppContext';
+import { useStoreConfig } from '../contexts/StoreConfigContext';
+import { evaluateCartPricing } from '../lib/pricingEngine';
 import { Product, OrderItem, Order, Customer } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
 import PrintOrderModal from '../components/sales/PrintInvoiceModal';
@@ -84,6 +86,7 @@ const HELD_ORDERS_STORAGE_KEY = 'pos_held_orders_v1';
 
 const PosScreen: React.FC = () => {
   const { products, customers, employees, addOrder, getOrderById, currentUser, orders, addCustomer, updateCustomerLoyalty } = useAppContext();
+  const { promotions, coupons, activeStoreConfig, incrementCouponUsage } = useStoreConfig();
   const { formatCurrency, t, language } = useTranslation();
 
   // Search and category filters
@@ -149,6 +152,8 @@ const PosScreen: React.FC = () => {
 
   // Sound feedback toggle
   const [soundEnabled, setSoundEnabledState] = useState<boolean>(getPosSoundEnabled());
+  // Tap-to-expand full product name on mobile POS cards (placed after existing state slots)
+  const [expandedProductNameId, setExpandedProductNameId] = useState<string | null>(null);
 
   const toggleSound = () => {
     const next = !soundEnabled;
@@ -166,6 +171,8 @@ const PosScreen: React.FC = () => {
   const [editingSerialProductId, setEditingSerialProductId] = useState<string | null>(null);
   const [walkInName, setWalkInName] = useState<string>('');
   const [walkInPhone, setWalkInPhone] = useState<string>('');
+  const [posCouponInput, setPosCouponInput] = useState<string>('');
+  const [appliedPosCoupon, setAppliedPosCoupon] = useState<string>('');
 
   const DELIVERY_FEE = 2;
 
@@ -269,14 +276,24 @@ const PosScreen: React.FC = () => {
     return cartItems.reduce((acc, item) => acc + item.product.purchasePrice * item.quantity, 0);
   }, [cartItems]);
 
-  // Calculate discount amount in BHD
+  // Unified Central Pricing Engine (shared identically with Online Store & Desktop)
+  const unifiedPosPricing = useMemo(() => {
+    return evaluateCartPricing({
+      items: cartItems,
+      promotions,
+      coupons,
+      couponCode: appliedPosCoupon,
+      financial: activeStoreConfig.financial,
+    });
+  }, [cartItems, promotions, coupons, appliedPosCoupon, activeStoreConfig.financial]);
+
+  // Calculate discount amount in BHD (central promos + coupon + optional manual cashier discount)
   const discountAmount = useMemo(() => {
-    if (discountType === 'percent') {
-      const pct = Math.max(0, Math.min(discountValue, 100));
-      return (subtotal * pct) / 100;
-    }
-    return Math.min(discountValue, subtotal);
-  }, [subtotal, discountType, discountValue]);
+    const manualDiscount = discountType === 'percent'
+      ? (subtotal * Math.max(0, Math.min(discountValue, 100))) / 100
+      : Math.max(0, discountValue);
+    return Math.min(subtotal, unifiedPosPricing.totalDiscount + manualDiscount);
+  }, [subtotal, discountType, discountValue, unifiedPosPricing.totalDiscount]);
 
   // Effective discount percentage (for order record)
   const effectiveDiscountPercent = useMemo(() => {
@@ -801,12 +818,13 @@ const PosScreen: React.FC = () => {
   }, [customers, customerSearchQuery]);
 
   return (
-    <div className="flex flex-col gap-3 h-auto min-h-full lg:h-[calc(100dvh-5.5rem)] relative">
+    <div className="mobile-tap-targets flex flex-col gap-3 h-auto min-h-full lg:h-[calc(100dvh-5.5rem)] relative">
       {/* Mobile Catalog vs Cart Switcher */}
       <div className="lg:hidden flex rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 p-1 flex-shrink-0 shadow-xs">
         <button
+          type="button"
           onClick={() => setMobileTab('catalog')}
-          className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
             mobileTab === 'catalog'
               ? 'bg-white dark:bg-slate-900 text-primary shadow-xs'
               : 'text-slate-600 dark:text-slate-400'
@@ -816,8 +834,9 @@ const PosScreen: React.FC = () => {
           <span>{language === 'ar' ? 'المنتجات والبحث' : 'Products & Search'}</span>
         </button>
         <button
+          type="button"
           onClick={() => setMobileTab('cart')}
-          className={`flex-1 py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+          className={`flex-1 min-h-[44px] py-2 px-3 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${
             mobileTab === 'cart'
               ? 'bg-white dark:bg-slate-900 text-primary shadow-xs'
               : 'text-slate-600 dark:text-slate-400'
@@ -867,8 +886,9 @@ const PosScreen: React.FC = () => {
 
             {/* Camera Barcode Scanner Button */}
             <button
+              type="button"
               onClick={() => setIsBarcodeScannerOpen(true)}
-              className="p-2 sm:px-3 sm:py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors flex-shrink-0"
+              className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 p-2 sm:px-3 sm:py-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors flex-shrink-0"
               title={language === 'ar' ? 'مسح باركود بالكاميرا' : 'Camera Barcode Scanner'}
             >
               <Barcode className="w-4 h-4" />
@@ -1080,11 +1100,27 @@ const PosScreen: React.FC = () => {
                       />
                     </div>
 
-                    {/* Decluttered Info: Max 2-line title + Subtle Muted SKU */}
+                    {/* Decluttered Info: Max 2-line title (tap title to reveal full name) + Subtle Muted SKU */}
                     <div className="space-y-0.5">
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] leading-snug" title={product.name}>
-                        {product.name}
-                      </h4>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExpandedProductNameId(prev => (prev === product.id ? null : product.id));
+                        }}
+                        className="w-full text-start focus:outline-none"
+                        title={product.name}
+                      >
+                        <h4
+                          className={`text-xs font-bold text-slate-900 dark:text-white leading-snug ${
+                            expandedProductNameId === product.id
+                              ? 'whitespace-normal break-words'
+                              : 'line-clamp-2 min-h-[2.2rem]'
+                          }`}
+                        >
+                          {product.name}
+                        </h4>
+                      </button>
                       <p className="text-[10px] text-slate-400 truncate font-mono">
                         {product.sku || product.barcode}
                       </p>
@@ -1092,7 +1128,7 @@ const PosScreen: React.FC = () => {
 
                     {/* Prominent Gold Price & Action Button */}
                     <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1.5 min-w-0">
-                      <span className={`font-black font-mono text-[13px] sm:text-sm xl:text-[15px] tracking-tight truncate min-w-0 ${
+                      <span className={`font-black font-mono text-[13px] sm:text-sm xl:text-[15px] tracking-tight break-words min-w-0 ${
                         isOutOfStock ? 'text-slate-400' : 'text-amber-600 dark:text-amber-400'
                       }`}>
                         {formatCurrency(product.salePrice)}
@@ -1101,7 +1137,7 @@ const PosScreen: React.FC = () => {
                         type="button"
                         disabled={isOutOfStock}
                         aria-label={language === 'ar' ? `إضافة ${product.name}` : `Add ${product.name}`}
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 ${
+                        className={`min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-xl flex items-center justify-center transition-colors shrink-0 ${
                           isOutOfStock
                             ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
                             : 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
@@ -1149,10 +1185,26 @@ const PosScreen: React.FC = () => {
                         <StorageImage src={product.imageUrl} alt={product.name} className="w-full h-full object-contain" />
                       </div>
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-xs font-bold text-text-primary dark:text-dark-text-primary truncate">
-                            {product.name}
-                          </h4>
+                        <div className="flex items-start gap-2">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setExpandedProductNameId(prev => (prev === product.id ? null : product.id));
+                            }}
+                            className="text-start focus:outline-none min-w-0 min-h-[44px]"
+                            title={product.name}
+                          >
+                            <h4
+                              className={`text-xs font-bold text-text-primary dark:text-dark-text-primary leading-snug ${
+                                expandedProductNameId === product.id
+                                  ? 'whitespace-normal break-words'
+                                  : 'line-clamp-2'
+                              }`}
+                            >
+                              {product.name}
+                            </h4>
+                          </button>
                           {isOutOfStock && (
                             <span className="bg-rose-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded-md shrink-0">
                               {language === 'ar' ? 'نفد' : 'Out'}
@@ -1677,6 +1729,47 @@ const PosScreen: React.FC = () => {
 
           {/* Large Cashier-Friendly Payment Method Buttons */}
           <div className="space-y-1.5">
+            {/* Unified Store/POS Coupon Input */}
+            {(coupons.length > 0 || unifiedPosPricing.promoDiscount > 0) && (
+              <div className="mb-2 space-y-1">
+                {unifiedPosPricing.promoDiscount > 0 && (
+                  <div className="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-bold flex items-center justify-between">
+                    <span>{language === 'ar' ? 'خصم العروض التلقائية الموحّدة' : 'Auto Unified Promo Discount'}</span>
+                    <span className="font-mono">-{formatCurrency(unifiedPosPricing.promoDiscount)}</span>
+                  </div>
+                )}
+                {coupons.length > 0 && (
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      dir="ltr"
+                      value={posCouponInput}
+                      onChange={e => setPosCouponInput(e.target.value.toUpperCase())}
+                      placeholder={language === 'ar' ? 'كود كوبون الخصم...' : 'Coupon code...'}
+                      className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px] font-mono uppercase outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setAppliedPosCoupon(posCouponInput.trim().toUpperCase())}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 text-[11px] font-bold cursor-pointer"
+                    >
+                      {language === 'ar' ? 'تطبيق' : 'Apply'}
+                    </button>
+                  </div>
+                )}
+                {unifiedPosPricing.couponError && appliedPosCoupon && (
+                  <p className="text-[10px] font-bold text-rose-500">{unifiedPosPricing.couponError}</p>
+                )}
+                {unifiedPosPricing.appliedCoupon && (
+                  <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {language === 'ar'
+                      ? `تم تطبيق ${unifiedPosPricing.appliedCoupon.code} (-${formatCurrency(unifiedPosPricing.couponDiscount)})`
+                      : `Applied ${unifiedPosPricing.appliedCoupon.code} (-${formatCurrency(unifiedPosPricing.couponDiscount)})`}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2">
               {[
                 {

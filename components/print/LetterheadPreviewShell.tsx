@@ -468,7 +468,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
       {/* Modal Backdrop & Preview UI */}
       <div
         id="print-modal-backdrop"
-        className="fixed inset-0 bg-black/65 backdrop-blur-xs z-50 flex justify-center items-center p-2 sm:p-4 no-print"
+        className="fixed inset-0 bg-black/65 backdrop-blur-xs z-[70] flex justify-center items-center p-2 sm:p-4 no-print"
         onClick={onClose}
         aria-modal="true"
         role="dialog"
@@ -506,7 +506,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
                   setShowStamp(v => !v);
                   setActiveOverlay(showStamp ? null : 'stamp');
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
                   showStamp
                     ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
@@ -524,7 +524,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
                   setShowSignature(v => !v);
                   setActiveOverlay(showSignature ? null : 'signature');
                 }}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
                   showSignature
                     ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
@@ -538,7 +538,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
                 <button
                   type="button"
                   onClick={handleResetOverlays}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition"
                   title={isAr ? 'إعادة موضع وحجم الختم والتوقيع' : 'Reset stamp & signature position'}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -550,7 +550,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowEditor(v => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition ${
                     showEditor
                       ? 'bg-amber-500 text-slate-950 border-amber-500'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200'
@@ -564,7 +564,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
               <button
                 type="button"
                 onClick={() => setZoomMode(m => (m === 'fit' ? 'actual' : 'fit'))}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 transition"
                 title={isAr ? 'تكبير/ملاءمة الصفحة' : 'Toggle Fit / 100% Zoom'}
               >
                 {zoomMode === 'fit' ? <ZoomIn className="w-3.5 h-3.5" /> : <ZoomOut className="w-3.5 h-3.5" />}
@@ -576,7 +576,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition"
                 aria-label={isAr ? 'إغلاق' : 'Close'}
               >
                 <X className="w-5 h-5" />
@@ -637,11 +637,11 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
           </div>
 
           {/* Bottom Export & Print Actions Bar */}
-          <div className="px-5 py-3.5 border-t border-border dark:border-dark-border bg-white dark:bg-slate-900 flex items-center justify-end gap-2 shrink-0">
+          <div className="px-3 sm:px-5 py-3 border-t border-border dark:border-dark-border bg-white dark:bg-slate-900 flex items-center justify-end gap-2 shrink-0">
             <button
               onClick={onClose}
               type="button"
-              className="text-slate-600 bg-white hover:bg-slate-100 rounded-xl border border-slate-200 text-sm font-medium px-4 py-2 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+              className="min-h-[44px] min-w-[44px] text-slate-600 bg-white hover:bg-slate-100 rounded-xl border border-slate-200 text-sm font-medium px-4 py-2 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
             >
               {isAr ? 'إغلاق' : 'Close'}
             </button>
@@ -650,7 +650,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
               disabled={isGeneratingPdf}
               onClick={handleDownloadPdf}
               type="button"
-              className={`inline-flex items-center gap-2 text-white bg-amber-600 hover:bg-amber-700 font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition ${
+              className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 text-white bg-amber-600 hover:bg-amber-700 font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition ${
                 isGeneratingPdf ? 'opacity-70 cursor-not-allowed' : ''
               }`}
             >
@@ -665,7 +665,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
             <button
               onClick={handlePrint}
               type="button"
-              className="inline-flex items-center gap-2 text-white bg-primary hover:bg-primary-hover font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 text-white bg-primary hover:bg-primary-hover font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition"
             >
               <Printer className="w-4 h-4" />
               <span>{isAr ? 'طباعة' : 'Print'}</span>

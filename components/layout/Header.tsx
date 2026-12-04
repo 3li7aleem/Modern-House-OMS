@@ -38,7 +38,7 @@ const Header: React.FC = () => {
   const { 
     currentUser, products, customers, orders, activeScreen, setActiveScreen, setSelectedItemId, 
     globalSearchQuery, setGlobalSearchQuery,
-    isSidebarOpen, toggleSidebar, toggleMobileMenu, notifications, markNotificationAsRead,
+    isSidebarOpen, toggleSidebar, isMobileMenuOpen, toggleMobileMenu, notifications, markNotificationAsRead,
     logout, updateUser, setView,
   } = useAppContext();
   
@@ -157,9 +157,11 @@ const Header: React.FC = () => {
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {/* Mobile menu toggle */}
           <button 
+            type="button"
             onClick={toggleMobileMenu} 
-            className="md:hidden p-2 -ml-1 rtl:-ml-0 rtl:-mr-1 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none cursor-pointer"
-            aria-label="Toggle Navigation Menu"
+            className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center -ml-1 rtl:-ml-0 rtl:-mr-1 rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus:outline-none cursor-pointer"
+            aria-label={isAr ? 'فتح أو إغلاق القائمة' : 'Toggle Navigation Menu'}
+            aria-expanded={isMobileMenuOpen}
           >
             <div className="w-5 h-4 flex flex-col justify-between items-start">
               <span className="h-0.5 w-5 bg-slate-800 dark:bg-slate-200 rounded-full transition-all" />
@@ -298,7 +300,7 @@ const Header: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsMobileSearchVisible(!isMobileSearchVisible)}
-            className="lg:hidden p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition"
             aria-label="Search"
           >
             <Search className="w-5 h-5" />
@@ -309,7 +311,7 @@ const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsNotificationDropdownOpen(!isNotificationDropdownOpen)}
-              className="relative flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer focus:outline-none"
+              className="relative min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-700 border border-slate-200/80 dark:border-slate-700 text-slate-700 dark:text-slate-200 transition cursor-pointer focus:outline-none"
               aria-label={isAr ? 'التنبيهات والأدوات' : 'Alerts & Tools'}
             >
               <span className="relative flex items-center">

@@ -21,7 +21,35 @@ import ProductQuickViewModal from "../components/website/ProductQuickViewModal";
 import { StorageImage } from "../components/StorageImage";
 import Logo from "../components/layout/Logo";
 
-// Top-centered Toast component (never overlaps bottom floating cart/WhatsApp buttons)
+// Storefront category Arabic translations (keeps English category keys intact)
+const STORE_CATEGORY_AR: Record<string, string> = {
+  'Built-in Appliances': 'أجهزة مدمجة (بلت إن)',
+  'Sinks': 'أحواض المطابخ',
+  'Sinks & Taps': 'أحواض وخلاطات',
+  'Accessories & Hinges': 'إكسسوارات ومفصلات',
+  'Kitchen Accessories': 'إكسسوارات المطابخ',
+  'Ovens': 'أفران مدمجة',
+  'Hobs': 'مسطحات غاز وكهرباء',
+  'Hoods': 'شفاطات',
+  'Microwaves': 'ميكروويف',
+  'Dishwashers': 'غسالات صحون',
+  'Refrigerators': 'ثلاجات مدمجة',
+  'General': 'عام',
+  'Other': 'أخرى',
+};
+
+const translateStoreCategory = (cat: string, isAr: boolean): string => {
+  if (!isAr || !cat) return cat;
+  return STORE_CATEGORY_AR[cat] || STORE_CATEGORY_AR[cat.trim()] || cat;
+};
+
+const isTestStoreProduct = (p: Product): boolean => {
+  const sku = (p.sku || '').trim().toUpperCase();
+  const name = (p.name || '').trim();
+  return sku === 'MH-984208' || /^(منتج اختبار|test product)/i.test(name);
+};
+
+// Top-centered Toast component (wrapper centers cleanly without motion transform conflicts)
 const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, onClose }) => {
   useEffect(() => {
     const timer = setTimeout(onClose, 2800);
@@ -29,15 +57,17 @@ const Toast: React.FC<{ message: string; onClose: () => void }> = ({ message, on
   }, [onClose]);
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: -24, scale: 0.95 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -24, scale: 0.95 }}
-      className="fixed top-20 left-1/2 -translate-x-1/2 bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 px-5 py-3 rounded-2xl shadow-2xl font-bold text-xs z-50 flex items-center gap-2 border border-amber-500/40 whitespace-nowrap max-w-[92vw]"
-    >
-      <CheckCircle2 className="w-4 h-4 text-amber-400 dark:text-slate-950 shrink-0" />
-      <span className="truncate">{message}</span>
-    </motion.div>
+    <div className="fixed top-20 inset-x-4 z-50 flex justify-center pointer-events-none">
+      <motion.div
+        initial={{ opacity: 0, y: -18, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -18, scale: 0.96 }}
+        className="pointer-events-auto bg-slate-900 dark:bg-amber-500 text-white dark:text-slate-950 px-4 py-3 rounded-2xl shadow-2xl font-bold text-xs flex items-center gap-2 border border-amber-500/40 max-w-md w-fit"
+      >
+        <CheckCircle2 className="w-4 h-4 text-amber-400 dark:text-slate-950 shrink-0" />
+        <span className="line-clamp-2 break-words leading-snug">{message}</span>
+      </motion.div>
+    </div>
   );
 };
 
@@ -53,6 +83,9 @@ const ProductCard: React.FC<{
 }> = ({ product, index, cartQty, promotions, onAddToCart, onUpdateCartQty, onQuickView }) => {
   const { formatCurrency, language } = useTranslation();
   const isAr = language === 'ar';
+  const localizedProductName = isAr
+    ? ((product as Product & { nameAr?: string }).nameAr || product.name)
+    : product.name;
   const stock = Number(product.stock) || 0;
   const isAvailable = stock > 0;
   const isLowStock = isAvailable && stock <= 3;
@@ -75,7 +108,7 @@ const ProductCard: React.FC<{
           <div className="w-full h-full rounded-2xl overflow-hidden relative bg-white dark:bg-slate-900/50">
             <StorageImage
               src={product.imageUrl || "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=600&auto=format&fit=crop"}
-              alt={product.name}
+              alt={localizedProductName}
               className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
             />
             {/* Hover Quick View Overlay */}
@@ -90,7 +123,9 @@ const ProductCard: React.FC<{
           {/* Category Badge */}
           {product.category && (
             <span className="absolute top-5 right-5 rtl:right-auto rtl:left-5 bg-slate-950/80 backdrop-blur-md text-amber-300 text-[10px] font-bold px-2.5 py-1 rounded-full border border-amber-500/30 shadow-md max-w-[65%] truncate">
-              {product.category}
+              {isAr
+                ? ((product as Product & { categoryAr?: string }).categoryAr || translateStoreCategory(product.category, true))
+                : product.category}
             </span>
           )}
 
@@ -123,10 +158,10 @@ const ProductCard: React.FC<{
             <button
               type="button"
               onClick={() => onQuickView(product)}
-              className="text-start w-full"
+              className="text-start w-full min-h-[44px]"
             >
               <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white mb-1 line-clamp-2 group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
-                {product.name}
+                {localizedProductName}
               </h3>
             </button>
             {product.sku && (
@@ -155,12 +190,13 @@ const ProductCard: React.FC<{
               {/* WhatsApp Fast Inquiry Button */}
               <a
                 href={`https://wa.me/97335965477?text=${encodeURIComponent(
-                  `السلام عليكم مودرن هاوس للتجارة، أود الاستفسار عن توفر ومواصفات "${product.name}" (كود: ${product.sku || product.id}) المعروض بسعر ${product.salePrice} د.ب.`
+                  `السلام عليكم مودرن هاوس للتجارة، أود الاستفسار عن توفر ومواصفات "${product.name}" (كود: ${product.sku || product.id}) المعروض بسعر ${formatCurrency(product.salePrice)}.`
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-600 hover:text-white dark:text-emerald-400 dark:hover:text-slate-950 transition border border-emerald-500/30 flex items-center justify-center shadow-xs"
+                className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500 text-emerald-600 hover:text-white dark:text-emerald-400 dark:hover:text-slate-950 transition border border-emerald-500/30 flex items-center justify-center shadow-xs"
                 title={isAr ? 'استفسار عبر واتساب' : 'Inquire via WhatsApp'}
+                aria-label={isAr ? 'استفسار عبر واتساب' : 'Inquire via WhatsApp'}
               >
                 <MessageCircle className="w-4 h-4" />
               </a>
@@ -171,7 +207,7 @@ const ProductCard: React.FC<{
                     type="button"
                     onClick={() => onUpdateCartQty(product.id, -1, stock)}
                     aria-label={isAr ? 'إنقاص الكمية' : 'Decrease quantity'}
-                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 flex items-center justify-center transition shadow-xs"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 flex items-center justify-center transition shadow-xs"
                   >
                     <Minus className="w-3.5 h-3.5" />
                   </button>
@@ -183,7 +219,7 @@ const ProductCard: React.FC<{
                     onClick={() => onUpdateCartQty(product.id, 1, stock)}
                     disabled={cartQty >= stock}
                     aria-label={isAr ? 'زيادة الكمية' : 'Increase quantity'}
-                    className="w-7 h-7 rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 disabled:opacity-40 flex items-center justify-center transition shadow-xs"
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-900 text-slate-800 dark:text-white hover:bg-amber-500 hover:text-slate-950 disabled:opacity-40 flex items-center justify-center transition shadow-xs"
                   >
                     <Plus className="w-3.5 h-3.5" />
                   </button>
@@ -193,7 +229,7 @@ const ProductCard: React.FC<{
                   type="button"
                   onClick={() => onAddToCart(product, 1)}
                   disabled={!isAvailable}
-                  className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-amber-600 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+                  className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-amber-500 hover:bg-amber-600 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-bold text-xs transition shadow-sm disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
                   <span>{isAr ? 'أضف للسلة' : 'Add'}</span>
@@ -211,7 +247,7 @@ type SortOption = 'featured' | 'price-asc' | 'price-desc' | 'stock-first';
 const PAGE_SIZE = 24;
 
 const WebsiteScreen: React.FC = () => {
-  const { products, submitStorefrontOrder, currentUser, setView } = useAppContext();
+  const { products, isLoading, submitStorefrontOrder, currentUser, setView } = useAppContext();
   const { settings } = useSettings();
   const { activeStoreConfig, isPreviewingDraft, promotions, bundles, storePages } = useStoreConfig();
   const { language, changeLanguage, formatCurrency } = useTranslation();
@@ -270,7 +306,14 @@ const WebsiteScreen: React.FC = () => {
   }, [selectedCategory, searchQuery, sortBy, onlyInStock]);
 
   const activeProducts = useMemo(
-    () => products.filter(p => p.status === 'Active' && p.showInStore !== false && !(p.outOfStockMode === 'hide' && (Number(p.stock) || 0) <= 0)),
+    () =>
+      products.filter(
+        p =>
+          p.status === 'Active' &&
+          p.showInStore !== false &&
+          !isTestStoreProduct(p) &&
+          !(p.outOfStockMode === 'hide' && (Number(p.stock) || 0) <= 0)
+      ),
     [products]
   );
   
@@ -443,7 +486,7 @@ const WebsiteScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => scrollToSection('top')}
-            className="flex items-center gap-3 cursor-pointer"
+            className="min-h-[44px] flex items-center gap-3 cursor-pointer"
           >
             <Logo className="h-10 w-auto" showText={true} />
           </button>
@@ -483,7 +526,7 @@ const WebsiteScreen: React.FC = () => {
                 type="button"
                 onClick={toggleTheme}
                 aria-label={isAr ? 'تبديل المظهر' : 'Toggle theme'}
-                className="w-10 h-10 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                 title={isAr ? 'تبديل الوضع الليلي/النهاري' : 'Toggle Light/Dark Mode'}
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -494,7 +537,7 @@ const WebsiteScreen: React.FC = () => {
             <button
               type="button"
               onClick={changeLanguage}
-              className="h-10 px-3 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition text-xs font-black tracking-wide"
+              className="min-w-[44px] min-h-[44px] px-3 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition text-xs font-black tracking-wide"
               title="تغيير اللغة / Change Language"
             >
               {isAr ? 'EN' : 'عربي'}
@@ -505,7 +548,7 @@ const WebsiteScreen: React.FC = () => {
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={isAr ? 'سلة التسوق' : 'Shopping Cart'}
-              className={`h-10 px-3.5 flex items-center justify-center rounded-xl font-black text-xs gap-1.5 transition relative ${
+              className={`min-w-[44px] min-h-[44px] px-3.5 flex items-center justify-center rounded-xl font-black text-xs gap-1.5 transition relative ${
                 cartItemCount > 0
                   ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25'
                   : 'bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white'
@@ -779,7 +822,7 @@ const WebsiteScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => setOnlyInStock(v => !v)}
-              className={`px-3.5 py-2.5 rounded-2xl text-xs font-bold border transition flex items-center justify-center gap-1.5 shrink-0 ${
+              className={`min-w-[44px] min-h-[44px] px-3.5 py-2.5 rounded-2xl text-xs font-bold border transition flex items-center justify-center gap-1.5 shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-500/15 border-emerald-500/50 text-emerald-700 dark:text-emerald-300'
                   : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-amber-500/40'
@@ -796,7 +839,7 @@ const WebsiteScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
+            className={`min-w-[44px] min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
               selectedCategory === 'all'
                 ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -813,13 +856,13 @@ const WebsiteScreen: React.FC = () => {
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
+              className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold shrink-0 transition flex items-center gap-1.5 ${
                 selectedCategory === cat
                   ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                   : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <span>{cat}</span>
+              <span>{translateStoreCategory(cat, isAr)}</span>
               <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${selectedCategory === cat ? 'bg-slate-950/15 text-slate-950' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
                 {count}
               </span>
@@ -828,7 +871,21 @@ const WebsiteScreen: React.FC = () => {
         </div>
 
         {/* Product Grid */}
-        {filteredProducts.length === 0 ? (
+        {isLoading && activeProducts.length === 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6 animate-pulse" aria-busy="true">
+            {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+              <div key={idx} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl overflow-hidden p-3 space-y-3">
+                <div className="aspect-4/3 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                <div className="h-4 w-3/4 rounded-lg bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-1/3 rounded-lg bg-slate-200/80 dark:bg-slate-800/80" />
+                <div className="pt-2 flex items-center justify-between">
+                  <div className="h-6 w-24 rounded-lg bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-10 w-24 rounded-xl bg-slate-200 dark:bg-slate-800" />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
           <div className="py-20 text-center bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 p-8">
             <Package className="w-12 h-12 mx-auto text-slate-300 mb-3" />
             <h3 className="text-base font-bold text-slate-800 dark:text-white mb-1">
@@ -840,7 +897,7 @@ const WebsiteScreen: React.FC = () => {
             <button
               type="button"
               onClick={() => { setSelectedCategory('all'); setSearchQuery(''); setOnlyInStock(false); }}
-              className="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
+              className="min-w-[44px] min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs"
             >
               {isAr ? 'إعادة ضبط البحث' : 'Reset Filters'}
             </button>
@@ -886,12 +943,12 @@ const WebsiteScreen: React.FC = () => {
       {/* ============================================================== */}
       {/* 5. COMPACT SHOWROOM FOOTER & LOCATION INFO (CUSTOMER-ONLY)     */}
       {/* ============================================================== */}
-      <footer id="contact" className="bg-slate-950 text-white py-8 sm:py-9 border-t border-slate-900">
+      <footer id="contact" className="bg-slate-950 text-white pt-8 sm:pt-9 pb-36 sm:pb-24 border-t border-slate-900">
         <div className="container mx-auto px-5 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
           
           <div className="md:col-span-5 space-y-2">
             <Logo className="h-8 w-auto justify-start" showText={true} textColorClass="text-white" />
-            <p className="text-[11px] text-slate-400 leading-relaxed max-w-sm">
+            <p className="text-sm text-slate-400 leading-relaxed max-w-sm">
               {isAr 
                 ? 'مودرن هاوس للتجارة — أحدث أجهزة البلت إن وأحواض النانو وإكسسوارات المطابخ الفاخرة في مملكة البحرين.' 
                 : 'Modern House for Trading — Premium built-in appliances, nano sinks, and kitchen accessories in Bahrain.'}
@@ -899,25 +956,27 @@ const WebsiteScreen: React.FC = () => {
           </div>
 
           <div className="md:col-span-4 space-y-1.5">
-            <h4 className="text-[11px] font-black tracking-wider uppercase text-amber-400">
+            <h4 className="text-xs font-black tracking-wider uppercase text-amber-400">
               {isAr ? 'موقع المعرض والتواصل' : 'Location & Contact'}
             </h4>
-            <div className="space-y-1.5 text-[11px] text-slate-300">
+            <div className="space-y-1.5 text-sm text-slate-300">
               <div className="flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <MapPin className="w-4 h-4 text-amber-500 shrink-0" />
                 <span>{isAr ? activeStoreConfig.addressAr : activeStoreConfig.addressEn}</span>
               </div>
               <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span dir="ltr">{activeStoreConfig.phone}</span>
+                <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                <a href={`tel:${activeStoreConfig.phone}`} dir="ltr" className="min-h-[44px] inline-flex items-center hover:text-amber-400 transition">
+                  {activeStoreConfig.phone}
+                </a>
               </div>
               <div className="flex items-center gap-2">
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <MessageCircle className="w-4 h-4 text-emerald-400 shrink-0" />
                 <a 
                   href={`https://wa.me/${whatsappNumber}`} 
                   target="_blank" 
                   rel="noreferrer"
-                  className="hover:text-amber-400 transition underline"
+                  className="min-h-[44px] inline-flex items-center hover:text-amber-400 transition underline"
                 >
                   {isAr ? 'محادثة مباشرة عبر واتساب' : 'Direct WhatsApp Chat'}
                 </a>
@@ -926,11 +985,11 @@ const WebsiteScreen: React.FC = () => {
           </div>
 
           <div className="md:col-span-3 space-y-2">
-            <h4 className="text-[11px] font-black tracking-wider uppercase text-amber-400">
+            <h4 className="text-xs font-black tracking-wider uppercase text-amber-400">
               {isAr ? 'ساعات العمل' : 'Showroom Hours'}
             </h4>
-            <div className="flex items-start gap-2 text-[11px] text-slate-300">
-              <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 text-sm text-slate-300">
+              <Clock className="w-4 h-4 text-amber-500 shrink-0 mt-1" />
               <div>
                 <p>{isAr ? activeStoreConfig.hoursWeekdayAr : activeStoreConfig.hoursWeekdayEn}</p>
                 <p className="text-slate-400">{isAr ? activeStoreConfig.hoursFridayAr : activeStoreConfig.hoursFridayEn}</p>
@@ -947,9 +1006,9 @@ const WebsiteScreen: React.FC = () => {
                     setIsLoginModalOpen(true);
                   }
                 }}
-                className="w-full py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[44px] py-2 px-3 rounded-xl bg-slate-900 border border-slate-800 text-white hover:border-amber-500/40 transition text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
-                <KeyRound className="w-3.5 h-3.5 text-amber-400" />
+                <KeyRound className="w-4 h-4 text-amber-400" />
                 <span>{isAr ? 'العودة إلى لوحة التحكم' : 'Back to Dashboard'}</span>
               </button>
             )}
@@ -958,31 +1017,31 @@ const WebsiteScreen: React.FC = () => {
 
         <div className="container mx-auto px-5 mt-5 pt-4 border-t border-slate-900/90 space-y-3">
           {storePages.filter(p => p.published).length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-300">
               {storePages.filter(p => p.published).map(pg => (
                 <button
                   key={pg.id}
                   type="button"
                   onClick={() => setActiveCmsPage(pg)}
-                  className="hover:text-amber-400 transition cursor-pointer"
+                  className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center px-1.5 hover:text-amber-400 transition cursor-pointer text-sm"
                 >
                   {isAr ? pg.titleAr : pg.titleEn}
                 </button>
               ))}
             </div>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
             <p>&copy; {new Date().getFullYear()} {isAr ? `${activeStoreConfig.storeNameAr} — جميع الحقوق محفوظة` : `${activeStoreConfig.storeNameEn} — All rights reserved`}.</p>
-            <p className="text-slate-400">
-              {isAr ? 'تطوير:' : 'Developed by:'}{' '}
+            <p className="text-slate-300 flex items-center flex-wrap gap-1 text-sm">
+              <span>{isAr ? 'تطوير:' : 'Developed by:'}</span>
               <span className="font-bold text-amber-400">3li7aleem</span>
-              {' • '}
+              <span>•</span>
               <a
                 href="https://wa.me/97333029006"
                 target="_blank"
                 rel="noreferrer"
                 dir="ltr"
-                className="font-mono hover:text-amber-400 transition"
+                className="min-h-[44px] inline-flex items-center px-1.5 font-mono text-sm hover:text-amber-400 transition underline-offset-4 hover:underline"
               >
                 33029006
               </a>
@@ -999,8 +1058,8 @@ const WebsiteScreen: React.FC = () => {
               <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
                 {isAr ? activeCmsPage.titleAr : activeCmsPage.titleEn}
               </h3>
-              <button type="button" onClick={() => setActiveCmsPage(null)} className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white">
-                <X className="w-4 h-4" />
+              <button type="button" onClick={() => setActiveCmsPage(null)} className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white" aria-label="Close">
+                <X className="w-5 h-5" />
               </button>
             </div>
             <div className="p-6 overflow-y-auto text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
@@ -1010,12 +1069,14 @@ const WebsiteScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Floating WhatsApp Ask Button */}
+      {/* Floating WhatsApp Ask Button (positioned above mobile cart bar so it never overlaps cart or footer) */}
       <a
         href="https://wa.me/97335965477?text=%D8%A7%D9%84%D8%B3%D9%84%D8%A7%D9%85%20%D8%B9%D9%84%D9%8A%D9%83%D9%85%20%D9%85%D9%88%D8%AF%D8%B1%D9%86%20%D9%87%D8%A7%D9%88%D8%B3%D8%8C%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%20%D8%B9%D9%86%20%D8%A7%D9%84%D9%85%D9%86%D8%AA%D8%AC%D8%A7%D8%AA%20%D9%88%D8%A7%D9%84%D8%A3%D8%AC%D9%87%D8%B2%D8%A9"
         target="_blank"
         rel="noreferrer"
-        className="fixed bottom-5 left-5 z-40 px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none"
+        className={`fixed left-4 sm:left-5 z-40 min-h-[44px] px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-2xl flex items-center gap-2 border border-emerald-400/40 hover:scale-105 transition-all select-none ${
+          cartItemCount > 0 ? 'bottom-[76px] sm:bottom-5' : 'bottom-4 sm:bottom-5'
+        }`}
       >
         <span className="w-2 h-2 rounded-full bg-white animate-ping" />
         <MessageCircle className="w-4 h-4" />
@@ -1025,15 +1086,16 @@ const WebsiteScreen: React.FC = () => {
       {/* Floating Cart Pill with Subtotal */}
       {cartItemCount > 0 && (
         <motion.button
+          type="button"
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
-          whileHover={{ scale: 1.04 }}
-          whileTap={{ scale: 0.96 }}
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
           onClick={() => setIsCartOpen(true)}
-          className="fixed bottom-5 right-5 bg-amber-500 hover:bg-amber-400 text-slate-950 px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2.5 z-40 font-black text-xs border border-amber-400"
+          className="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:bottom-5 sm:right-5 min-h-[48px] bg-amber-500 hover:bg-amber-400 text-slate-950 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-center gap-2.5 z-40 font-black text-xs border border-amber-400"
         >
-          <ShoppingBag className="w-4 h-4" />
-          <span>
+          <ShoppingBag className="w-4 h-4 shrink-0" />
+          <span className="truncate">
             {isAr
               ? `السلة (${cartItemCount}) • ${formatCurrency(cartSubtotal)}`
               : `Cart (${cartItemCount}) • ${formatCurrency(cartSubtotal)}`}

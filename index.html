@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg viewBox='0 0 400 360' xmlns='http://www.w3.org/2000/svg'%3E%3Cpolygon points='200,30 70,250 200,250' fill='%23dfb175' stroke='%23dfb175' stroke-width='1'/%3E%3Cpolygon points='200,30 200,250 330,250' fill='%23bc955d' stroke='%23bc955d' stroke-width='1'/%3E%3Cline x1='200' y1='30' x2='200' y2='250' stroke='%23a47d47' stroke-width='2' opacity='0.2'/%3E%3Cpolygon points='70,251 200,251 330,251 200,254' fill='%233e2d14' opacity='0.3'/%3E%3Cg%3E%3Cpath d='M 132,215 L 132,142 L 158,170 L 184,142 L 184,215 L 172,215 L 172,168 L 158,182 L 144,168 L 144,215 Z' fill='%23ffffff' stroke='%23111111' stroke-width='5' stroke-linejoin='miter'/%3E%3Cpath d='M 196,215 L 196,155 L 210,135 L 224,155 L 224,185 L 238,185 L 238,142 L 250,142 L 250,215 L 238,215 L 238,197 L 224,197 L 224,215 Z' fill='%23ffffff' stroke='%23111111' stroke-width='5' stroke-linejoin='miter'/%3E%3Crect x='203' y='160' width='14' height='14' fill='%23ffffff' stroke='%23111111' stroke-width='2.5'/%3E%3Cline x1='210' y1='160' x2='210' y2='174' stroke='%23111111' stroke-width='1.5'/%3E%3Cline x1='203' y1='167' x2='217' y2='167' stroke='%23111111' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -11,7 +11,6 @@
     <link rel="manifest" href="/manifest.json" />
     <script>
       // Fix for restricted sandboxed iFrame environment where window.fetch is getter-only.
-      // This prevents Uncaught TypeError: Cannot set property fetch of #<Window> which has only a getter
       (function() {
         try {
           var originalFetch = window.fetch;
@@ -22,114 +21,13 @@
             configurable: true,
             enumerable: true
           });
-        } catch (e) {
-          console.warn("Unable to define window.fetch hook:", e);
-        }
+        } catch (e) {}
       })();
     </script>
-    <title>Modern House for Trading OMS</title>
-    <!-- Enterprise Arabic Fonts: Cairo & IBM Plex Sans Arabic -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
-    
-
-    <script>
-      tailwind.config = {
-        darkMode: 'class',
-        theme: {
-          extend: {
-            colors: {
-              'primary': {
-                DEFAULT: '#14213D', // Enterprise Primary Navy
-                'hover': '#1F2E4D',
-                'focus': '#2B3E66',
-              },
-              'accent': {
-                DEFAULT: '#F59E0B', // Modern House Warm Amber
-                'hover': '#D97706',
-                'light': '#FEF3C7',
-              },
-              'secondary': '#F1F5F9', // slate-100
-              'background': '#F8FAFC', // slate-50
-              'foreground': '#0F172A', // slate-900
-              'card': '#FFFFFF',
-              'sidebar': '#FFFFFF',
-              'sidebar-hover': '#F1F5F9',
-              'card-foreground': '#0F172A',
-              'text-primary': '#0F172A',
-              'text-secondary': '#64748B', // slate-500
-              'border': '#E2E8F0', // slate-200
-              'input': '#F8FAFC',
-              'ring': '#14213D',
-
-              'dark': {
-                'background': '#0B132B', // Deep Enterprise Navy Background
-                'foreground': '#F8FAFC',
-                'card': '#111C38', // Surface card in dark
-                'card-foreground': '#F8FAFC',
-                'text-primary': '#F8FAFC',
-                'text-secondary': '#94A3B8', // slate-400
-                'border': '#1E293B', // slate-800
-                'input': '#1E293B',
-                'ring': '#38BDF8',
-                'sidebar': '#0F172A',
-                'sidebar-hover': '#1E293B',
-              },
-            },
-            fontFamily: {
-              sans: ['Cairo', 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-            },
-            animation: {
-              'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-              'fade-in-up': 'fadeInUp 0.8s ease-out forwards',
-            },
-            keyframes: {
-              fadeInUp: {
-                '0%': { opacity: '0', transform: 'translateY(20px)' },
-                '100%': { opacity: '1', transform: 'translateY(0)' },
-              }
-            },
-            boxShadow: {
-              'xs': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-              'soft': '0 2px 12px rgba(15, 23, 42, 0.04)',
-              'soft-hover': '0 6px 20px rgba(15, 23, 42, 0.08)',
-              'card': '0 1px 3px 0 rgba(15, 23, 42, 0.05), 0 1px 2px -1px rgba(15, 23, 42, 0.05)',
-            },
-            spacing: {
-              '18': '4.5rem',
-            },
-            scale: {
-              '101': '1.01',
-              '102': '1.02',
-              '108': '1.08',
-            },
-            backdropBlur: {
-              'xs': '2px',
-            },
-            aspectRatio: {
-              '4/3': '4 / 3',
-            },
-          },
-        },
-      }
-    </script>
-  <script type="importmap">
-{
-  "imports": {
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "recharts": "https://aistudiocdn.com/recharts@^3.4.0"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
-
+    <title>Modern House for Trading</title>
+    <link rel="stylesheet" href="/index.css" />
   </head>
-  <body class="antialiased">
+  <body class="bg-background dark:bg-dark-background text-text-primary dark:text-dark-text-primary">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
   </body>

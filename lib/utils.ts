@@ -3,13 +3,11 @@
 
 export const formatCurrency = (amount: number | null | undefined, language: 'en' | 'ar' = 'ar') => {
     const num = (typeof amount === 'number' && !isNaN(amount) && isFinite(amount)) ? amount : 0;
-    const locale = language === 'ar' ? 'ar-BH' : 'en-US';
-    return new Intl.NumberFormat(locale, {
-        style: 'currency',
-        currency: 'BHD', // Bahraini Dinar
-        minimumFractionDigits: 2,
+    const formatted = new Intl.NumberFormat('en-US', {
+        minimumFractionDigits: 3,
         maximumFractionDigits: 3,
     }).format(num);
+    return language === 'ar' ? `${formatted} د.ب` : `${formatted} BD`;
 };
 
 export const formatNumber = (
@@ -18,7 +16,7 @@ export const formatNumber = (
     options?: Intl.NumberFormatOptions
 ) => {
     const num = (typeof value === 'number' && !isNaN(value) && isFinite(value)) ? value : 0;
-    const locale = language === 'ar' ? 'ar-BH-u-nu-arab' : 'en-US';
+    const locale = language === 'ar' ? 'ar-BH-u-nu-latn' : 'en-US';
     return new Intl.NumberFormat(locale, options).format(num);
 };
 

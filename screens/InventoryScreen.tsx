@@ -36,7 +36,9 @@ import {
   Database,
   ShoppingCart,
   Sparkles,
-  Clock
+  Clock,
+  MoreVertical,
+  ChevronDown
 } from 'lucide-react';
 import { calculateInventoryForecasts } from '../lib/aiService';
 import { SmartReorderModal } from '../components/inventory/SmartReorderModal';
@@ -53,8 +55,7 @@ import { ChartContainer } from '../components/common/ChartContainer';
 import { StorageImage } from '../components/StorageImage';
 
 import { translateCategoryLabel } from '../lib/arabicHelpers';
-
-declare const XLSX: any;
+import { loadSheetJs } from '../lib/loadSheetJs';
 
 const downloadFile = (blob: Blob, filename: string) => {
   try {
@@ -156,6 +157,7 @@ export const InventoryScreen: React.FC = () => {
   const [adjustingProductIds, setAdjustingProductIds] = useState<Set<string>>(new Set());
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
   const [inventoryToast, setInventoryToast] = useState<string>('');
+  const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
 
   const showInventoryToast = (msg: string) => {
     setInventoryToast(msg);
@@ -485,13 +487,14 @@ export const InventoryScreen: React.FC = () => {
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
     try {
       const exportList = selectedProductIds.size > 0 
         ? products.filter(p => selectedProductIds.has(p.id)) 
         : filteredProducts;
 
-      if (typeof XLSX === 'undefined' || !XLSX.utils || !XLSX.utils.json_to_sheet) {
+      const XLSX = await loadSheetJs().catch(() => null);
+      if (!XLSX || !XLSX.utils || !XLSX.utils.json_to_sheet) {
         exportToCSVFallback(exportList, "products.csv");
         return;
       }
@@ -537,6 +540,7 @@ export const InventoryScreen: React.FC = () => {
     const reader = new FileReader();
     reader.onload = async (event) => {
       try {
+        const XLSX = await loadSheetJs();
         const data = event.target?.result;
         const workbook = XLSX.read(data, { type: 'binary' });
         const sheetName = workbook.SheetNames[0];
@@ -646,7 +650,7 @@ export const InventoryScreen: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 pb-6 max-w-[1600px] mx-auto">
+    <div className="mobile-tap-targets space-y-5 pb-6 max-w-[1600px] mx-auto">
       
       {inventoryToast && (
         <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs font-bold text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2 animate-fade-in">
@@ -678,7 +682,82 @@ export const InventoryScreen: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Mobile Compact Actions Row: Primary Add + Actions Dropdown (prevents buttons eating first screen) */}
+        <div className="flex sm:hidden items-center gap-2 relative">
+          <button
+            type="button"
+            onClick={handleAddProduct}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-primary hover:bg-primary/90 rounded-xl transition shadow-md shadow-primary/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isAr ? 'إضافة منتج جديد' : 'New Product'}</span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsMobileActionsOpen(prev => !prev)}
+              aria-expanded={isMobileActionsOpen}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 transition shadow-sm"
+            >
+              <MoreVertical className="w-4 h-4" />
+              <span>{isAr ? 'إجراءات' : 'Actions'}</span>
+              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isMobileActionsOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            {isMobileActionsOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setIsMobileActionsOpen(false)} />
+                <div className="absolute end-0 mt-2 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl z-40 p-1.5 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); setIsScannerOpen(true); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-xl text-start"
+                  >
+                    <Scan className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'ماسح الباركود' : 'Scan Barcode'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); setIsPrintModalOpen(true); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl text-start"
+                  >
+                    <Printer className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'طباعة التقرير' : 'Print Report'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); handleExport(); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl text-start"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'تصدير Excel' : 'Export Excel'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isLoadingCatalog}
+                    onClick={() => { setIsMobileActionsOpen(false); setShowCatalogConfirm(true); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 rounded-xl text-start disabled:opacity-50"
+                  >
+                    <Database className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'قاعدة منتجات الإكسيل' : 'Excel Catalog'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setIsMobileActionsOpen(false); importInputRef.current?.click(); }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded-xl text-start"
+                  >
+                    <Upload className="w-4 h-4 shrink-0" />
+                    <span>{isAr ? 'استيراد Excel' : 'Import Excel'}</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop & Tablet Full Actions Row */}
+        <div className="hidden sm:flex flex-wrap items-center gap-2">
           {/* Barcode Scanner Button */}
           <button
             type="button"
@@ -731,7 +810,6 @@ export const InventoryScreen: React.FC = () => {
             <Upload className="w-4 h-4 text-blue-600" />
             <span>{isAr ? 'استيراد' : 'Import'}</span>
           </button>
-          <input type="file" ref={importInputRef} style={{ display: 'none' }} onChange={handleImport} accept=".xlsx, .xls" />
 
           {/* Add Product Button */}
           <button 
@@ -743,6 +821,7 @@ export const InventoryScreen: React.FC = () => {
             <span>{isAr ? '+ إضافة منتج جديد' : '+ New Product'}</span>
           </button>
         </div>
+        <input type="file" ref={importInputRef} style={{ display: 'none' }} onChange={handleImport} accept=".xlsx, .xls" />
       </div>
 
       {/* KPI Cards Grid */}
@@ -815,15 +894,15 @@ export const InventoryScreen: React.FC = () => {
         </div>
 
         {/* KPI 5: Inventory Purchase Value */}
-        <div className="bg-white dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
+        <div className="col-span-2 sm:col-span-1 bg-white dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">{isAr ? 'قيمة التكلفة' : 'Cost Value'}</span>
-            <div className="p-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 rounded-lg">
+            <div className="p-1.5 bg-slate-100 dark:bg-slate-700 text-slate-600 rounded-lg shrink-0">
               <DollarSign className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2">
-            <span className="text-lg font-black font-mono text-slate-900 dark:text-white truncate block">
+          <div className="mt-2 min-w-0">
+            <span className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white break-words leading-snug block">
               {formatCurrency(kpis.totalPurchaseValue)}
             </span>
             <span className="text-[10px] text-slate-400 block mt-0.5">{isAr ? 'سعر الشراء الإجمالي' : 'Total cost basis'}</span>
@@ -831,15 +910,15 @@ export const InventoryScreen: React.FC = () => {
         </div>
 
         {/* KPI 6: Potential Profit */}
-        <div className="bg-white dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
+        <div className="col-span-2 sm:col-span-1 bg-white dark:bg-slate-800/80 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/60 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-emerald-600 uppercase tracking-wider">{isAr ? 'الربح المتوقع' : 'Potential Margin'}</span>
-            <div className="p-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 rounded-lg">
+            <div className="p-1.5 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 rounded-lg shrink-0">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-2">
-            <span className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400 truncate block">
+          <div className="mt-2 min-w-0">
+            <span className="text-base sm:text-lg font-black font-mono text-emerald-600 dark:text-emerald-400 break-words leading-snug block">
               {formatCurrency(kpis.totalProfit)}
             </span>
             <span className="text-[10px] text-emerald-600 font-bold block mt-0.5">
@@ -1241,7 +1320,7 @@ export const InventoryScreen: React.FC = () => {
                             type="button"
                             disabled={isAdjusting || (product.stock || 0) <= 0}
                             onClick={() => handleQuickDeltaStock(product, -1)}
-                            className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:w-8 sm:h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
                             aria-label="Decrease stock by 1"
                           >
                             <Minus className="w-3.5 h-3.5" />
@@ -1259,7 +1338,7 @@ export const InventoryScreen: React.FC = () => {
                             type="button"
                             disabled={isAdjusting}
                             onClick={() => handleQuickDeltaStock(product, 1)}
-                            className="w-8 h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:w-8 sm:h-8 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
                             aria-label="Increase stock by 1"
                           >
                             <Plus className="w-3.5 h-3.5" />
@@ -1616,7 +1695,7 @@ export const InventoryScreen: React.FC = () => {
                             type="button"
                             disabled={adjustingProductIds.has(product.id) || (product.stock || 0) <= 0}
                             onClick={() => handleQuickDeltaStock(product, -1)}
-                            className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:w-7 sm:h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-rose-600 disabled:opacity-40 cursor-pointer"
                             title={isAr ? 'إنقاص ١' : '-1'}
                           >
                             <Minus className="w-3 h-3" />
@@ -1625,7 +1704,7 @@ export const InventoryScreen: React.FC = () => {
                             type="button"
                             disabled={adjustingProductIds.has(product.id)}
                             onClick={() => handleQuickDeltaStock(product, 1)}
-                            className="w-7 h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
+                            className="min-w-[44px] min-h-[44px] sm:w-7 sm:h-7 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-emerald-600 disabled:opacity-40 cursor-pointer"
                             title={isAr ? 'إضافة ١' : '+1'}
                           >
                             <Plus className="w-3 h-3" />
@@ -1719,7 +1798,7 @@ export const InventoryScreen: React.FC = () => {
                 </div>
                 <span className="text-xs font-bold text-indigo-600 uppercase tracking-wider">{t('inventory.total_purchase_value')}</span>
               </div>
-              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
+              <div className="text-base sm:text-xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white break-words leading-snug">
                 {formatCurrency(kpis.totalPurchaseValue)}
               </div>
               <p className="text-xs text-slate-400 mt-1">
@@ -1735,7 +1814,7 @@ export const InventoryScreen: React.FC = () => {
                 </div>
                 <span className="text-xs font-bold text-emerald-600 uppercase tracking-wider">{t('inventory.total_sale_value')}</span>
               </div>
-              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
+              <div className="text-base sm:text-xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white break-words leading-snug">
                 {formatCurrency(kpis.totalSaleValue)}
               </div>
               <p className="text-xs text-slate-400 mt-1">
@@ -1751,7 +1830,7 @@ export const InventoryScreen: React.FC = () => {
                 </div>
                 <span className="text-xs font-bold text-amber-600 uppercase tracking-wider">{t('inventory.total_potential_profit')}</span>
               </div>
-              <div className="text-2xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white truncate">
+              <div className="text-base sm:text-xl xl:text-[26px] font-black font-mono text-slate-900 dark:text-white break-words leading-snug">
                 {formatCurrency(kpis.totalProfit)}
               </div>
               <p className="text-xs text-slate-400 mt-1">

@@ -13,9 +13,14 @@ const root = path.resolve(here, '../..');
 const desktopPkg = createRequire(import.meta.url)('./package.json');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const configScript = html.match(/<script>\s*(tailwind\.config\s*=[\s\S]*?)<\/script>/)?.[1];
-if (!configScript) throw new Error('Tailwind theme was not found');
-const theme = { tailwind: {} };
-vm.runInNewContext(configScript, theme);
+let tailwindThemeConfig;
+if (configScript) {
+  const theme = { tailwind: {} };
+  vm.runInNewContext(configScript, theme);
+  tailwindThemeConfig = theme.tailwind.config;
+} else {
+  tailwindThemeConfig = createRequire(import.meta.url)(path.join(root, 'tailwind.config.cjs'));
+}
 const firebaseConfigSrc = path.join(root, 'firebase-applet-config.json');
 if (typeof fs.existsSync === 'function' && fs.existsSync(firebaseConfigSrc)) {
   fs.copyFileSync(firebaseConfigSrc, path.join(here, 'firebase-applet-config.json'));
@@ -47,7 +52,7 @@ await build({
       } }
     }, react()
   ],
-  css: { postcss: { plugins: [tailwind({ ...theme.tailwind.config, content: ['App.tsx', 'constants.tsx', 'components/**/*.{ts,tsx}', 'screens/**/*.{ts,tsx}', 'contexts/**/*.{ts,tsx}', 'src/desktop/*.{ts,tsx}'].map(p => path.join(root, p).replaceAll('\\', '/')) }), autoprefixer()] } },
+  css: { postcss: { plugins: [tailwind({ ...tailwindThemeConfig, content: ['App.tsx', 'constants.tsx', 'components/**/*.{ts,tsx}', 'screens/**/*.{ts,tsx}', 'contexts/**/*.{ts,tsx}', 'src/desktop/*.{ts,tsx}'].map(p => path.join(root, p).replaceAll('\\', '/')) }), autoprefixer()] } },
   build: { outDir: path.join(here, 'renderer'), emptyOutDir: true, chunkSizeWarningLimit: 2500 },
   define: { '__APP_VERSION__': JSON.stringify(desktopPkg.version), 'process.env.API_KEY': 'undefined', 'process.env.GEMINI_API_KEY': 'undefined' }
 });

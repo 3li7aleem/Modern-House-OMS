@@ -14,7 +14,7 @@ import {
   FileSpreadsheet, ShieldCheck, Tag, ExternalLink, Award, RefreshCw, Bell
 } from 'lucide-react';
 
-declare const XLSX: any;
+import { loadSheetJs } from '../lib/loadSheetJs';
 
 const downloadFile = (blob: Blob, filename: string) => {
   try {
@@ -400,7 +400,7 @@ const CustomersScreen: React.FC = () => {
   };
 
   // Export handler
-  const handleExport = (exportSubsetOnly: boolean = false) => {
+  const handleExport = async (exportSubsetOnly: boolean = false) => {
     const listToExport = exportSubsetOnly && selectedCustomerIds.length > 0
       ? customers.filter(c => selectedCustomerIds.includes(c.id))
       : filteredCustomers;
@@ -428,7 +428,8 @@ const CustomersScreen: React.FC = () => {
     });
 
     try {
-      if (typeof XLSX === 'undefined' || !XLSX.utils || !XLSX.utils.json_to_sheet) {
+      const XLSX = await loadSheetJs().catch(() => null);
+      if (!XLSX || !XLSX.utils || !XLSX.utils.json_to_sheet) {
         exportCustomerCSVFallback(exportRows, "modern_house_customers.csv");
         return;
       }
@@ -459,8 +460,9 @@ const CustomersScreen: React.FC = () => {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       try {
+        const XLSX = await loadSheetJs();
         const data = event.target?.result;
         const workbook = XLSX.read(data, { type: 'binary' });
         const sheetName = workbook.SheetNames[0];

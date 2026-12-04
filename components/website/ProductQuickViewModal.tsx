@@ -12,6 +12,9 @@ interface ProductQuickViewModalProps {
 
 const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, onClose, onAddToCart }) => {
   const { language, formatCurrency } = useTranslation();
+  const localizedProductName = language === 'ar'
+    ? ((product as any).nameAr || product.name)
+    : product.name;
   const isAr = language === 'ar';
   const maxStock = Math.max(0, Number(product.stock) || 0);
   const isAvailable = maxStock > 0;
@@ -33,7 +36,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
 
   const whatsappUrl = `https://wa.me/97335965477?text=${encodeURIComponent(
     isAr
-      ? `السلام عليكم مودرن هاوس للتجارة، أود الاستفسار عن المنتج "${product.name}" (كود: ${product.sku || product.id}) بسعر ${product.salePrice} د.ب.`
+      ? `السلام عليكم مودرن هاوس للتجارة، أود الاستفسار عن المنتج "${localizedProductName}" (كود: ${product.sku || product.id}) بسعر ${product.salePrice} د.ب.`
       : `Hello Modern House, I would like to inquire about "${product.name}" (SKU: ${product.sku || product.id}) priced at ${product.salePrice} BHD.`
   )}`;
 
@@ -54,7 +57,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
           <div className="flex items-center gap-2 min-w-0">
             {product.category && (
               <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">
-                {product.category}
+                {language === 'ar' ? ((product as any).categoryAr || product.category) : product.category}
               </span>
             )}
             <span className="text-xs font-mono text-slate-400 truncate">
@@ -65,7 +68,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
             type="button"
             onClick={onClose}
             aria-label={isAr ? 'إغلاق' : 'Close'}
-            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition shrink-0"
+            className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -77,7 +80,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
           <div className="relative rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-800/80 aspect-square flex items-center justify-center p-4 border border-slate-200/70 dark:border-slate-700/60">
             <StorageImage
               src={product.imageUrl || 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=800&auto=format&fit=crop'}
-              alt={product.name}
+              alt={localizedProductName}
               className="max-h-full max-w-full object-contain rounded-xl"
             />
             <span
@@ -97,7 +100,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
           <div className="flex flex-col h-full justify-between space-y-5">
             <div className="space-y-3">
               <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-snug">
-                {product.name}
+                {localizedProductName}
               </h2>
 
               <div className="flex items-baseline gap-3">
@@ -153,7 +156,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
                     <button
                       type="button"
                       onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                      className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
+                      className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
@@ -163,7 +166,7 @@ const ProductQuickViewModal: React.FC<ProductQuickViewModalProps> = ({ product, 
                     <button
                       type="button"
                       onClick={() => setQuantity(q => Math.min(maxStock, q + 1))}
-                      className="w-8 h-8 rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
+                      className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 flex items-center justify-center hover:bg-amber-500 hover:text-slate-950 transition shadow-xs"
                     >
                       <Plus className="w-3.5 h-3.5" />
                     </button>
