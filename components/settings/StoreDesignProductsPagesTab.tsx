@@ -22,6 +22,7 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
   const { storePages, addStorePage, updateStorePage, deleteStorePage } = useStoreConfig();
   const { language, formatCurrency } = useTranslation();
   const isAr = language === 'ar';
+  const isDesktopApp = typeof window !== 'undefined' && Boolean((window as any).omsDesktop);
 
   // Products sub-tab state
   const [prodSearch, setProdSearch] = useState('');
@@ -275,25 +276,30 @@ const StoreDesignProductsPagesTab: React.FC<Props> = ({ mode, form, onUpdateForm
                       <StorageImage src={banner.imageUrl} alt={banner.titleAr || 'Store banner'} className="w-full sm:w-28 h-24 rounded-xl object-cover border border-slate-200 dark:border-slate-700" />
                     )}
                     <div className="min-w-0 space-y-2">
-                      <label
-                        htmlFor={`store-banner-image-${banner.id}`}
-                        className={`min-h-11 w-full sm:w-fit px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer ${uploadingBannerId === banner.id ? 'opacity-60 pointer-events-none' : 'hover:border-amber-500'}`}
-                      >
-                        <Upload className="w-4 h-4" />
-                        <span>{uploadingBannerId === banner.id ? (isAr ? 'جارٍ رفع الصورة...' : 'Uploading image...') : (isAr ? 'رفع صورة من الجهاز' : 'Upload image')}</span>
-                      </label>
-                      <input
-                        id={`store-banner-image-${banner.id}`}
-                        type="file"
-                        accept="image/*"
-                        className="sr-only"
-                        disabled={uploadingBannerId === banner.id}
-                        onChange={event => {
-                          const file = event.currentTarget.files?.[0];
-                          event.currentTarget.value = '';
-                          void handleBannerImageUpload(banner, file);
-                        }}
-                      />
+                      {!isDesktopApp && (
+                        <>
+                          <label
+                            htmlFor={`store-banner-image-${banner.id}`}
+                            className={`min-h-11 w-full sm:w-fit px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-xs inline-flex items-center justify-center gap-2 cursor-pointer ${uploadingBannerId === banner.id ? 'opacity-60 pointer-events-none' : 'hover:border-amber-500'}`}
+                          >
+                            <Upload className="w-4 h-4" />
+                            <span>{uploadingBannerId === banner.id ? (isAr ? 'جارٍ رفع الصورة...' : 'Uploading image...') : (isAr ? 'رفع صورة من الجهاز' : 'Upload image')}</span>
+                          </label>
+                          <input
+                            id={`store-banner-image-${banner.id}`}
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            disabled={uploadingBannerId === banner.id}
+                            onChange={event => {
+                              const file = event.currentTarget.files?.[0];
+                              event.currentTarget.value = '';
+                              void handleBannerImageUpload(banner, file);
+                            }}
+                          />
+                        </>
+                      )}
+                      {isDesktopApp && <p className="text-xs text-slate-500">{isAr ? 'رفع صورة البنر يتم من تطبيق الويب. يمكنك هنا تعديل رابط صورة موجود.' : 'Upload banner images in the web app. You can edit an existing image URL here.'}</p>}
                       <input
                         type="url"
                         dir="ltr"

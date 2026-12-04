@@ -123,5 +123,8 @@ export const uploadFile = (file: File, _feature?: string, _id?: string): Promise
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(file);
 });
+export const uploadStoreBannerImage = async (_file: File, _bannerId: string): Promise<string> => {
+  throw new Error('Store banner image uploads require the web app.');
+};
 export const getSignedUrl = async (value: string | null | undefined) => value || null;
 export const deleteFile = async (_path: string) => {};
