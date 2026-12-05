@@ -619,7 +619,7 @@ export const AuditLogService = {
 
 export const authService = {
   login: (email: string, password: string) => signInSupabaseStaff(email, password),
-  register: async (_email: string, _password: string): Promise<any> => {
+  register: async (_email: string, _password: string) => {
     throw new Error('Employee accounts must be created and assigned a role in Supabase by an Admin.');
   },
   logout: () => supabaseStaffAuth.logout(),

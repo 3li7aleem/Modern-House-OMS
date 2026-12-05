@@ -6,7 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { LocalDatabase } = require('../src/desktop/database.cjs');
 const { syncCollectionBidirectional } = require('../src/desktop/cloudSync.cjs');
 
-const productionSupabase = process.env.OMS_PRODUCTION_SUPABASE_HOST || '';
+const productionSupabase = 'xnfgiczucmwmrtambplg.supabase.co';
 const nonPilotFirebaseProjects = new Set(['modern-house-oms-bh', 'august-hawk-zlxdt', 'darb-offers']);
 
 function pilotIdentity(token, project) {

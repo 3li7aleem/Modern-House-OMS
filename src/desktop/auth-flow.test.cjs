@@ -189,18 +189,11 @@ test('desktop build aliases return canonical forward-slash module IDs', async ()
       plugin.onResolve({ filter: /^(?:vite|@vitejs\/plugin-react|tailwindcss|autoprefixer|node:fs)$/ }, args => ({ path: args.path, namespace: 'capture' }));
       plugin.onLoad({ filter: /.*/, namespace: 'capture' }, args => ({ contents:
         args.path === 'vite' ? `export const build = async options => { globalThis.${captureKey} = options; };`
-          : args.path === 'node:fs' ? `export default { readFileSync: () => '<head><script>tailwind.config = { theme: {} }</script></head>', existsSync: () => false, writeFileSync: () => {} };`
+          : args.path === 'node:fs' ? `export default { readFileSync: () => '<head><script>tailwind.config = { theme: {} }</script></head>' };`
           : 'export default () => ({});', loader: 'js' }));
     } }]
   });
-  process.env.VITE_SUPABASE_URL = 'https://desktop-test.supabase.co';
-  process.env.VITE_SUPABASE_ANON_KEY = 'test-anon-key';
-  try {
-    await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
-  } finally {
-    delete process.env.VITE_SUPABASE_URL;
-    delete process.env.VITE_SUPABASE_ANON_KEY;
-  }
+  await import('data:text/javascript;base64,' + Buffer.from(bundled.outputFiles[0].text).toString('base64'));
   const plugin = globalThis[captureKey].plugins[0];
   delete globalThis[captureKey];
   assert.equal(plugin.resolveId('../src/firebaseService'), path.join(__dirname, 'localService.ts').replaceAll('\\', '/'));

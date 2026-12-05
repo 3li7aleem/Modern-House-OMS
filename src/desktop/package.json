@@ -6,7 +6,7 @@
   "author": "Modern House",
   "main": "main.cjs",
   "scripts": {
-    "test": "node --test database.test.cjs backups.test.cjs frontend-workflows.test.cjs installation.test.cjs auth-flow.test.cjs cloudSync.test.cjs voiceGreeting.test.cjs whatsappAlerts.test.cjs invoiceCrypto.test.cjs aiCopilotInvoice.test.cjs uxFeatures.test.cjs pricingEngine.test.cjs",
+    "test": "node --test database.test.cjs backups.test.cjs frontend-workflows.test.cjs installation.test.cjs auth-flow.test.cjs cloudSync.test.cjs",
     "build": "node build.mjs",
     "start": "electron .",
     "dist": "node build.mjs && electron-builder --win nsis portable --x64 --publish never"

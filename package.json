@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "test-db": "tsx test-db.mjs",
     "desktop:start": "electron src/desktop",
     "desktop:build": "node src/desktop/build.mjs",
     "desktop:dist": "npm --prefix src/desktop run dist",

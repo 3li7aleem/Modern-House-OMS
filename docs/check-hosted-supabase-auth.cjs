@@ -1,10 +1,8 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 
-// The hosted pilot is isolated from all production data. Supply test credentials via environment.
-const origin = process.env.OMS_TEST_SUPABASE_URL;
-assert.ok(origin && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(origin),
-  'Set OMS_TEST_SUPABASE_URL for the isolated test project');
+// The hosted pilot is isolated from all production data. Supply test credentials only.
+const origin = 'https://mduwilkjezbsbniaouux.supabase.co';
 const pilotKey = process.env.OMS_TEST_SUPABASE_PUBLISHABLE_KEY;
 
 function request(path, { token, body, method, prefer } = {}) {
