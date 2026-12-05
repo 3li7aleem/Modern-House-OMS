@@ -321,9 +321,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             const activeUid = (firebaseUser && !firebaseUser.isAnonymous)
               ? firebaseUser.uid
               : (pinSessionUid || firebaseUser?.uid || null);
-            let profile = supabaseIdentity
-              ? await UserService.getProfile(supabaseIdentity.legacy_staff_id)
-              : activeUid ? await UserService.getProfile(activeUid) : null;
+            let profile: User | null = null;
+            try {
+              profile = supabaseIdentity
+                ? await UserService.getProfile(supabaseIdentity.legacy_staff_id)
+                : activeUid ? await UserService.getProfile(activeUid) : null;
+            } catch (profileError) {
+              // A verified Supabase identity is authoritative for the employee role.
+              // A missing or temporarily unreadable profile row must not leave the
+              // employee stranded on the login screen after successful sign-in.
+              if (!supabaseIdentity) throw profileError;
+              console.warn('Supabase staff profile unavailable; using verified identity details.');
+            }
             if (!profile && supabaseIdentity) {
               const appRole = supabaseIdentity.staff_role === 'Seller' ? 'Salesperson' : 'Admin';
               profile = {
