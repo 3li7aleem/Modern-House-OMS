@@ -24,7 +24,8 @@ async function request(path: string, init: RequestInit = {}) {
     throw new Error(`Supabase data operation failed (${response.status})${body ? `: ${body}` : ''}`);
   }
   if (response.status === 204) return null;
-  return response.json();
+  const content = await response.text();
+  return content.trim() ? JSON.parse(content) : null;
 }
 
 export async function listSupabaseRecords<T>(collection: string): Promise<T[]> {
