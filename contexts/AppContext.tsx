@@ -393,14 +393,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
 
             if (profile) {
+                const appRole: UserRole = supabaseIdentity
+                    ? (supabaseIdentity.staff_role === 'Seller' ? 'Salesperson' : 'Admin')
+                    : (((profile as any).role || 'Admin') as UserRole);
                 setCurrentUser({
                     id: profile.id,
                     name: profile.name,
                     email: profile.email,
-                    role: (profile.role as any) || 'Admin',
+                    role: appRole,
                     permissions: (() => {
-                        const userRole = ((profile as any).role || 'Admin') as UserRole;
-                        const defaultPerms = ROLE_PERMISSIONS[userRole] || [];
+                        const defaultPerms = ROLE_PERMISSIONS[appRole] || [];
+                        // Supabase's active staff identity is authoritative. Do not
+                        // let a stale or mismatched profile role hide Seller screens
+                        // or retain permissions from a previous Admin role.
+                        if (supabaseIdentity) return defaultPerms;
                         const userPerms = (profile as any).permissions || defaultPerms;
                         return Array.from(new Set([...userPerms, ...defaultPerms]));
                     })(),
