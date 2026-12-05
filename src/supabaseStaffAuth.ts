@@ -120,12 +120,14 @@ async function restoreSession() {
       try {
         if (session.expires_at <= Date.now() + 60000) session = await refreshSession(session);
         else session = await validateSession(session);
-        saveSession(session);
+        activeSession = session;
+        localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       } catch {
-        saveSession(null);
+        activeSession = null;
+        localStorage.removeItem(SESSION_KEY);
       }
     }
-  })().finally(() => { restoreStarted = null; });
+  })();
   return restoreStarted;
 }
 

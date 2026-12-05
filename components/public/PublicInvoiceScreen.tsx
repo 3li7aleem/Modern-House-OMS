@@ -14,59 +14,22 @@ import {
 import { generateBrandedQrDataUrl } from '../../lib/qrWithLogo';
 import { printDocumentCleanly } from '../../lib/printExportHelper';
 
-const FIREBASE_REST_BASE = 'https://firestore.googleapis.com/v1/projects/gen-lang-client-0614424142/databases/ai-studio-f833b07f-9a07-4ddd-a63f-6b1a71f36c61/documents';
-const FIREBASE_API_KEY = 'AIzaSyABamXstcHvlPePlo0Agf5FFBY05Dx8FE8';
-
 async function fetchFirestoreDocById(collectionName: string, docId: string): Promise<any | null> {
   if (!docId) return null;
   try {
-    const sdkResult = await readFirestoreDocById(collectionName, docId);
-    if (sdkResult) return sdkResult;
-  } catch {}
-  try {
-    const res = await fetch(`${FIREBASE_REST_BASE}/${collectionName}/${encodeURIComponent(docId)}?key=${FIREBASE_API_KEY}`);
-    if (!res.ok) return null;
-    const json = await res.json();
-    if (json?.fields) return { id: docId, ...parseFirestoreDoc(json.fields) };
-  } catch {}
-  return null;
+    return await readFirestoreDocById(collectionName, docId);
+  } catch {
+    return null;
+  }
 }
 
 async function queryFirestoreDocByField(collectionName: string, fieldPath: string, value: string): Promise<any | null> {
   if (!value) return null;
   try {
-    const sdkResult = await queryFirestoreDocFirst(collectionName, fieldPath, value);
-    if (sdkResult) return sdkResult;
-  } catch {}
-  try {
-    const queryUrl = `${FIREBASE_REST_BASE}:runQuery?key=${FIREBASE_API_KEY}`;
-    const res = await fetch(queryUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: collectionName }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath },
-              op: 'EQUAL',
-              value: { stringValue: value }
-            }
-          },
-          limit: 1
-        }
-      })
-    });
-    if (!res.ok) return null;
-    const results = await res.json();
-    if (Array.isArray(results) && results.length > 0 && results[0].document?.fields) {
-      return {
-        id: results[0].document.name?.split('/').pop(),
-        ...parseFirestoreDoc(results[0].document.fields)
-      };
-    }
-  } catch {}
-  return null;
+    return await queryFirestoreDocFirst(collectionName, fieldPath, value);
+  } catch {
+    return null;
+  }
 }
 
 function enrichOrderFromLocalData(
@@ -136,31 +99,6 @@ async function enrichOrderWithProductsAndCustomer(
     customerPhone: customerPhone || preEnriched.customerPhone,
     items: enrichedItems
   };
-}
-
-function parseFirestoreDoc(fields: any): any {
-  if (!fields) return null;
-  const parseVal = (v: any): any => {
-    if (!v) return null;
-    if ('stringValue' in v) return v.stringValue;
-    if ('doubleValue' in v) return Number(v.doubleValue);
-    if ('integerValue' in v) return Number(v.integerValue);
-    if ('booleanValue' in v) return Boolean(v.booleanValue);
-    if ('arrayValue' in v) return (v.arrayValue.values || []).map(parseVal);
-    if ('mapValue' in v) {
-      const res: any = {};
-      for (const [k, val] of Object.entries(v.mapValue.fields || {})) {
-        res[k] = parseVal(val);
-      }
-      return res;
-    }
-    return null;
-  };
-  const obj: any = {};
-  for (const [k, v] of Object.entries(fields)) {
-    obj[k] = parseVal(v);
-  }
-  return obj;
 }
 
 async function resolveOrderCandidate(

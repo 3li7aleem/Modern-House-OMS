@@ -22,7 +22,7 @@ All collections are migrated to top-level collections in Firestore:
 
 - **Provider**: Email/Password.
 - **Provider Status**: **MUST BE ENABLED** in Firebase Console -> Authentication -> Sign-in method.
-- **Root Admin**: `manager@web.com` / `Ahmed@123`.
+- **Root Admin**: create the first admin user from the Firebase Console Authentication screen after enabling the provider; use a strong unique password and store it in a local password manager (never commit credentials to the repository).
 
 ## Storage
 

@@ -5,12 +5,22 @@ const os = require('node:os');
 const path = require('node:path');
 const { LocalDatabase } = require('../src/desktop/database.cjs');
 
-const project = 'mh-oms-supabase-pilot';
-const supabase = 'https://mduwilkjezbsbniaouux.supabase.co/rest/v1/pilot_store_requests';
+const project = process.env.OMS_PILOT_FIREBASE_PROJECT;
+if (!project) throw Error('Set OMS_PILOT_FIREBASE_PROJECT for the isolated test project');
+const pilotBase = process.env.OMS_PILOT_SUPABASE_URL;
+if (!pilotBase || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(pilotBase)) {
+  throw Error('Set OMS_PILOT_SUPABASE_URL for the isolated test project');
+}
+const supabase = pilotBase.replace(/\/$/, '') + '/rest/v1/pilot_store_requests';
 const identities = {
-  Admin: { uid: 'VMXDCAQhrahWBoJop1H0TmopJg62', email: 'manager@modernhouse-pilot.example' },
-  Seller: { uid: '14EMyeRKPtUbSuxXVVUnCZXXbVv1', email: 'seller@modernhouse-pilot.example' },
+  Admin: { uid: process.env.OMS_PILOT_ADMIN_UID, email: process.env.OMS_PILOT_ADMIN_EMAIL },
+  Seller: { uid: process.env.OMS_PILOT_SELLER_UID, email: process.env.OMS_PILOT_SELLER_EMAIL },
 };
+if (!identities.Admin.uid || !identities.Admin.email || !identities.Seller.uid || !identities.Seller.email) {
+  throw Error('Set OMS_PILOT_ADMIN_UID/EMAIL and OMS_PILOT_SELLER_UID/EMAIL environment variables');
+}
+const webAppId = process.env.OMS_PILOT_FIREBASE_WEB_APP_ID;
+if (!webAppId) throw Error('Set OMS_PILOT_FIREBASE_WEB_APP_ID for the isolated test project');
 const origin = 'http://127.0.0.1:4177';
 const existingReference = process.env.OMS_PILOT_ORDER_REFERENCE;
 if (existingReference && !/^WEB-PILOT-[A-F0-9]{8}$/.test(existingReference)) {
@@ -32,7 +42,7 @@ async function prepareAuth() {
     return response.json();
   };
   const config = await fetchGoogle(
-    'https://firebase.googleapis.com/v1beta1/projects/' + project + '/webApps/1:519743598334:web:245da51cdc7c4982673faf/config',
+    'https://firebase.googleapis.com/v1beta1/projects/' + project + '/webApps/' + webAppId + '/config',
     { headers }
   );
   if (config.projectId !== project) throw Error('Firebase test project mismatch');

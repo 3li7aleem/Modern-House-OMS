@@ -1,8 +1,8 @@
 {
-  "version": "1.3.11",
-  "releaseDate": "2026-12-04",
-  "downloadUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases/tag/v1.3.11",
-  "exeUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases/download/v1.3.11/Modern-House-OMS-Setup-1.3.11.exe",
+  "version": "1.3.12",
+  "releaseDate": "2026-12-05",
+  "downloadUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases/tag/v1.3.12",
+  "exeUrl": "https://github.com/3li7aleem/Modern-House-OMS/releases/download/v1.3.12/Modern-House-OMS-Setup-1.3.12.exe",
   "apkUrl": "https://www.modernhousebh.shop/Modern-House-OMS.apk",
-  "releaseNotes": "تحسين مزامنة طلبات المتجر وإحصاءات الزوار مع تقليل استهلاك قراءة البيانات."
+  "releaseNotes": "مزامنة إصدار سطح المكتب مع حزمة الويب، وتحسين مزامنة الطلبات وإحصاءات الزوار."
 }

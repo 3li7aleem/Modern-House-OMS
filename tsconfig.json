@@ -27,8 +27,7 @@
     "noEmit": true
   },
   "exclude": [
-    "seed.ts",
-    "test-anon.ts",
+    "scripts",
     "revisions",
     "dist",
     "src/desktop/release",
