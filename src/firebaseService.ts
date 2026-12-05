@@ -35,6 +35,16 @@ import { getDownloadURL, getStorage, ref as storageRef, uploadBytes } from 'fire
 import app, { db, auth, firebaseConfig } from './firebase';
 import { compressAndResizeImage } from './utils/imageUtils';
 import { buildOrderVerificationToken } from '../lib/invoiceCrypto';
+import { signInSupabaseStaff, supabaseStaffAuth } from './supabaseStaffAuth';
+import {
+  createSupabaseRecord,
+  deleteSupabaseRecord,
+  getSupabaseRecord,
+  getPublicInvoiceShare,
+  listSupabaseRecords,
+  saveSupabaseRecord,
+  subscribeSupabaseCollection,
+} from './supabaseRecords';
 import { 
   Product, Order, Customer, Expense, Supplier, Driver, Delivery, User, PurchaseOrder, AppNotification, Request, RepairInvoice, Quotation, KitchenContract 
 } from '../types';
@@ -48,6 +58,8 @@ enum OperationType {
   GET = 'get',
   WRITE = 'write',
 }
+
+const useSupabaseData = import.meta.env.VITE_OMS_DATA_BACKEND === 'supabase';
 
 interface FirestoreErrorInfo {
   error: string;
@@ -108,6 +120,7 @@ export const subscribeToCollection = <T,>(
   orderField?: string,
   maxDocuments?: number
 ) => {
+  if (useSupabaseData) return subscribeSupabaseCollection<T>(collectionName, setter);
   let q = query(collection(db, collectionName));
   if (orderField) {
     q = query(q, orderBy(orderField, 'desc'));
@@ -213,6 +226,16 @@ export const ensureSafePayloadImages = async <T extends Record<string, any>>(obj
 export const createItem = async (collectionName: string, payload: any) => {
   try {
     const safePayload = await ensureSafePayloadImages({ ...(payload || {}) });
+    if (useSupabaseData) {
+      const now = new Date().toISOString();
+      const data = {
+        ...safePayload,
+        createdAt: safePayload.createdAt || now,
+        updatedAt: now,
+        ...(['orders', 'requests'].includes(collectionName) ? { syncUpdatedAt: now } : {}),
+      };
+      return await createSupabaseRecord(collectionName, data);
+    }
     const userId = getActiveUserId(safePayload.userId);
     const docData = sanitizeFirestoreData({
       ...safePayload,
@@ -230,6 +253,15 @@ export const createItem = async (collectionName: string, payload: any) => {
 
 export const updateItem = async (collectionName: string, id: string, payload: any) => {
   try {
+    if (useSupabaseData) {
+      const safePayload = await ensureSafePayloadImages({ ...payload });
+      const now = new Date().toISOString();
+      return await saveSupabaseRecord(collectionName, id, {
+        ...safePayload,
+        updatedAt: now,
+        ...(['orders', 'requests'].includes(collectionName) ? { syncUpdatedAt: now } : {}),
+      });
+    }
     const docRef = doc(db, collectionName, id);
     const safePayload = await ensureSafePayloadImages({ ...payload });
     const sanitizedPayload = sanitizeFirestoreData({
@@ -283,6 +315,7 @@ export const StoreVisitorService = {
 
 export const deleteItem = async (collectionName: string, id: string) => {
   try {
+    if (useSupabaseData) return await deleteSupabaseRecord(collectionName, id);
     const docRef = doc(db, collectionName, id);
     await deleteDoc(docRef);
   } catch (error) {
@@ -340,6 +373,12 @@ export const ProductService = {
   adjustStock: async (id: string, delta: number, fallbackStock = 0): Promise<number> => {
     const computed = Math.max(0, Math.round(Number(fallbackStock || 0) + Number(delta || 0)));
     try {
+      if (useSupabaseData) {
+        const product = await getSupabaseRecord<any>('products', id);
+        const next = Math.max(0, Math.round(Number(product?.stock ?? fallbackStock) + Number(delta || 0)));
+        await saveSupabaseRecord('products', id, { stock: next, updatedAt: new Date().toISOString() });
+        return next;
+      }
       const docRef = doc(db, 'products', id);
       await updateDoc(docRef, { stock: computed, updatedAt: serverTimestamp() });
       return computed;
@@ -364,6 +403,17 @@ export const ProductService = {
 
 export const OrderService = {
   add: async (order: Omit<Order, 'id'>) => {
+    if (useSupabaseData) {
+      if (!(await supabaseStaffAuth.getSession())) {
+        throw Object.assign(new Error('Sign in with your Supabase staff email and password before creating a sale.'), {
+          code: 'staff-sign-in-required'
+        });
+      }
+    } else if (!auth.currentUser || auth.currentUser.isAnonymous) {
+      throw Object.assign(new Error('Sign in with your staff email and password before creating a sale.'), {
+        code: 'staff-sign-in-required'
+      });
+    }
     const verificationToken =
       (order as Partial<Order>).verificationToken ||
       buildOrderVerificationToken(order as any);
@@ -384,10 +434,14 @@ export const OrderService = {
     let docsToScan: Array<{ orderNumber?: string }> = fallbackOrders || [];
     if (!docsToScan.length) {
       try {
-        const snap = await getDocs(collection(db, 'orders'));
-        docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
+        if (useSupabaseData) docsToScan = await listSupabaseRecords<{ orderNumber?: string }>('orders');
+        else {
+          const snap = await getDocs(collection(db, 'orders'));
+          docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
+        }
       } catch {
         try {
+          if (useSupabaseData) throw new Error('skip Firestore fallback');
           const snap = await getDocsFromServer(collection(db, 'orders'));
           docsToScan = snap.docs.map(d => d.data() as { orderNumber?: string });
         } catch {}
@@ -409,6 +463,11 @@ export const OrderService = {
     if (!id) return null;
     if (recentOrdersCache.has(id)) return recentOrdersCache.get(id)!;
     try {
+      if (useSupabaseData) {
+        const loaded = await getSupabaseRecord<Order>('orders', id);
+        if (loaded) recentOrdersCache.set(id, loaded);
+        return loaded;
+      }
       const snap = await getDoc(doc(db, 'orders', id));
       if (snap.exists()) {
         const loaded = convertDoc<Order>(snap);
@@ -461,6 +520,14 @@ export const PurchaseOrderService = {
   delete: (id: string) => deleteItem('purchase_orders', id),
 };
 
+export const publishInvoiceShare = (token: string, snapshot: object): Promise<void> =>
+  useSupabaseData
+    ? saveSupabaseRecord('invoice_shares', token, { snapshot }).then(() => undefined)
+    : setDoc(doc(db, 'invoice_shares', token), sanitizeFirestoreData(snapshot));
+
+export const getSupabaseInvoiceShare = (token: string) =>
+  useSupabaseData ? getPublicInvoiceShare(token) : Promise.resolve(null);
+
 export const RequestService = {
   add: (req: Omit<Request, 'id'>) => createItem('requests', req),
   update: (id: string, req: Partial<Request>) => updateItem('requests', id, req),
@@ -494,6 +561,7 @@ export const NotificationService = {
 export const StoreConfigService = {
   get: async (id: string = 'main') => {
     try {
+      if (useSupabaseData) return await getSupabaseRecord<any>('store_config', id);
       const snap = await getDoc(doc(db, 'store_config', id));
       return snap.exists() ? convertDoc<any>(snap) : null;
     } catch (error) {
@@ -503,6 +571,9 @@ export const StoreConfigService = {
   },
   upsert: async (id: string, data: any) => {
     try {
+      if (useSupabaseData) {
+        return await saveSupabaseRecord('store_config', id, { ...data, updatedAt: new Date().toISOString() });
+      }
       const safe = sanitizeFirestoreData({ ...data, userId: getActiveUserId(data?.userId), updatedAt: serverTimestamp() });
       await setDoc(doc(db, 'store_config', id), safe, { merge: true });
       return { id, ...data };
@@ -541,22 +612,18 @@ export const AuditLogService = {
 };
 
 export const authService = {
-  login: (email: string, password: string) => signInWithEmailAndPassword(auth, email, password),
-  register: (email: string, password: string) => createUserWithEmailAndPassword(auth, email, password),
-  logout: () => signOut(auth),
-  signInAnonymously: () => signInAnonymously(auth),
-  sendPasswordResetEmail: (email: string) => firebaseSendPasswordResetEmail(auth, email),
-  onIdTokenChanged: (callback: (user: FirebaseUser | null) => void) => onIdTokenChanged(auth, callback),
-  onAuthStateChanged: (callback: (user: FirebaseUser | null) => void) => onAuthStateChanged(auth, callback),
-  ensureAuth: async () => {
-    if (auth.currentUser) return auth.currentUser;
-    try {
-      const cred = await signInAnonymously(auth);
-      return cred.user;
-    } catch {
-      return null;
-    }
-  }
+  login: (email: string, password: string) => signInSupabaseStaff(email, password),
+  register: async (_email: string, _password: string) => {
+    throw new Error('Employee accounts must be created and assigned a role in Supabase by an Admin.');
+  },
+  logout: () => supabaseStaffAuth.logout(),
+  signInAnonymously: async () => null,
+  sendPasswordResetEmail: (email: string) => supabaseStaffAuth.sendPasswordResetEmail(email),
+  onIdTokenChanged: (callback: (user: FirebaseUser | null) => void) =>
+    supabaseStaffAuth.onIdTokenChanged(callback as any),
+  onAuthStateChanged: (callback: (user: FirebaseUser | null) => void) =>
+    supabaseStaffAuth.onAuthStateChanged(callback as any),
+  ensureAuth: async () => (await supabaseStaffAuth.getSession()) ? supabaseStaffAuth.getSession() : null
 };
 
 export const UserService = {

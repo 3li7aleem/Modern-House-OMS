@@ -39,6 +39,25 @@ async function check() {
     }, null, 'POST')).status, 200);
     assert.equal((await actualFetch(requestUrl)).status, 403);
     assert.equal((await actualFetch(`${base}/customers`)).status, 403);
+    const sale = {
+      userId: 'manager', orderNumber: 'ORD-LOCAL-PILOT', customerId: 'Walk-in',
+      items: [{ productId: 'fixture', quantity: 1, price: 12 }],
+      subtotal: 12, discount: 0, total: 12, paymentMethod: 'Cash',
+      employeeId: 'manager', status: 'Completed'
+    };
+    const saleInsert = `${base}/orders?documentId=pos-sale-fixture`;
+    assert.equal((await write(saleInsert, sale, null, 'POST')).status, 403);
+    assert.equal((await write(saleInsert, sale, token('manager'), 'POST')).status, 200);
+    const shares = `${base}/invoice_shares`;
+    const invoiceToken = require('node:crypto').randomBytes(24).toString('hex');
+    const invoice = { orderNumber: 'INVOICE-PILOT', date, total: 12, items: [{ name: 'Fixture', price: 12, quantity: 1 }] };
+    assert.equal((await write(`${shares}?documentId=${invoiceToken}`, invoice, null, 'POST')).status, 403);
+    assert.equal((await write(`${shares}?documentId=${invoiceToken}`, invoice, token('manager'), 'POST')).status, 200);
+    const publicInvoice = await actualFetch(`${shares}/${invoiceToken}`);
+    assert.equal(publicInvoice.status, 200);
+    assert.equal((await publicInvoice.json()).fields.orderNumber.stringValue, 'INVOICE-PILOT');
+    assert.equal((await actualFetch(shares)).status, 403);
+    assert.equal((await actualFetch(`${base}/orders/INVOICE-PILOT`)).status, 403);
 
     global.fetch = async (input, options) => {
       const url = new URL(input);
@@ -51,7 +70,8 @@ async function check() {
           value.referenceValue = value.referenceValue.replace(/^projects\/[^/]+\/databases\/[^/]+/, `projects/${project}/databases/(default)`);
         }
       }
-      const response = await actualFetch(base.replace(/\/documents$/, '') + suffix, query ? {
+      url.searchParams.delete('key');
+      const response = await actualFetch(base.replace(/\/documents$/, '') + suffix + url.search, query ? {
         ...options, body: JSON.stringify(query)
       } : options);
       if (query) assert.equal(response.status, 200);
@@ -70,6 +90,11 @@ async function check() {
     assert.equal(db.get('requests', id).orderNumber, 'WEB-EMULATOR');
     assert.equal(await sync.deleteRecordFromFirestore('requests', id, db), false);
     sync.setCloudSession(token('manager'));
+    const desktopInvoiceToken = require('node:crypto').randomBytes(24).toString('hex');
+    await sync.publishInvoiceShare(desktopInvoiceToken, invoice);
+    const desktopInvoice = await actualFetch(`${shares}/${desktopInvoiceToken}`);
+    assert.equal(desktopInvoice.status, 200);
+    assert.equal((await desktopInvoice.json()).fields.orderNumber.stringValue, 'INVOICE-PILOT');
     assert.equal(await sync.deleteRecordFromFirestore('requests', id, db), true);
     const deleted = await actualFetch(requestUrl, { headers: { Authorization: 'Bearer owner' } });
     assert.equal(deleted.status, 404);

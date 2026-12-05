@@ -171,6 +171,24 @@ const PosScreen: React.FC = () => {
   const [walkInPhone, setWalkInPhone] = useState<string>('');
   const [posCouponInput, setPosCouponInput] = useState<string>('');
   const [appliedPosCoupon, setAppliedPosCoupon] = useState<string>('');
+  const [priceEdit, setPriceEdit] = useState<{ productId: string; value: string } | null>(null);
+  const canEditCartPrice = typeof window !== 'undefined' && !window.omsDesktop
+    && (currentUser?.role === 'Admin' || currentUser?.role === 'Seller');
+
+  const applyCartPrice = () => {
+    if (!canEditCartPrice || !priceEdit || isProcessing) return;
+    const value = priceEdit.value.trim()
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632))
+      .replace(/[٫,]/g, '.');
+    if (!/^\d+(?:\.\d{1,3})?$/.test(value) || !Number.isSafeInteger(Math.round(Number(value) * 1000))) {
+      alert(language === 'ar' ? 'أدخل سعرًا صحيحًا بثلاث منازل عشرية كحد أقصى.' : 'Enter a valid price with up to three decimal places.');
+      return;
+    }
+    setCartItems(current => current.map(item => item.product.id === priceEdit.productId
+      ? { ...item, product: { ...item.product, salePrice: Number(value) } }
+      : item));
+    setPriceEdit(null);
+  };
 
   const DELIVERY_FEE = 2;
 
@@ -790,7 +808,11 @@ const PosScreen: React.FC = () => {
       console.error(error);
       playErrorTone();
       const rawMsg = String(error?.message || error || '');
-      if (/quota|resource-exhausted|429/i.test(rawMsg)) {
+      if (error?.code === 'staff-sign-in-required' || /missing or insufficient permissions/i.test(rawMsg)) {
+        alert(language === 'ar'
+          ? 'تعذّر حفظ البيع. سجّل الدخول بالبريد وكلمة المرور بحساب موظف لديه صلاحية البيع.'
+          : 'Could not save the sale. Sign in by email and password with a staff account allowed to sell.');
+      } else if (/quota|resource-exhausted|429/i.test(rawMsg)) {
         alert(language === 'ar'
           ? 'انتهت الحصة اليومية المجانية لخادم السحابة (Firebase Quota Exceeded). يُرجى استخدام تطبيق سطح المكتب أو المحاولة بعد تصفير الحصة.'
           : 'Daily cloud database quota exceeded. Please use the offline Desktop app or retry after reset.');
@@ -1518,6 +1540,26 @@ const PosScreen: React.FC = () => {
                       {formatCurrency(itemTotal)}
                     </span>
                   </div>
+                  {canEditCartPrice && (priceEdit?.productId === item.product.id ? (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      <input type="text" inputMode="decimal" dir="ltr" value={priceEdit.value}
+                        aria-label={language === 'ar' ? 'سعر الوحدة في السلة' : 'Cart unit price'}
+                        onChange={event => setPriceEdit({ productId: item.product.id, value: event.target.value })}
+                        className="min-h-11 w-24 rounded-lg border px-2 bg-white dark:bg-slate-800" />
+                      <button type="button" className="min-h-11 px-2 font-bold text-primary" onClick={applyCartPrice}>
+                        {language === 'ar' ? 'حفظ السعر' : 'Save price'}
+                      </button>
+                      <button type="button" className="min-h-11 px-2" onClick={() => setPriceEdit(null)}>
+                        {language === 'ar' ? 'إلغاء' : 'Cancel'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" disabled={isProcessing}
+                      className="min-h-11 px-1 text-xs font-bold text-primary"
+                      onClick={() => setPriceEdit({ productId: item.product.id, value: item.product.salePrice.toFixed(3) })}>
+                      {language === 'ar' ? 'تعديل سعر البيع' : 'Edit sale price'}
+                    </button>
+                  ))}
                   <div className="flex flex-wrap items-center gap-1.5 mt-1">
                     {item.product.warrantyMonths ? (
                       <span className="text-[9.5px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
@@ -1651,7 +1693,7 @@ const PosScreen: React.FC = () => {
         )}
 
         {/* Pricing, Discounts, Payment & Checkout Panel (Compact Optimized) */}
-        <div className="p-1.5 sm:p-2 bg-slate-50/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 space-y-1 text-xs">
+        <div className="p-1.5 sm:p-2 !pb-16 md:!pb-2 bg-slate-50/95 dark:bg-slate-900/95 border-t border-slate-200 dark:border-slate-800 space-y-1 text-xs">
           {/* Discount Controls Compact */}
           <div className="p-1 px-1.5 rounded-lg bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-1 shadow-2xs">
             <div className="flex items-center gap-1 shrink-0">
@@ -2017,7 +2059,7 @@ const PosScreen: React.FC = () => {
           <button
             onClick={handleCheckout}
             disabled={cartItems.length === 0 || isProcessing}
-            className="w-full py-2.5 px-3.5 bg-[#14213D] hover:bg-[#1F2E4D] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md shadow-[#14213D]/20 hover:shadow-lg active:scale-[0.99] flex items-center justify-between cursor-pointer disabled:cursor-not-allowed disabled:shadow-none border border-amber-500/35 disabled:border-transparent"
+            className="fixed inset-x-3 bottom-[calc(76px+env(safe-area-inset-bottom,0px))] z-40 w-auto md:static md:w-full min-h-11 py-2.5 px-3.5 bg-[#14213D] hover:bg-[#1F2E4D] disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white rounded-xl font-black text-xs sm:text-sm transition-all shadow-md shadow-[#14213D]/20 hover:shadow-lg active:scale-[0.99] flex items-center justify-between cursor-pointer disabled:cursor-not-allowed disabled:shadow-none border border-amber-500/35 disabled:border-transparent"
           >
             {isProcessing ? (
               <div className="w-full flex items-center justify-center gap-2">
@@ -2045,7 +2087,7 @@ const PosScreen: React.FC = () => {
 
       {/* Mobile floating quick checkout bar when viewing catalog */}
       {cartItems.length > 0 && mobileTab === 'catalog' && (
-        <div className="lg:hidden fixed bottom-4 left-3 right-3 z-40 animate-in slide-in-from-bottom-3 duration-200">
+        <div className="lg:hidden fixed bottom-[calc(76px+env(safe-area-inset-bottom,0px))] md:bottom-4 left-3 right-3 z-40 animate-in slide-in-from-bottom-3 duration-200">
           <button
             onClick={() => setMobileTab('cart')}
             className="w-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 py-3.5 px-4 rounded-2xl shadow-2xl flex items-center justify-between font-bold text-xs sm:text-sm border border-white/10"

@@ -121,6 +121,9 @@ export const authService = {
     return () => { live = false; listeners.delete(callback); };
   }
 };
+export const publishInvoiceShare = (token: string, snapshot: object): Promise<void> =>
+  api().call('publishInvoiceShare', token, snapshot);
+
 export const uploadFile = (file: File, _feature?: string, _id?: string): Promise<string> => new Promise((resolve, reject) => {
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result));

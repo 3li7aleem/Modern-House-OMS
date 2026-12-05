@@ -5,7 +5,7 @@ import { shiftBahrainDateString } from '../../lib/utils';
 import { useAppContext } from '../../contexts/AppContext';
 import { useSettings } from '../../contexts/SettingsContext';
 import { StorageImage } from '../StorageImage';
-import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
+import { shareInvoice } from '../../lib/publicInvoiceShare';
 import { generateBrandedQrDataUrl } from '../../lib/qrWithLogo';
 import { MH_BRAND_ASSETS } from '../../lib/brandAssets';
 import { MH_A4_METRICS, MH_BODY_BOUNDS } from '../../lib/letterheadLayout';
@@ -15,9 +15,10 @@ interface InvoiceTemplateProps {
   settings: ReturnType<typeof useSettings>['settings'];
   /** Set true inside paginated `LetterheadPreviewShell`, false for standalone Settings thumbnail preview */
   bodyOnly?: boolean;
+  onQrPending?: (pending: boolean) => void;
 }
 
-const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, bodyOnly = false }) => {
+const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, bodyOnly = false, onQrPending }) => {
   const { t, language, formatCurrency, formatNumber, formatDate, formatTime } = useTranslation();
   const { customers, products, employees } = useAppContext();
 
@@ -35,33 +36,33 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
     showDiscount = true,
     showStampSignature = true,
     showQrCode = true,
-    publicServerUrl,
     footerNote,
   } = (invoiceSettings as any) || {};
 
   const vatPercent = order.items[0]?.vatPercent || 10;
   const vatAmount = order.items.reduce((sum, item) => sum + (item.vatAmount || 0), 0);
   const [qrCodeUrl, setQrCodeUrl] = useState<string>('');
+  const [qrUnavailable, setQrUnavailable] = useState(false);
 
   useEffect(() => {
-    const invoiceUrl = buildOrderVerificationUrl(
-      order,
-      customers,
-      products,
-      publicServerUrl
-    );
-
-    generateBrandedQrDataUrl(invoiceUrl, {
+    if (!bodyOnly || showQrCode === false) return;
+    let active = true;
+    setQrCodeUrl('');
+    setQrUnavailable(false);
+    onQrPending?.(true);
+    shareInvoice(order, products).then(invoiceUrl => generateBrandedQrDataUrl(invoiceUrl, {
       logoUrl: logoUrl || undefined,
       size: 420,
       margin: 3,
       darkColor: '#0A222D',
       borderColor: '#cbd5e1',
       includeLogo: true
-    })
-      .then(setQrCodeUrl)
-      .catch(() => {});
-  }, [order, publicServerUrl, products, customers, logoUrl]);
+    }))
+      .then(url => { if (active) setQrCodeUrl(url); })
+      .catch(() => { if (active) setQrUnavailable(true); })
+      .finally(() => { if (active) onQrPending?.(false); });
+    return () => { active = false; };
+  }, [bodyOnly, order, products, logoUrl, showQrCode, onQrPending]);
 
   const bodyBlocks = (
     <div
@@ -260,10 +261,14 @@ const InvoiceTemplate: React.FC<InvoiceTemplateProps> = ({ order, settings, body
             )}
             <div className="text-[11px] text-slate-600 space-y-1 min-w-0">
               <p className="font-bold text-slate-800">
-                {isAr ? 'امسح الرمز لعرض الفاتورة السحابية' : 'Scan for Cloud Verified Invoice'}
+                {qrCodeUrl
+                  ? (isAr ? 'امسح الرمز لعرض الفاتورة' : 'Scan to view the invoice')
+                  : qrUnavailable
+                    ? (isAr ? 'تعذّر إنشاء رابط عرض الفاتورة' : 'Invoice link unavailable')
+                    : (isAr ? 'رمز عرض الفاتورة' : 'Invoice QR code')}
               </p>
               <p className="text-slate-500">
-                {isAr ? 'امسح بكاميرا الجوال لعرض الفاتورة الموثقة.' : 'Scan with phone camera to view verified invoice.'}
+                {qrCodeUrl ? (isAr ? 'يُفتح من كاميرا الهاتف بدون تسجيل دخول.' : 'Open with your phone camera, without signing in.') : null}
               </p>
             </div>
           </div>

@@ -19,7 +19,7 @@
       "output": "dist-release"
     },
     "files": [
-      "build/icon.ico",
+      "company-icon.ico",
       "main.cjs",
       "preload.cjs",
       "database.cjs",
@@ -41,9 +41,11 @@
         "portable"
       ],
       "signExecutable": false,
-      "icon": "build/icon.ico"
+      "icon": "company-icon.ico"
     },
     "nsis": {
+      "installerIcon": "company-icon.ico",
+      "uninstallerIcon": "company-icon.ico",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,

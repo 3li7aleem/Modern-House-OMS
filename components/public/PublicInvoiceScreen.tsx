@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from 'react';
 import { Printer, CheckCircle2, ShieldCheck, ArrowRight, Share2, Phone, QrCode, Package, Lock } from 'lucide-react';
 import { queryFirestoreDocFirst, readFirestoreDocById } from '../../src/firebase';
+import { getSupabaseInvoiceShare } from '../../src/firebaseService';
 import { formatBahrainDate, formatBahrainTime } from '../../lib/utils';
 import { AppContext } from '../../contexts/AppContext';
 import {
@@ -254,9 +255,11 @@ export const PublicInvoiceScreen: React.FC = () => {
   let hubUrl = '';
   let inlineData = '';
   let verifyToken = '';
+  let shareToken = '';
 
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search);
+    shareToken = new URLSearchParams(window.location.hash.slice(1)).get('share') || '';
     const q = params.get('invoice') || params.get('id') || params.get('order');
     hubUrl = params.get('hub') || '';
     inlineData = params.get('d') || '';
@@ -274,6 +277,19 @@ export const PublicInvoiceScreen: React.FC = () => {
     let active = true;
 
     const tryFetchInvoice = async () => {
+      if (shareToken) {
+        const snapshot = /^[a-f0-9]{48}$/.test(shareToken)
+          ? await (import.meta.env.VITE_OMS_DATA_BACKEND === 'supabase'
+              ? getSupabaseInvoiceShare(shareToken)
+              : readFirestoreDocById('invoice_shares', shareToken)).catch(() => null)
+          : null;
+        if (active) {
+          setOrderData(snapshot);
+          setError(snapshot ? null : 'تعذّر فتح رابط الفاتورة. يرجى المحاولة مرة أخرى أو التواصل مع المعرض.');
+          setLoading(false);
+        }
+        return;
+      }
       // 1. Short signed verification link (`?v=ORD-1020-A9X4K2M8Q7`) OR encrypted `MH1.*` token
       if (verifyToken) {
         const decrypted = decryptInvoicePayload(verifyToken);
@@ -398,11 +414,11 @@ export const PublicInvoiceScreen: React.FC = () => {
 
     tryFetchInvoice();
     return () => { active = false; };
-  }, [orderId, hubUrl, inlineData, verifyToken, ctxOrders.length, ctxProducts.length]);
+  }, [orderId, hubUrl, inlineData, verifyToken, shareToken, ctxOrders.length, ctxProducts.length]);
 
   useEffect(() => {
     if (!orderData && !orderId) return;
-    const verifyUrl = orderData
+    const verifyUrl = shareToken ? window.location.href : orderData
       ? buildOrderVerificationUrl(orderData, ctxCustomers, ctxProducts)
       : `https://www.modernhousebh.shop/?invoice=${encodeURIComponent(orderId)}`;
     let savedLogo: string | undefined;
@@ -419,7 +435,7 @@ export const PublicInvoiceScreen: React.FC = () => {
     })
       .then(setQrCodeUrl)
       .catch(() => {});
-  }, [orderData, orderId, ctxCustomers, ctxProducts]);
+  }, [orderData, orderId, shareToken, ctxCustomers, ctxProducts]);
 
   if (loading) {
     return (
@@ -498,7 +514,7 @@ export const PublicInvoiceScreen: React.FC = () => {
   const vatAmount = Number(order.vatAmount || rawVatSum || 0).toFixed(3);
 
   const handleWhatsAppShare = () => {
-    const shareUrl = buildOrderVerificationUrl(order, ctxCustomers, ctxProducts);
+    const shareUrl = shareToken ? window.location.href : buildOrderVerificationUrl(order, ctxCustomers, ctxProducts);
     const text = `فاتورة مبيعات رقمية موثقة من مودرن هاوس للتجارة رقم ${order.orderNumber || order.id} بمبلغ ${total} د.ب.\nرابط الفاتورة المعتمدة:\n${shareUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };

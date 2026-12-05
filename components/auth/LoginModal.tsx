@@ -15,7 +15,9 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
     const { login } = useAppContext();
     
     // Login method tab: 'pin' or 'password'
-    const [authMode, setAuthMode] = useState<'pin' | 'password'>('pin');
+    const [authMode, setAuthMode] = useState<'pin' | 'password'>(() =>
+        typeof window !== 'undefined' && window.omsDesktop ? 'pin' : 'password'
+    );
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');

@@ -119,6 +119,7 @@ const exportToCSVFallback = (items: any[], filename: string) => {
 export const InventoryScreen: React.FC = () => {
   const { 
     products, 
+    isAdmin,
     suppliers, 
     orders, 
     customers, 
@@ -382,10 +383,31 @@ export const InventoryScreen: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleDeleteProduct = (productId: string) => {
+  const handleDeleteProduct = async (productId: string) => {
     if (window.confirm(t('inventory.delete_confirmation'))) {
-      deleteProduct(productId);
+      try { await deleteProduct(productId); }
+      catch { alert(isAr ? 'تعذّر حذف المنتج.' : 'Could not delete the product.'); }
     }
+  };
+
+  const handleBulkDelete = async () => {
+    if (!isAdmin || isBulkUpdating) return;
+    const targets = products.filter(product => selectedProductIds.has(product.id));
+    if (!targets.length || !window.confirm(isAr
+      ? `حذف ${targets.length} منتج محدد من المخزون؟ لا يمكن التراجع عن الحذف.`
+      : `Permanently delete ${targets.length} selected products from inventory?`)) return;
+    setIsBulkUpdating(true);
+    const deleted = new Set<string>();
+    for (const { id } of targets) {
+      try { await deleteProduct(id); deleted.add(id); }
+      catch { /* Keep failed products selected for retry. */ }
+    }
+    setSelectedProductIds(previous => new Set([...previous].filter(id => !deleted.has(id))));
+    setIsBulkUpdating(false);
+    const failures = targets.length - deleted.size;
+    showInventoryToast(isAr
+      ? `تم حذف ${deleted.size} من ${targets.length}${failures ? `، وتعذّر حذف ${failures}` : ''}`
+      : `Deleted ${deleted.size} of ${targets.length}${failures ? `; ${failures} failed` : ''}`);
   };
 
   const handleToggleStatus = (product: Product) => {
@@ -1219,6 +1241,13 @@ export const InventoryScreen: React.FC = () => {
                 >
                   {isAr ? 'تصدير المحدد فقط' : 'Export Selected'}
                 </button>
+                {isAdmin && (
+                  <button type="button" disabled={isBulkUpdating} onClick={handleBulkDelete}
+                    className="min-h-11 px-3 inline-flex items-center gap-2 rounded-xl bg-rose-700 text-white font-bold disabled:opacity-50">
+                    <Trash2 className="w-4 h-4" />
+                    {isAr ? 'حذف المحدد' : 'Delete selected'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setSelectedProductIds(new Set())}
@@ -1649,6 +1678,11 @@ export const InventoryScreen: React.FC = () => {
                           fallbackLabel={isAr ? 'لا توجد صورة' : 'No Image'}
                           className="w-full h-full object-contain"
                         />
+                        <label className="absolute top-0 end-0 min-h-11 min-w-11 grid place-items-center cursor-pointer">
+                          <input type="checkbox" checked={selectedProductIds.has(product.id)}
+                            onChange={() => handleToggleSelectOne(product.id)}
+                            aria-label={isAr ? `تحديد ${product.name}` : `Select ${product.name}`} />
+                        </label>
 
                         <span className={`absolute top-2 start-2 px-2.5 py-0.5 text-[10px] font-black rounded-lg shadow-xs ${
                           product.status === 'Inactive' ? 'bg-slate-600 text-white' :

@@ -507,6 +507,20 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
   }
 }
 
+async function publishInvoiceShare(token, snapshot) {
+  const base = getFirestoreBaseUrl();
+  if (!base || syncDisabled || !cloudSession || !/^[a-f0-9]{48}$/.test(token)) {
+    throw new Error('A verified Firebase session is required to publish an invoice link.');
+  }
+  const response = await firestoreFetch(`${base}/documents/invoice_shares?documentId=${token}&key=${firebaseConfig.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: toFirestoreFields(snapshot) }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error('Could not publish the invoice link.');
+}
+
 async function pushRecordToFirestore(collection, record, db = null) {
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !record || !record.id) return { ok: false, skipped: true };
@@ -1046,6 +1060,7 @@ async function syncBidirectional(db, win, broadcastFn = null, { reconcileProduct
 }
 
 module.exports = {
+  publishInvoiceShare,
   setCloudSession,
   signInCloudSession,
   SYNCED_COLLECTIONS,

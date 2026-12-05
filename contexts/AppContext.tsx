@@ -317,10 +317,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             unsubs.push(subscribeToCollection<User>('users', guarded(setUsers)));
 
             // Fetch the logged-in user's profile
+            const supabaseIdentity = firebaseUser?.supabaseStaffIdentity;
             const activeUid = (firebaseUser && !firebaseUser.isAnonymous)
               ? firebaseUser.uid
               : (pinSessionUid || firebaseUser?.uid || null);
-            let profile = activeUid ? await UserService.getProfile(activeUid) : null;
+            let profile = supabaseIdentity
+              ? {
+                  id: supabaseIdentity.legacy_staff_id,
+                  name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'موظف',
+                  email: firebaseUser.email || '',
+                  role: supabaseIdentity.staff_role,
+                  permissions: ROLE_PERMISSIONS[supabaseIdentity.staff_role] || [],
+                  status: 'Active',
+                } as any
+              : activeUid ? await UserService.getProfile(activeUid) : null;
 
             if (currentGen !== sessionGenerationRef.current) {
                 unsubs.forEach(unsub => { if (unsub) unsub(); });
@@ -328,7 +338,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 return;
             }
             
-            if (!profile && firebaseUser && !firebaseUser.isAnonymous && !isDesktop) {
+            if (!profile && firebaseUser && !firebaseUser.isAnonymous && !isDesktop && !supabaseIdentity) {
                 // Auto-create profile if it doesn't exist on web
                 console.log("No profile found, creating one for:", firebaseUser.uid);
                 const newProfile = {
@@ -968,6 +978,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           await ProductService.delete(productId);
       } catch (e) {
           console.error("Failed to delete product", e);
+          throw e;
       }
   };
   const toggleProductStatus = async (productId: string) => {

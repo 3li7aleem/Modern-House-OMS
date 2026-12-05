@@ -195,6 +195,18 @@ service cloud.firestore {
       allow delete: if isStaff() && isOwner(existing().userId);
     }
 
+    match /invoice_shares/{token} {
+      allow get: if token.matches('^[a-f0-9]{48}$');
+      allow list: if false;
+      allow create: if isStaff() && token.matches('^[a-f0-9]{48}$')
+        && incoming().keys().hasOnly(['orderNumber', 'date', 'subtotal', 'discount', 'total', 'paymentMethod', 'items'])
+        && incoming().orderNumber is string && incoming().orderNumber.size() <= 120
+        && incoming().date is string && incoming().total is number
+        && incoming().items is list && incoming().items.size() <= 300;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     match /requests/{requestId} {
       allow read: if isStaff();
       // Supabase had public read for products, let's keep requests private except for create

@@ -19,6 +19,7 @@ const {
   setCloudSyncDisabled,
   setCloudSession,
   signInCloudSession,
+  publishInvoiceShare,
   deleteRecordFromFirestore
 } = require('./cloudSync.cjs');
 const { recordLoginLog } = require('./loginLogger.cjs');
@@ -246,7 +247,7 @@ if (locked) app.whenReady().then(async () => {
       console.error('Tablet server init failed:', err);
     }
   }
-  win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 600, title: 'Modern House OMS — محلي', icon: path.join(__dirname, 'build', 'icon.ico'), show: !process.argv.includes('--smoke-test'),
+  win = new BrowserWindow({ width: 1440, height: 940, minWidth: 900, minHeight: 600, title: 'Modern House OMS — محلي', icon: path.join(__dirname, 'company-icon.ico'), show: !process.argv.includes('--smoke-test'),
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true } });
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'media'));
   win.webContents.session.setPermissionCheckHandler((_wc, permission) => permission === 'media');
@@ -331,6 +332,9 @@ if (locked) app.whenReady().then(async () => {
     let changed = [collection];
     const broadcast = cols => tabletServer && tabletServer.broadcastChange(cols);
     switch (method) {
+      case 'publishInvoiceShare':
+        if (!activeUser) throw new Error('Sign in to publish an invoice link.');
+        return await publishInvoiceShare(collection, id);
       case 'getStoreVisitorStats': return await getStoreVisitorStats();
       case 'list': return db.list(collection, id);
       case 'get': return db.get(collection, id);

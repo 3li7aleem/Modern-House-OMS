@@ -30,6 +30,7 @@ interface LetterheadPreviewShellProps {
   children: React.ReactNode;
   /** Re-pagination trigger dependencies if body content updates dynamically */
   contentKey?: unknown;
+  isPreparingDocument?: boolean;
 }
 
 type OverlayKind = 'stamp' | 'signature';
@@ -60,6 +61,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
   editableFieldsPanel,
   children,
   contentKey,
+  isPreparingDocument = false,
 }) => {
   const { language } = useTranslation();
   const isAr = language === 'ar';
@@ -647,7 +649,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
             </button>
 
             <button
-              disabled={isGeneratingPdf}
+              disabled={isGeneratingPdf || isPreparingDocument}
               onClick={handleDownloadPdf}
               type="button"
               className={`inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 text-white bg-amber-600 hover:bg-amber-700 font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition ${
@@ -664,6 +666,7 @@ export const LetterheadPreviewShell: React.FC<LetterheadPreviewShellProps> = ({
 
             <button
               onClick={handlePrint}
+              disabled={isPreparingDocument}
               type="button"
               className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 text-white bg-primary hover:bg-primary-hover font-semibold rounded-xl text-sm px-5 py-2 shadow-sm transition"
             >

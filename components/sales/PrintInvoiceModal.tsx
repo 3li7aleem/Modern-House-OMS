@@ -5,7 +5,7 @@ import { useAppContext } from '../../contexts/AppContext';
 import InvoiceTemplate from '../settings/InvoiceTemplate';
 import { useSettings } from '../../contexts/SettingsContext';
 import { Share2 } from 'lucide-react';
-import { buildOrderVerificationUrl } from '../../lib/invoiceCrypto';
+import { shareInvoice } from '../../lib/publicInvoiceShare';
 import { cleanPhoneForWhatsApp } from '../../lib/whatsappService';
 import { getBahrainDateString } from '../../lib/utils';
 import LetterheadPreviewShell from '../print/LetterheadPreviewShell';
@@ -19,6 +19,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
   const { t, language, formatCurrency, formatDate } = useTranslation();
   const { customers, products } = useAppContext();
   const { settings } = useSettings();
+  const [isQrPending, setIsQrPending] = useState(settings.invoiceSettings?.showQrCode !== false);
   const isAr = language === 'ar';
   const customer = customers.find(c => c.id === order.customerId);
 
@@ -64,7 +65,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
     },
   }), [settings, editFooterNote]);
 
-  const handleWhatsAppShare = () => {
+  const handleWhatsAppShare = async () => {
     const phone = cleanPhoneForWhatsApp(editCustomerPhone || customer?.phone || '');
     const itemsList = effectiveOrder.items
       .map((item, idx) => {
@@ -74,12 +75,11 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
       })
       .join('\n');
 
-    const invoiceUrl = buildOrderVerificationUrl(
-      effectiveOrder,
-      customers,
-      products,
-      settings.invoiceSettings?.publicServerUrl
-    );
+    const invoiceUrl = await shareInvoice(effectiveOrder, products).catch(() => null);
+    if (!invoiceUrl) {
+      alert(isAr ? 'تعذّر نشر رابط الفاتورة. تحقق من الاتصال وتسجيل الدخول.' : 'Could not publish the invoice link. Check your connection and sign-in.');
+      return;
+    }
 
     const message = isAr
       ? `مرحباً ${editCustomerName || 'عزيزنا العميل'}،\nشكراً لتسوقك وثقتك بـ مودرن هاوس للتجارة!\n\n🧾 *تفاصيل فاتورة المبيعات رقم:* *${effectiveOrder.orderNumber}*\n${itemsList}\n\n💰 *المبلغ الإجمالي:* *${formatCurrency(effectiveOrder.total)}*\n💳 *طريقة الدفع:* ${effectiveOrder.paymentMethod}\n📅 *تاريخ الفاتورة:* ${formatDate(effectiveOrder.date)}\n🔗 *رابط الفاتورة السحابية:* ${invoiceUrl}\n\nنتمنى لك يوماً سعيداً ويسعدنا دائماً خدمتك! 🤍✨`
@@ -163,6 +163,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
       documentTitle={`Invoice-${effectiveOrder.orderNumber}`}
       direction={isAr ? 'rtl' : 'ltr'}
       editableFieldsPanel={editablePanel}
+      isPreparingDocument={isQrPending}
       contentKey={`${effectiveOrder.customerName}-${effectiveOrder.customerPhone}-${effectiveOrder.date}-${effectiveOrder.discount}-${editFooterNote}`}
       headerActions={
         <button
@@ -176,7 +177,7 @@ const PrintOrderModal: React.FC<PrintOrderModalProps> = ({ order, onClose }) => 
         </button>
       }
     >
-      <InvoiceTemplate order={effectiveOrder} settings={effectiveSettings} bodyOnly />
+      <InvoiceTemplate order={effectiveOrder} settings={effectiveSettings} bodyOnly onQrPending={setIsQrPending} />
     </LetterheadPreviewShell>
   );
 };
