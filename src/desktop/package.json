@@ -1,6 +1,6 @@
 {
   "name": "modern-house-desktop",
-  "version": "1.3.11",
+  "version": "1.3.12",
   "private": true,
   "description": "Modern House OMS - Offline Windows desktop application",
   "author": "Modern House",
@@ -28,7 +28,7 @@
       "server.cjs",
       "cloudSync.cjs",
       "loginLogger.cjs",
-      "firebase-applet-config.json",
+      "supabase-config.json",
       "bin/**/*",
       "renderer/**/*",
       "package.json"

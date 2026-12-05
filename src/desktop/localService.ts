@@ -62,6 +62,7 @@ export const StoreVisitorService = {
 export const UserService = {
   ...service('users'),
   add: async (user: any) => {
+    if (!user.uid) return api().call('createStaffAccount', user);
     if (user.uid && await api().call('get', 'users', user.uid)) return updateItem('users', user.uid, user);
     return createItem('users', user);
   },

@@ -38,6 +38,7 @@ pnpm-debug.log*
 .env.*.local
 *.local
 tunnel_url.txt
+src/desktop/supabase-config.json
 
 # Editor & System files
 .vscode/*

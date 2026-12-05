@@ -322,15 +322,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               ? firebaseUser.uid
               : (pinSessionUid || firebaseUser?.uid || null);
             let profile = supabaseIdentity
-              ? {
-                  id: supabaseIdentity.legacy_staff_id,
-                  name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'موظف',
-                  email: firebaseUser.email || '',
-                  role: supabaseIdentity.staff_role,
-                  permissions: ROLE_PERMISSIONS[supabaseIdentity.staff_role] || [],
-                  status: 'Active',
-                } as any
+              ? await UserService.getProfile(supabaseIdentity.legacy_staff_id)
               : activeUid ? await UserService.getProfile(activeUid) : null;
+            if (!profile && supabaseIdentity) {
+              const appRole = supabaseIdentity.staff_role === 'Seller' ? 'Salesperson' : 'Admin';
+              profile = {
+                id: supabaseIdentity.legacy_staff_id,
+                name: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'موظف',
+                email: firebaseUser.email || '',
+                role: appRole,
+                permissions: ROLE_PERMISSIONS[appRole] || [],
+                status: 'Active',
+              } as any;
+            }
 
             if (currentGen !== sessionGenerationRef.current) {
                 unsubs.forEach(unsub => { if (unsub) unsub(); });

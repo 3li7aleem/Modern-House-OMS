@@ -35,7 +35,13 @@ import { getDownloadURL, getStorage, ref as storageRef, uploadBytes } from 'fire
 import app, { db, auth, firebaseConfig } from './firebase';
 import { compressAndResizeImage } from './utils/imageUtils';
 import { buildOrderVerificationToken } from '../lib/invoiceCrypto';
-import { signInSupabaseStaff, supabaseStaffAuth } from './supabaseStaffAuth';
+import {
+  createSupabaseStaffAccount,
+  deactivateSupabaseStaff,
+  setSupabaseStaffRole,
+  signInSupabaseStaff,
+  supabaseStaffAuth,
+} from './supabaseStaffAuth';
 import {
   createSupabaseRecord,
   deleteSupabaseRecord,
@@ -630,6 +636,16 @@ export const UserService = {
   add: async (user: Omit<User, 'id'> & { password?: string; uid?: string }) => {
     try {
       const { password, uid, ...userProfile } = user;
+      if (useSupabaseData) {
+        if (!password) throw new Error('A password is required to create a Supabase staff login.');
+        const staffRole = userProfile.role === 'Admin' ? 'Admin' : 'Seller';
+        const created = await createSupabaseStaffAccount(userProfile.email, password, userProfile.name, staffRole);
+        const safeProfile = await ensureSafePayloadImages({ ...userProfile });
+        const now = new Date().toISOString();
+        const userData = sanitizeFirestoreData({ ...safeProfile, userId: created.id, createdAt: now, updatedAt: now });
+        await saveSupabaseRecord('users', created.id, userData, false);
+        return { id: created.id, ...safeProfile };
+      }
       let targetUid: string | undefined = uid;
 
       if (!targetUid && password) {
@@ -663,12 +679,22 @@ export const UserService = {
       await setDoc(docRef, userData, { merge: true });
       return { id: targetUid!, ...safeUserProfile };
     } catch (error) {
+      if (useSupabaseData) throw error;
       handleFirestoreError(error, OperationType.CREATE, 'users');
     }
   },
-  update: (id: string, user: Partial<User>) => updateItem('users', id, user),
-  delete: (id: string) => deleteItem('users', id),
+  update: async (id: string, user: Partial<User>) => {
+    if (useSupabaseData && user.role) {
+      await setSupabaseStaffRole(id, user.role === 'Admin' ? 'Admin' : 'Seller');
+    }
+    return updateItem('users', id, user);
+  },
+  delete: async (id: string) => {
+    if (useSupabaseData) await deactivateSupabaseStaff(id);
+    return deleteItem('users', id);
+  },
   getProfile: async (id: string) => {
+    if (useSupabaseData) return getSupabaseRecord<User>('users', id);
     try {
       const docRef = doc(db, 'users', id);
       const snapshot = await getDoc(docRef);

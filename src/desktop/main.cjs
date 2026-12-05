@@ -19,6 +19,12 @@ const {
   setCloudSyncDisabled,
   setCloudSession,
   signInCloudSession,
+  getCloudIdentity,
+  isSupabaseConfigured,
+  createSupabaseStaffAccount,
+  updateSupabaseStaffRole,
+  deactivateSupabaseStaff,
+  getSupabaseStaffProfile,
   publishInvoiceShare,
   deleteRecordFromFirestore
 } = require('./cloudSync.cjs');
@@ -59,7 +65,7 @@ function publishUpdateStatus(status) {
 }
 
 if (!smokeTest) {
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('checking-for-update', () => publishUpdateStatus({ state: 'checking' }));
   autoUpdater.on('update-available', info => publishUpdateStatus({ state: 'available', version: info.version }));
@@ -210,6 +216,7 @@ if (locked) app.whenReady().then(async () => {
       await syncProductsBidirectional(db, win, broadcastSync).catch(() => {});
     };
     setTimeout(runCloudSync, 2000);
+    setTimeout(() => autoUpdater.checkForUpdates().catch(error => console.warn('[Updater] Automatic update check failed:', error.message)), 5000);
     // Incremental 10-second pull for new online orders; a full reconciliation handles edits and removals.
     setInterval(runFastOrdersSync, 10 * 1000);
     // Bring website orders into the incoming requests queue without adding them to the sales ledger.
@@ -339,22 +346,43 @@ if (locked) app.whenReady().then(async () => {
       case 'list': return db.list(collection, id);
       case 'get': return db.get(collection, id);
       case 'syncNow': return await syncBidirectional(db, win, broadcast);
+      case 'createStaffAccount': {
+        if (!isSupabaseConfigured() || getCloudIdentity()?.role !== 'Admin') {
+          throw new Error('تسجيل الدخول بحساب مدير موثق في Supabase مطلوب لإضافة موظف.');
+        }
+        const input = id || {};
+        const remote = await createSupabaseStaffAccount(input);
+        const profile = { ...input };
+        delete profile.password;
+        delete profile.uid;
+        profile.role = remote.role === 'Seller' ? 'Salesperson' : 'Admin';
+        profile.email = remote.email;
+        profile.status = 'Active';
+        result = db.create('users', profile, remote.id);
+        const pushed = await pushRecordToFirestore('users', result, db);
+        if (!pushed?.ok) throw new Error('تم إنشاء دخول الموظف في Supabase لكن تعذر حفظ ملفه. أعد المحاولة بعد استقرار الاتصال.');
+        return result;
+      }
       case 'create':
         result = db.create(collection, id);
         syncMutationToFirestore({ method: 'create', collection, args: [collection, id], result, db }).catch(() => {});
         break;
       case 'update':
+        if (collection === 'users' && payload?.role && isSupabaseConfigured()) {
+          await updateSupabaseStaffRole(id, payload.role);
+        }
         result = db.update(collection, id, payload);
         syncMutationToFirestore({ method: 'update', collection, args: [collection, id, payload], result, db }).catch(() => {});
         break;
       case 'delete':
         if (collection === 'requests') {
           if (!await deleteRecordFromFirestore(collection, id, db)) {
-            throw new Error('Cloud request deletion requires a connected Firebase administrator session.');
+            throw new Error('Cloud request deletion requires a connected administrator session.');
           }
           result = db.delete(collection, id);
           break;
         }
+        if (collection === 'users' && isSupabaseConfigured()) await deactivateSupabaseStaff(id);
         markLocalDeleted(db, collection, id);
         result = db.delete(collection, id);
         syncMutationToFirestore({ method: 'delete', collection, args: [collection, id], result, db }).catch(() => {});
@@ -416,9 +444,32 @@ if (locked) app.whenReady().then(async () => {
       case 'getCloudUrl': return activeTunnelUrl;
       case 'login': {
         try {
-          result = db.login(...args);
+          let cloudConnected = false;
+          if (isSupabaseConfigured()) {
+            cloudConnected = await signInCloudSession(String(args[0]).trim(), args[1]);
+            if (!cloudConnected) throw new Error('تعذر تسجيل الدخول إلى Supabase. تحقق من البريد وكلمة المرور وحالة حساب الموظف.');
+            const identity = getCloudIdentity();
+            if (!identity) throw new Error('حساب الموظف غير مربوط بدور نشط في Supabase.');
+            const current = await getSupabaseStaffProfile(identity.id).catch(() => null) || db.get('users', identity.id);
+            const role = identity.role === 'Admin' ? 'Admin' : (current?.role && current.role !== 'Admin' ? current.role : 'Salesperson');
+            const permissions = identity.role === 'Admin'
+              ? ['dashboard', 'orders', 'pos', 'quotations', 'inventory', 'finance', 'customers', 'suppliers', 'delivery', 'requests', 'purchaseOrders', 'reports', 'users', 'settings', 'marketing', 'maintenance']
+              : (current?.role && current.role !== 'Admin' && Array.isArray(current.permissions)
+                ? current.permissions
+                : ['orders', 'pos', 'quotations', 'customers', 'requests', 'maintenance']);
+            const profile = {
+              name: identity.name || current?.name || identity.email,
+              email: identity.email,
+              role,
+              status: 'Active',
+              permissions
+            };
+            result = current ? db.update('users', identity.id, profile) : db.create('users', profile, identity.id);
+          } else {
+            result = db.login(...args);
+            cloudConnected = await signInCloudSession(String(args[0]).trim(), args[1]).catch(() => false);
+          }
           activeUser = result.id;
-          const cloudConnected = await signInCloudSession(String(args[0]).trim(), args[1]).catch(() => false);
           if (cloudConnected) void pullRecentRequestsFromFirestore(db, win, broadcast).catch(() => {});
           recordLoginLog({
             db, platform: 'Desktop', method: 'Password', status: 'Success',
@@ -436,6 +487,7 @@ if (locked) app.whenReady().then(async () => {
       }
       case 'loginPin': {
         try {
+          if (isSupabaseConfigured()) throw new Error('سجّل الدخول بالبريد وكلمة المرور للتحقق من حساب الموظف في Supabase.');
           result = db.loginPin(...args);
           setCloudSession(null);
           activeUser = result.id;
@@ -465,7 +517,9 @@ if (locked) app.whenReady().then(async () => {
         }
         return null;
       }
-      case 'localAdmin': activeUser = 'local-admin'; return db.get('users', activeUser);
+      case 'localAdmin':
+        if (isSupabaseConfigured()) throw new Error('يجب تسجيل الدخول بحساب موظف موثق في Supabase.');
+        activeUser = 'local-admin'; return db.get('users', activeUser);
       case 'backup': return backup();
       case 'restore': return restore();
       case 'dataFolder': await shell.openPath(installation ? installation.dataDirectory : app.getPath('userData')); return installation ? installation.dataDirectory : app.getPath('userData');

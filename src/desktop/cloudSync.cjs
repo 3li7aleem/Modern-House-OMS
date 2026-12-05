@@ -60,6 +60,59 @@ let refreshCredential = null;
 let expiresAt = 0;
 let refreshInFlight = null;
 let cloudSessionRevision = 0;
+let cloudIdentity = null;
+
+function loadSupabaseConfig() {
+  const candidates = [
+    path.join(__dirname, 'supabase-config.json'),
+    path.join(__dirname, '..', '..', 'supabase-config.json'),
+    ...(process.resourcesPath ? [path.join(process.resourcesPath, 'supabase-config.json')] : [])
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const config = JSON.parse(fs.readFileSync(p, 'utf8'));
+        const url = new URL(config.url);
+        if (url.protocol === 'https:' && url.hostname.endsWith('.supabase.co') && config.anonKey) return { url: url.origin, anonKey: config.anonKey };
+      }
+    } catch {}
+  }
+  return null;
+}
+const supabaseConfig = loadSupabaseConfig();
+const hasCloudConfig = () => Boolean(supabaseConfig || firebaseConfig);
+
+async function supabaseRequest(route, options = {}) {
+  if (!supabaseConfig || syncDisabled) throw new Error('Supabase desktop connection is not configured.');
+  if (cloudSession && refreshCredential && Date.now() >= expiresAt - 60000) {
+    const credential = refreshCredential;
+    refreshInFlight ||= (async () => {
+      const response = await fetch(new URL('/auth/v1/token?grant_type=refresh_token', supabaseConfig.url), {
+        method: 'POST', headers: { apikey: supabaseConfig.anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: credential }), signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error('Supabase session refresh failed');
+      const session = await response.json();
+      if (refreshCredential === credential) {
+        cloudSession = session.access_token;
+        refreshCredential = session.refresh_token;
+        expiresAt = Date.now() + Number(session.expires_in || 3600) * 1000;
+      }
+    })();
+    const pending = refreshInFlight;
+    try { await pending; } finally { if (refreshInFlight === pending) refreshInFlight = null; }
+  }
+  const headers = { ...(options.headers || {}), apikey: supabaseConfig.anonKey };
+  if (cloudSession) headers.Authorization = `Bearer ${cloudSession}`;
+  else headers.Authorization = `Bearer ${supabaseConfig.anonKey}`;
+  if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+  const response = await fetch(new URL(route, supabaseConfig.url), { ...options, headers, signal: options.signal || AbortSignal.timeout(20000) });
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    throw new Error(`Supabase request failed (${response.status})${body ? `: ${body.slice(0, 300)}` : ''}`);
+  }
+  return response.status === 204 ? null : response.json();
+}
 
 function setCloudSession(token) {
   cloudSessionRevision++;
@@ -67,11 +120,79 @@ function setCloudSession(token) {
   refreshCredential = null;
   expiresAt = 0;
   refreshInFlight = null;
+  if (!token) cloudIdentity = null;
+}
+
+function getCloudIdentity() {
+  return cloudIdentity ? { ...cloudIdentity } : null;
+}
+
+function isSupabaseConfigured() {
+  return Boolean(supabaseConfig);
+}
+
+async function createSupabaseStaffAccount({ email, password, name, role }) {
+  if (!supabaseConfig || !cloudSession || cloudIdentity?.role !== 'Admin') {
+    throw new Error('Only a signed-in Supabase administrator can create staff accounts.');
+  }
+  const staffRole = role === 'Admin' ? 'Admin' : 'Seller';
+  const createdResponse = await fetch(new URL('/auth/v1/signup', supabaseConfig.url), {
+    method: 'POST', headers: { apikey: supabaseConfig.anonKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: String(email || '').trim(), password, data: { full_name: String(name || '').trim() } }),
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!createdResponse.ok) throw new Error('Supabase could not create the staff login. Check whether this email is already registered.');
+  const created = await createdResponse.json();
+  const user = created?.user || created;
+  if (!user?.id) throw new Error('Supabase did not return the new staff account ID.');
+  await supabaseRequest('/rest/v1/rpc/link_oms_staff_identity', {
+    method: 'POST', body: JSON.stringify({ p_user_id: user.id, p_legacy_staff_id: user.id, p_staff_role: staffRole })
+  });
+  return { id: user.id, email: user.email || String(email || '').trim(), name: String(name || '').trim(), role: staffRole };
+}
+
+async function updateSupabaseStaffRole(legacyStaffId, role) {
+  if (!supabaseConfig || !cloudSession || cloudIdentity?.role !== 'Admin') throw new Error('Only a signed-in Supabase administrator can change staff roles.');
+  await supabaseRequest('/rest/v1/rpc/set_oms_staff_role', { method: 'POST', body: JSON.stringify({ p_legacy_staff_id: legacyStaffId, p_staff_role: role === 'Admin' ? 'Admin' : 'Seller' }) });
+}
+
+async function deactivateSupabaseStaff(legacyStaffId) {
+  if (!supabaseConfig || !cloudSession || cloudIdentity?.role !== 'Admin') throw new Error('Only a signed-in Supabase administrator can deactivate staff.');
+  await supabaseRequest('/rest/v1/rpc/deactivate_oms_staff_identity', { method: 'POST', body: JSON.stringify({ p_legacy_staff_id: legacyStaffId }) });
+}
+
+async function getSupabaseStaffProfile(legacyStaffId) {
+  if (!supabaseConfig || !cloudSession || !legacyStaffId) return null;
+  const params = new URLSearchParams({ select: 'document_id,data', collection_name: 'eq.users', document_id: `eq.${legacyStaffId}`, limit: '1' });
+  const rows = await supabaseRequest(`/rest/v1/oms_records?${params}`);
+  return rows?.[0]?.data ? { ...rows[0].data, id: rows[0].document_id } : null;
 }
 
 async function signInCloudSession(email, password) {
   setCloudSession(null);
   const revision = cloudSessionRevision;
+  if (supabaseConfig && !syncDisabled && String(email).includes('@')) {
+    const response = await fetch(new URL('/auth/v1/token?grant_type=password', supabaseConfig.url), {
+      method: 'POST', headers: { apikey: supabaseConfig.anonKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: String(email).trim(), password }), signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) return false;
+    const session = await response.json();
+    if (revision !== cloudSessionRevision || !session.access_token || !session.refresh_token) return false;
+    cloudSession = session.access_token;
+    refreshCredential = session.refresh_token;
+    expiresAt = Date.now() + Number(session.expires_in || 3600) * 1000;
+    try {
+      const identity = await supabaseRequest('/rest/v1/rpc/current_staff_identity', { method: 'POST', body: '{}' });
+      const row = Array.isArray(identity) ? identity[0] : identity;
+      if (!row?.legacy_staff_id || !['Admin', 'Seller'].includes(row.staff_role)) throw new Error('This Supabase account has no active employee role.');
+      cloudIdentity = { id: row.legacy_staff_id, role: row.staff_role, email: session.user?.email || String(email).trim(), name: session.user?.user_metadata?.full_name || session.user?.user_metadata?.name || String(email).trim() };
+      return true;
+    } catch (error) {
+      setCloudSession(null);
+      throw error;
+    }
+  }
   if (!firebaseConfig || syncDisabled || !String(email).includes('@')) return false;
   const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${firebaseConfig.apiKey}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -88,6 +209,24 @@ async function signInCloudSession(email, password) {
 }
 
 async function firestoreFetch(url, options = {}) {
+  if (supabaseConfig && refreshCredential && Date.now() >= expiresAt - 60000) {
+    const credential = refreshCredential;
+    refreshInFlight ||= (async () => {
+      const response = await fetch(new URL('/auth/v1/token?grant_type=refresh_token', supabaseConfig.url), {
+        method: 'POST', headers: { apikey: supabaseConfig.anonKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: credential }), signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) throw new Error('Supabase session refresh failed');
+      const session = await response.json();
+      if (refreshCredential === credential) {
+        cloudSession = session.access_token;
+        refreshCredential = session.refresh_token;
+        expiresAt = Date.now() + Number(session.expires_in || 3600) * 1000;
+      }
+    })();
+    const pending = refreshInFlight;
+    try { await pending; } finally { if (refreshInFlight === pending) refreshInFlight = null; }
+  }
   if (refreshCredential && Date.now() >= expiresAt - 60000) {
     const credential = refreshCredential;
     refreshInFlight ||= (async () => {
@@ -146,6 +285,15 @@ function getFirestoreBaseUrl() {
 }
 
 async function getStoreVisitorStats() {
+  if (supabaseConfig) {
+    const dayParts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bahrain', calendar: 'gregory', numberingSystem: 'latn', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const dayValues = Object.fromEntries(dayParts.map(part => [part.type, part.value]));
+    const day = `${dayValues.year}-${dayValues.month}-${dayValues.day}`;
+    const params = new URLSearchParams({ select: 'document_id,data', collection_name: 'eq.store_visitor_stats', document_id: `in.(global,day-${day})` });
+    const rows = await supabaseRequest(`/rest/v1/oms_records?${params}`, { signal: AbortSignal.timeout(12000) });
+    const records = new Map((rows || []).map(row => [row.document_id, row.data]));
+    return { total: Number(records.get('global')?.count || 0), today: Number(records.get(`day-${day}`)?.count || 0) };
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled) throw new Error('Store visitor stats are unavailable while cloud sync is disabled.');
   const readCounter = async id => {
@@ -427,6 +575,12 @@ function normalizeForFirestore(collection, record, db = null) {
 }
 
 async function queryFirestoreCollection(collection, limit = 2000) {
+  if (supabaseConfig) {
+    if (!cloudSession) return null;
+    const pageSize = Math.min(1000, Math.max(1, Number(limit) || 1000));
+    const rows = await supabaseRequest(`/rest/v1/oms_records?select=document_id,data,updated_at&collection_name=eq.${encodeURIComponent(collection)}&order=updated_at.asc&limit=${pageSize}`);
+    return Array.isArray(rows) ? rows.map(row => ({ id: row.document_id, ...(row.data || {}), _cloudUpdateTime: row.updated_at || null })) : [];
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
@@ -453,6 +607,13 @@ async function queryFirestoreCollection(collection, limit = 2000) {
 }
 
 async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000, fieldPath = 'syncUpdatedAt', timestampCursor = null) {
+  if (supabaseConfig) {
+    if (!cloudSession) return null;
+    const after = timestampCursor?.updatedAt || dateAfter;
+    const params = new URLSearchParams({ select: 'document_id,data,updated_at', collection_name: `eq.${collection}`, updated_at: `gt.${after}`, order: 'updated_at.asc', limit: String(Math.min(1000, Math.max(1, Number(limit) || 1000))) });
+    const rows = await supabaseRequest(`/rest/v1/oms_records?${params}`);
+    return Array.isArray(rows) ? rows.map(row => ({ id: row.document_id, ...(row.data || {}), _cloudUpdateTime: row.updated_at || null })) : [];
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || Date.now() < quotaCooldownUntil) return null;
   const url = `${base}/documents:runQuery?key=${firebaseConfig.apiKey}`;
@@ -508,6 +669,14 @@ async function queryFirestoreCollectionSince(collection, dateAfter, limit = 2000
 }
 
 async function publishInvoiceShare(token, snapshot) {
+  if (supabaseConfig) {
+    if (syncDisabled || !cloudSession || !/^[a-f0-9]{48}$/.test(token)) throw new Error('A verified Supabase employee session is required to publish an invoice link.');
+    await supabaseRequest('/rest/v1/oms_records?on_conflict=collection_name%2Cdocument_id', {
+      method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ collection_name: 'invoice_shares', document_id: token, data: snapshot })
+    });
+    return;
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !cloudSession || !/^[a-f0-9]{48}$/.test(token)) {
     throw new Error('A verified Firebase session is required to publish an invoice link.');
@@ -522,6 +691,23 @@ async function publishInvoiceShare(token, snapshot) {
 }
 
 async function pushRecordToFirestore(collection, record, db = null) {
+  if (supabaseConfig) {
+    if (syncDisabled || !cloudSession || !record || !record.id) return { ok: false, skipped: true };
+    try {
+      const normalized = normalizeForFirestore(collection, record, db);
+      if (collection === 'orders' || collection === 'requests') normalized.syncUpdatedAt = new Date().toISOString();
+      delete normalized._cloudUpdateTime;
+      delete normalized.id;
+      const params = new URLSearchParams({ on_conflict: 'collection_name,document_id' });
+      await supabaseRequest(`/rest/v1/oms_records?${params}`, {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({ collection_name: collection, document_id: String(record.id), data: normalized })
+      });
+      const remoteUpdateTime = new Date().toISOString();
+      if (db?.db) setSyncMeta(db, collection, String(record.id), { remoteUpdateTime, localUpdatedAt: record.updatedAt || record.createdAt || remoteUpdateTime, contentHash: computeContentHash(normalized, collection, db), tombstone: 0 });
+      return { ok: true, remoteUpdateTime };
+    } catch (err) { console.warn(`[CloudSync] Supabase push failed ${collection}/${record.id}:`, err.message); return { ok: false, error: err.message }; }
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !record || !record.id) return { ok: false, skipped: true };
 
@@ -573,6 +759,15 @@ async function pushRecordToFirestore(collection, record, db = null) {
 }
 
 async function deleteRecordFromFirestore(collection, docId, db = null) {
+  if (supabaseConfig) {
+    if (syncDisabled || !cloudSession || !collection || !docId) return false;
+    try {
+      const params = new URLSearchParams({ collection_name: `eq.${collection}`, document_id: `eq.${docId}` });
+      await supabaseRequest(`/rest/v1/oms_records?${params}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+      if (db?.db) deleteSyncMeta(db, collection, docId);
+      return true;
+    } catch (err) { console.warn(`[CloudSync] Supabase delete failed ${collection}/${docId}:`, err.message); return false; }
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !collection || !docId) return false;
   try {
@@ -599,6 +794,19 @@ async function syncOrderToFirestore(order, db = null) {
 }
 
 async function syncProductStockToFirestore(productId, newStock, db = null) {
+  if (supabaseConfig) {
+    if (!productId || !cloudSession) return false;
+    try {
+      const params = new URLSearchParams({ select: 'data', collection_name: 'eq.products', document_id: `eq.${productId}`, limit: '1' });
+      const rows = await supabaseRequest(`/rest/v1/oms_records?${params}`);
+      if (!rows?.[0]) return false;
+      const product = { ...rows[0].data, stock: Math.max(0, Math.round(Number(newStock || 0))), updatedAt: new Date().toISOString() };
+      await supabaseRequest(`/rest/v1/oms_records?collection_name=eq.products&document_id=eq.${encodeURIComponent(productId)}`, { method: 'PATCH', body: JSON.stringify({ data: product }) });
+      const localProd = db?.get ? db.get('products', productId) : null;
+      if (localProd && db?.db) setSyncMeta(db, 'products', productId, { remoteUpdateTime: new Date().toISOString(), localUpdatedAt: localProd.updatedAt || localProd.createdAt || null, contentHash: computeContentHash(localProd, 'products', db), tombstone: 0 });
+      return true;
+    } catch (err) { console.warn(`[CloudSync] Supabase stock sync failed for ${productId}:`, err.message); return false; }
+  }
   const base = getFirestoreBaseUrl();
   if (!base || syncDisabled || !productId) return false;
   try {
@@ -650,7 +858,7 @@ function getNextOrderNumber(cloudOrders, localOrders) {
 }
 
 async function syncCollectionBidirectional(collection, db, { pushLocal = true, reconcileRemovals = true, cloudDocs: suppliedCloudDocs = null } = {}) {
-  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  if (!hasCloudConfig() || syncDisabled || !db || !db.db) return false;
   ensureSyncMetaTable(db);
 
   const cloudDocs = suppliedCloudDocs || await queryFirestoreCollection(collection, 2000);
@@ -816,7 +1024,7 @@ async function pullOrdersFromFirestore(db, win, broadcastFn = null) {
 }
 
 async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
-  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  if (!hasCloudConfig() || syncDisabled || !db || !db.db) return false;
   const updateCursorKey = 'settings:orders_sync_update_cursor';
   const legacyCursorKey = 'settings:orders_sync_cursor';
   const updateCursor = db.preferences?.()[updateCursorKey] || '1970-01-01T00:00:00.000Z';
@@ -855,7 +1063,7 @@ async function pullRecentOrdersFromFirestore(db, win, broadcastFn = null) {
 }
 
 async function pullRecentRequestsFromFirestore(db, win, broadcastFn = null) {
-  if (!firebaseConfig || syncDisabled || !db || !db.db) return false;
+  if (!hasCloudConfig() || syncDisabled || !db || !db.db) return false;
   const updateCursorKey = 'settings:requests_sync_update_cursor';
   const legacyCursorKey = 'settings:requests_sync_cursor';
   const updateCursor = db.preferences?.()[updateCursorKey] || '1970-01-01T00:00:00.000Z';
@@ -930,7 +1138,7 @@ async function syncAllLocalOrders(db) {
 }
 
 async function syncMutationToFirestore({ method, collection, args = [], result, db, previousOrder = null }) {
-  if (!firebaseConfig || syncDisabled) return;
+  if (!hasCloudConfig() || syncDisabled) return;
   try {
     switch (method) {
       case 'create':
@@ -1026,8 +1234,8 @@ async function syncBidirectional(db, win, broadcastFn = null, { reconcileProduct
   if (Date.now() < quotaCooldownUntil) {
     return { ok: false, skipped: true, reason: 'firestore-quota', retryAt: new Date(quotaCooldownUntil).toISOString(), changedCollections: [] };
   }
-  if (!cloudSession) return { ok: false, skipped: true, reason: 'firebase-sign-in', changedCollections: [] };
-  if (syncInProgress || syncDisabled || !firebaseConfig || !db || !db.db) {
+  if (!cloudSession) return { ok: false, skipped: true, reason: 'employee-sign-in-required', changedCollections: [] };
+  if (syncInProgress || syncDisabled || !hasCloudConfig() || !db || !db.db) {
     return { skipped: true, changedCollections: [] };
   }
   syncInProgress = true;
@@ -1063,6 +1271,12 @@ module.exports = {
   publishInvoiceShare,
   setCloudSession,
   signInCloudSession,
+  getCloudIdentity,
+  isSupabaseConfigured,
+  createSupabaseStaffAccount,
+  updateSupabaseStaffRole,
+  deactivateSupabaseStaff,
+  getSupabaseStaffProfile,
   SYNCED_COLLECTIONS,
   syncOrderToFirestore,
   syncProductStockToFirestore,

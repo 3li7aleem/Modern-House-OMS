@@ -152,6 +152,67 @@ export async function signInSupabaseStaff(email: string, password: string) {
   return { user: asAppUser(session), identity: session.identity, accessToken: session.access_token };
 }
 
+export async function createSupabaseStaffAccount(
+  email: string,
+  password: string,
+  name: string,
+  staffRole: 'Admin' | 'Seller',
+) {
+  const manager = await supabaseStaffAuth.getSession();
+  if (!manager || manager.identity.staff_role !== 'Admin') {
+    throw new Error('Only an authenticated administrator can create staff accounts.');
+  }
+  const { origin, apiKey } = projectConfig();
+  const response = await fetch(new URL('/auth/v1/signup', origin), {
+    method: 'POST',
+    headers: { apikey: apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim(), password, data: { full_name: name.trim() } }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('Supabase could not create the employee account. Check whether this email is already registered.');
+  const result = await response.json();
+  const createdUser = result?.user || result;
+  if (typeof createdUser?.id !== 'string') {
+    throw new Error('Supabase created no employee account ID.');
+  }
+  const linkResponse = await fetch(new URL('/rest/v1/rpc/link_oms_staff_identity', origin), {
+    method: 'POST',
+    headers: { apikey: apiKey, Authorization: `Bearer ${manager.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_user_id: createdUser.id, p_legacy_staff_id: createdUser.id, p_staff_role: staffRole }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!linkResponse.ok) {
+    throw new Error('The login account was created, but its employee role could not be linked. Apply the latest Supabase staff migration and retry role assignment.');
+  }
+  return { id: createdUser.id, email: createdUser.email || email.trim() };
+}
+
+export async function setSupabaseStaffRole(legacyStaffId: string, staffRole: 'Admin' | 'Seller') {
+  const manager = await supabaseStaffAuth.getSession();
+  if (!manager || manager.identity.staff_role !== 'Admin') throw new Error('Only an authenticated administrator can change staff roles.');
+  const { origin, apiKey } = projectConfig();
+  const response = await fetch(new URL('/rest/v1/rpc/set_oms_staff_role', origin), {
+    method: 'POST',
+    headers: { apikey: apiKey, Authorization: `Bearer ${manager.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_legacy_staff_id: legacyStaffId, p_staff_role: staffRole }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error('Supabase could not update the employee role.');
+}
+
+export async function deactivateSupabaseStaff(legacyStaffId: string) {
+  const manager = await supabaseStaffAuth.getSession();
+  if (!manager || manager.identity.staff_role !== 'Admin') throw new Error('Only an authenticated administrator can deactivate staff.');
+  const { origin, apiKey } = projectConfig();
+  const response = await fetch(new URL('/rest/v1/rpc/deactivate_oms_staff_identity', origin), {
+    method: 'POST',
+    headers: { apikey: apiKey, Authorization: `Bearer ${manager.access_token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_legacy_staff_id: legacyStaffId }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw new Error('Supabase could not deactivate the employee account.');
+}
+
 export const supabaseStaffAuth = {
   onAuthStateChanged(callback: (user: any) => void) {
     sessionListeners.add(callback);

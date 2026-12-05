@@ -13,11 +13,10 @@ interface LoginModalProps {
 const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSuccess = () => {}, isStandalone = false }) => {
     const { t, language } = useTranslation();
     const { login } = useAppContext();
+    const supabaseEmployeeLogin = import.meta.env.VITE_OMS_DATA_BACKEND === 'supabase' || Boolean(window.omsDesktop);
     
     // Login method tab: 'pin' or 'password'
-    const [authMode, setAuthMode] = useState<'pin' | 'password'>(() =>
-        typeof window !== 'undefined' && window.omsDesktop ? 'pin' : 'password'
-    );
+    const [authMode, setAuthMode] = useState<'pin' | 'password'>('password');
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -88,8 +87,8 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                 )}
             </div>
 
-                {/* Tab Switcher: PIN vs Email/Password */}
-                <div className="px-7 pt-4 pb-1">
+                {/* Supabase employee accounts require email/password authentication. */}
+                {!supabaseEmployeeLogin && <div className="px-7 pt-4 pb-1">
                     <div className="flex bg-slate-100 dark:bg-slate-800/80 p-1 rounded-2xl">
                         <button
                             type="button"
@@ -116,7 +115,7 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                             <span>{language === 'ar' ? 'البريد وكلمة المرور' : 'Email & Password'}</span>
                         </button>
                     </div>
-                </div>
+                </div>}
 
                 {/* Main Content Area */}
                 {authMode === 'pin' ? (
@@ -139,7 +138,9 @@ const LoginModal: React.FC<LoginModalProps> = ({ onClose = () => {}, onLoginSucc
                             <div className="space-y-4">
                                 <div>
                                     <label htmlFor="email-login" className="block mb-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                                        {language === 'ar' ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or Email'}
+                                        {supabaseEmployeeLogin
+                                            ? (language === 'ar' ? 'البريد الإلكتروني' : 'Email')
+                                            : (language === 'ar' ? 'اسم المستخدم أو البريد الإلكتروني' : 'Username or Email')}
                                     </label>
                                     <div className="relative">
                                         <div className="absolute inset-y-0 start-0 flex items-center ps-3.5 pointer-events-none text-slate-400">

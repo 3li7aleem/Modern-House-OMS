@@ -11,6 +11,24 @@ import autoprefixer from 'autoprefixer';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
 const desktopPkg = createRequire(import.meta.url)('./package.json');
+function loadLocalEnv() {
+  for (const name of ['.env', '.env.production', '.env.local', '.env.production.local']) {
+    const file = path.join(root, name);
+    if (!fs.existsSync(file)) continue;
+    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+      const match = line.match(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*(.*)\s*$/);
+      if (!match || process.env[match[1]]) continue;
+      process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2').replace(/\s+#.*$/, '');
+    }
+  }
+}
+loadLocalEnv();
+const supabaseUrl = String(process.env.VITE_SUPABASE_URL || '').trim();
+const supabaseAnonKey = String(process.env.VITE_SUPABASE_ANON_KEY || '').trim();
+if (!supabaseUrl || !supabaseAnonKey || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(supabaseUrl)) {
+  throw new Error('Desktop release requires VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to package the Supabase connection.');
+}
+fs.writeFileSync(path.join(here, 'supabase-config.json'), JSON.stringify({ url: supabaseUrl.replace(/\/$/, ''), anonKey: supabaseAnonKey }));
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const configScript = html.match(/<script>\s*(tailwind\.config\s*=[\s\S]*?)<\/script>/)?.[1];
 let tailwindThemeConfig;
@@ -20,10 +38,6 @@ if (configScript) {
   tailwindThemeConfig = theme.tailwind.config;
 } else {
   tailwindThemeConfig = createRequire(import.meta.url)(path.join(root, 'tailwind.config.cjs'));
-}
-const firebaseConfigSrc = path.join(root, 'firebase-applet-config.json');
-if (typeof fs.existsSync === 'function' && fs.existsSync(firebaseConfigSrc)) {
-  fs.copyFileSync(firebaseConfigSrc, path.join(here, 'firebase-applet-config.json'));
 }
 await build({
   configFile: false, root: root.replaceAll('\\', '/'), base: './',
@@ -55,9 +69,9 @@ await build({
   ],
   css: { postcss: { plugins: [tailwind({ ...tailwindThemeConfig, content: ['App.tsx', 'constants.tsx', 'components/**/*.{ts,tsx}', 'screens/**/*.{ts,tsx}', 'contexts/**/*.{ts,tsx}', 'src/desktop/*.{ts,tsx}'].map(p => path.join(root, p).replaceAll('\\', '/')) }), autoprefixer()] } },
   build: { outDir: path.join(here, 'renderer'), emptyOutDir: true, chunkSizeWarningLimit: 2500 },
-  define: { '__APP_VERSION__': JSON.stringify(desktopPkg.version), 'process.env.API_KEY': 'undefined', 'process.env.GEMINI_API_KEY': 'undefined' }
+  define: { '__APP_VERSION__': JSON.stringify(desktopPkg.version), 'import.meta.env.VITE_OMS_DATA_BACKEND': JSON.stringify('supabase'), 'process.env.API_KEY': 'undefined', 'process.env.GEMINI_API_KEY': 'undefined' }
 });
 // Fail the build if cloud runtime dependencies leak into the desktop bundle.
 const builtHtml = fs.readFileSync(path.join(here, 'renderer/index.html'), 'utf8');
 if (/<script[^>]+https?:/i.test(builtHtml)) throw new Error('Remote script in desktop output');
-console.log('Offline desktop renderer built.');
+console.log('Supabase-connected desktop renderer built.');
